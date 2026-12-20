@@ -12,8 +12,22 @@
   if (!nameInput || !list || !status) return;
   let sequence = 0;
 
+  function hasExactKeys(value, expected) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const actual = Object.keys(value).sort();
+    const wanted = [...expected].sort();
+    return actual.length === wanted.length && actual.every((key, index) => key === wanted[index]);
+  }
+
+  function validDate(value) {
+    if (!value) return true;
+    if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const parsed = new Date(value + "T00:00:00.000Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+  }
+
   function validateValues(values) {
-    if (!values || typeof values !== "object" || Array.isArray(values)) throw Error("Saved broker layout fields are invalid.");
+    if (!hasExactKeys(values, fields)) throw Error("Saved broker layout fields contain missing or unexpected keys.");
     const choices = {
       "broker-filter": ["all", "buy", "sell"],
       "broker-context-mode": ["ledger", "context", "concentration", "rotation", "stock-leaders", "broker-leaders", "swing", "positional"],
@@ -24,7 +38,7 @@
       if (choices[field] && !choices[field].includes(values[field])) throw Error("Saved broker layout contains an unsupported " + field + " value.");
     }
     for (const field of ["broker-start", "broker-end", "broker-ledger-date"]) {
-      if (values[field] && !/^\d{4}-\d{2}-\d{2}$/.test(values[field])) throw Error("Saved broker layout contains an invalid date.");
+      if (!validDate(values[field])) throw Error("Saved broker layout contains an invalid date.");
     }
   }
 
@@ -35,7 +49,8 @@
     if (!Array.isArray(rows) || rows.length > 20) throw Error("Saved broker layouts are invalid.");
     const seen = new Set();
     for (const row of rows) {
-      if (!row || typeof row.id !== "string" || !/^[a-z0-9-]{1,80}$/.test(row.id) ||
+      if (!hasExactKeys(row, ["id", "name", "values"]) ||
+          typeof row.id !== "string" || !/^[a-z0-9-]{1,80}$/.test(row.id) ||
           typeof row.name !== "string" || !row.name.trim() || row.name.length > 40 ||
           !row.values || typeof row.values !== "object" || Array.isArray(row.values) ||
           seen.has(row.id)) throw Error("Saved broker layouts are invalid.");

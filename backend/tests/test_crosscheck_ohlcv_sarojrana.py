@@ -99,7 +99,10 @@ class SarojranaCrosscheckTests(unittest.TestCase):
             "Close": "9", "Volume": "100",
         }}]), self.root, expected_blob_shas={})
         self.assertEqual(report["counts"]["rows_by_status"]["outside_secondary_source_date_coverage"], 1)
-        self.assertEqual(report["rows"], [])
+        self.assertEqual(len(report["rows"]), 1)
+        self.assertEqual(report["rows"][0]["status"], "outside_secondary_source_date_coverage")
+        self.assertEqual(report["rows"][0]["smc_source_csv_line"], 2)
+        self.assertEqual(report["rows"][0]["smc_raw_ohlcv"]["Open"], "7")
 
 
 if __name__ == "__main__":

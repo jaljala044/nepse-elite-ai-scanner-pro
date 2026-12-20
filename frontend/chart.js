@@ -711,13 +711,11 @@ async function initializeRemotePreferences(){
   status("chart-layout-status","Saved layouts synchronized to your account; drawings are excluded.");
   return true;
  }catch(error){
-  const retryMigration=migrationInFlight;
+  // Leave the generation-bound dirty marker intact after a transport failure.
+  // The next explicit save or startup hydration retries the same committed snapshot.
   migrationInFlight=false;
   remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";
   status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);
-  if(retryMigration&&remoteReady&&!remoteConflict){
-   try{if(readRemoteDirty())void queueRemoteSync();}catch{}
-  }
   return false;
  }
 }

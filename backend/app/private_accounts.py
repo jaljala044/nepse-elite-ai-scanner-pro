@@ -107,12 +107,16 @@ def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
     path = Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))
+    normalized = sorted(set(symbols))
     with private_store_session_guard(path) as (path, identity):
         c = _connect(path, session_identity=identity)
         try:
             with c:
                 c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
-                c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+                c.executemany("INSERT INTO watchlists VALUES (?,?)",
+                              [(owner, symbol) for symbol in normalized])
         finally:
             close_connection(c)
-    return watchlist(owner)
+    # Return the exact committed payload. A second open would introduce a new
+    # failure after a successful write (e.g. a directory permission change).
+    return normalized

@@ -848,7 +848,7 @@ void initializeRemotePreferences().finally(()=>{
 });
 const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
-for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>{void layoutAction(action);});
+for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>layoutAction(action));
 el("chart-sync-use-account")?.addEventListener("click",()=>{void resolveRemoteConflict("account");});
 el("chart-sync-keep-local")?.addEventListener("click",()=>{void resolveRemoteConflict("local");});
 el("chart-settings-apply").addEventListener("click",async()=>{await applyIndicatorSettings();});

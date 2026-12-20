@@ -1274,8 +1274,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
             if (out["symbols_with_price_history"] is None
-                    and not _table_exists(con, "generation_state")
-                    and not _table_exists(con, "staging_release_state")):
+                    and out["active_generation"] is None
+                    and _table_exists(con, "daily_ohlcv")):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "
                       "count(distinct upper(symbol))"
@@ -1345,7 +1345,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
             out["candidate_symbols_with_price_history_loaded"] if cands else
             (0 if out["candidate_symbols_with_price_history_loaded"] is not None else None))
         out["eligible_candidate_symbols_with_price_history"] = (
-            out["symbols_with_price_history"])
+            out["symbols_with_price_history"]
+            if out["active_generation"] is not None else None)
     return out
 
 

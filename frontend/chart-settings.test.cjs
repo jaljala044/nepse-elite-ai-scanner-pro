@@ -202,6 +202,34 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(accountSnapshot.periods.rsi,23);
  assert.equal(JSON.parse(multiStore.get(accountSnapshotKey)).settings.periods.rsi,23);
  assert.equal(JSON.parse(multiStore.get(syncStateKey)).dirty,false);
+ // A delayed owner-A acknowledgement must not rewrite a snapshot installed
+ // by another tab for owner B, and later retries must stay blocked.
+ const ownerRaceStore=new Map();
+ let releaseOwnerPut,signalOwnerPut,ownerRacePuts=0;
+ const ownerPutStarted=new Promise(resolve=>{signalOwnerPut=resolve;});
+ const ownerPutGate=new Promise(resolve=>{releaseOwnerPut=resolve;});
+ const ownerRaceFetch=async(url,options={})=>{
+  if(options.method==="GET")return {ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerA})};
+  ownerRacePuts++;signalOwnerPut();await ownerPutGate;
+  return {ok:true,status:200,json:async()=>({revision:2})};
+ };
+ const ownerRaceApp=boot(ownerRaceStore,false,false,undefined,ownerRaceFetch);
+ await ownerRaceApp.settle();await ownerRaceApp.settle();
+ ownerRaceApp.element("chart-period-rsi").value="22";
+ await ownerRaceApp.fire("chart-period-rsi","input");
+ await ownerRaceApp.fire("chart-settings-apply","click");
+ await ownerPutStarted;
+ ownerRaceStore.set(accountSnapshotKey,JSON.stringify({version:1,settings:defaults,layouts:[],ownerKey:ownerB,revision:7}));
+ await ownerRaceApp.emit("storage",{key:accountSnapshotKey});
+ releaseOwnerPut();
+ for(let i=0;i<8;i++)await ownerRaceApp.settle();
+ const ownerRaceSnapshot=JSON.parse(ownerRaceStore.get(accountSnapshotKey));
+ assert.equal(ownerRaceSnapshot.ownerKey,ownerB);
+ assert.equal(ownerRaceSnapshot.revision,7);
+ assert.equal(JSON.parse(ownerRaceStore.get(syncStateKey)).ownerKey,ownerA);
+ assert.equal(JSON.parse(ownerRaceStore.get(syncStateKey)).dirty,true);
+ assert.equal(ownerRacePuts,1);
+ assert.equal(ownerRaceApp.element("chart-sync-conflict").hidden,false);
  // A competing account revision prompts rather than replacing an unsynchronized local copy.
  const conflictStore=new Map([[key,JSON.stringify({...defaults,periods:{...defaults.periods,rsi:24}})],[layoutKey,"[]"],[ownerBindingKey,ownerA],["nepse.chart.account-sync.v1",JSON.stringify({dirty:true,baseRevision:0,ownerKey:ownerA})]]);
  const conflictFetch=async()=>({ok:true,status:200,json:async()=>({revision:1,settings:defaults,layouts:[],owner_key:ownerB})});

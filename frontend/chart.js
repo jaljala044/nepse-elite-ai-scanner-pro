@@ -159,6 +159,10 @@ async function reconcileSettingsFromStorage(){
 
 function restoreIndicatorSettings(){
  try{
+  if(!accountSnapshotVisible()){
+   status("chart-settings-status","Account-bound chart preferences remain hidden until the account owner is verified.");
+   return;
+  }
   const record=readLocalSettings();
   if(!record){syncSettings(defaultSettings(),true);return;}
   if(!record){syncSettings(defaultSettings(),true);status("chart-settings-status","Saved indicator settings invalid or unsupported; factory defaults retained.");return;}
@@ -337,10 +341,13 @@ function accountSnapshotVisible(){
   remoteConflict=true;
   remoteSyncMessage="Another tab changed the chart preference account. Account-bound settings remain hidden until you choose a version.";
   showRemoteConflict(remoteSyncMessage);
-  return false;
  }
  const bound=accountBoundAtStartup||!!snapshot?.ownerKey;
- return !bound||(remoteReady&&!remoteConflict);
+ if(bound&&(!remoteReady||remoteConflict)){
+  syncSettings(defaultSettings(),true);
+  return false;
+ }
+ return true;
 }
 function readSyncGeneration(){
  const stateRaw=localStorage.getItem(syncStateKey);

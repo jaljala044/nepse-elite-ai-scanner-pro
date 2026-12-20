@@ -518,7 +518,8 @@ def _sanitize_error(error: Any, notification: dict) -> str:
 # Only the current protocol reads recovery_due_at. Legacy dispatchers see no
 # claimable lease once a send may have reached a provider.
 _DUE_OUTBOX = """((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                  OR (status='processing' AND coalesce(recovery_due_at, claimed_until) < ?))"""
+                  OR (status='processing' AND delivery_state!='recovery_required'
+                      AND coalesce(recovery_due_at, claimed_until) < ?))"""
 
 
 def dispatch_pending(*, limit: int = 100, owner: str | None = None,

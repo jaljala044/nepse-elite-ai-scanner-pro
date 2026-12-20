@@ -525,7 +525,7 @@
         card.append(node("strong", rule.symbol + " · " + rule.rule_type.replaceAll("_", " ")));
         card.append(node("p", JSON.stringify(rule.config)));
         card.append(node("p", "Archived rule; evaluation and notification delivery are disabled.", "portfolio-help"));
-        const remove = node("button", "Delete archived rule", "danger-button");
+        const remove = node("button", "Delete archived alert rule", "danger-button");
         remove.type = "button";
         remove.addEventListener("click", async () => {
           remove.disabled = true;

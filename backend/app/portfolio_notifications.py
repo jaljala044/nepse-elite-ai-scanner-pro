@@ -13,6 +13,7 @@ import re
 import smtplib
 import socket
 import urllib.request
+import urllib.parse
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -209,7 +210,9 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
                 SET status='cancelled', delivery_state='cancelled',
                     claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
                 WHERE owner=? AND portfolio_id=? AND channel=? AND destination=?
-                  AND status IN ('pending','processing')""",
+                  AND status IN ('pending','processing')
+                  AND COALESCE(delivery_state,'') NOT IN
+                      ('provider_pending','recovery_required')""",
                 (owner, portfolio_id, kind, dest))
         row = con.execute(
             "SELECT channel,destination,enabled,created_at,updated_at "
@@ -302,7 +305,15 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                timeout: float = 10.0) -> dict:
     """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
     raises; provider bodies are truncated and never echoed into errors."""
-    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+    if not isinstance(url, str):
+        return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
+    try:
+        parsed_url = urllib.parse.urlsplit(url)
+        valid_url = (parsed_url.scheme in ("http", "https")
+                     and bool(parsed_url.hostname))
+    except ValueError:
+        valid_url = False
+    if not valid_url:
         return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
     body = json.dumps(payload, sort_keys=True).encode()
     request = urllib.request.Request(url, data=body, method="POST",
@@ -310,8 +321,10 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                                               **(headers or {})})
     try:
         with urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout) as resp:
+            # A successful status proves provider acceptance. The unused body
+            # must not turn a 202 into an ambiguous timeout; acceptance is not
+            # delivery confirmation.
             status = resp.status
-            resp.read(4096)
     except urllib.error.HTTPError as exc:
         return {"ok": False, "definite_rejection": 400 <= exc.code < 500
                 and exc.code not in (408, 409, 425), "error": f"provider_http_{exc.code}"}
@@ -545,7 +558,10 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE status IN ('pending','processing') AND NOT EXISTS (
+            WHERE status IN ('pending','processing')
+              AND COALESCE(delivery_state,'') NOT IN
+                  ('provider_pending','recovery_required')
+              AND NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
@@ -707,7 +723,9 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')""",
+            WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')
+              AND COALESCE(delivery_state,'') NOT IN
+                  ('provider_pending','recovery_required')""",
             (owner, portfolio_id))
         return cur.rowcount
 

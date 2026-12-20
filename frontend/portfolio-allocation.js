@@ -24,7 +24,13 @@
     for (const position of positions) {
       const symbol = String(position?.symbol || "").trim().toUpperCase();
       const amount = parseDecimal(position?.cost_basis);
-      if (!/^[A-Z0-9]{1,20}$/.test(symbol) || seen.has(symbol) || !amount || amount.digits <= 0n) return null;
+      if (!/^[A-Z0-9]{1,20}$/.test(symbol) || seen.has(symbol) || !amount) return null;
+      if (position?.quantity !== undefined) {
+        const quantity = parseDecimal(position.quantity);
+        if (!quantity) return null;
+        if (quantity.digits === 0n && amount.digits === 0n) continue;
+        if (quantity.digits === 0n || amount.digits <= 0n) return null;
+      } else if (amount.digits <= 0n) return null;
       seen.add(symbol);
       maxScale = Math.max(maxScale, amount.scale);
       parsed.push({ symbol, cost_basis: String(position.cost_basis), amount });

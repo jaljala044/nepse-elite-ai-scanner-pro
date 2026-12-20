@@ -120,6 +120,7 @@ function applySettingsPatch(record,patch){
  return merged;
 }
 async function persistSettingsPatch(patch){
+ if(accountBoundAtStartup&&(!remoteReady||remoteConflict))return false;
  unsavedSettingsPatch=mergeSettingsPatch(unsavedSettingsPatch,patch);
  try{
   const locks=globalThis.navigator?.locks;
@@ -130,20 +131,11 @@ async function persistSettingsPatch(patch){
    if(!latest)return false;
    const merged=applySettingsPatch(latest,unsavedSettingsPatch);
    if(!validSettings(merged))return false;
-   const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
-   const beforeSettings=localStorage.getItem(settingsKey);
+   // Commit pending intent first. If the snapshot write fails, only the
+   // unchanged previous snapshot can be retried.
+   markRemoteDirty();
    if(snapshot)writeAccountSnapshot({...snapshot,settings:merged});
    else localStorage.setItem(settingsKey,JSON.stringify(merged));
-   try{
-    markRemoteDirty();
-   }catch(error){
-    try{
-     if(snapshot)localStorage.setItem(accountSnapshotKey,beforeSnapshot);
-     else if(beforeSettings===null)localStorage.removeItem(settingsKey);
-     else localStorage.setItem(settingsKey,beforeSettings);
-    }catch{}
-    throw error;
-   }
    const verified=readLocalSettings();if(!verified||!validSettings(verified))return false;
    syncSettings(verified,true);unsavedSettingsPatch={};return true;
   });
@@ -155,6 +147,7 @@ async function persistSettingsPatch(patch){
  }catch{return false;}
 }
 async function reconcileSettingsFromStorage(){
+ if(!accountSnapshotVisible())return false;
  try{
   const record=readLocalSettings();
   if(!record)return;
@@ -266,6 +259,10 @@ function readLayouts(){
 function refreshLayouts(){
  const list=el("chart-layout-list");if(!list)return;
  const selected=list.value;list.replaceChildren();
+ if(!accountSnapshotVisible()){
+  const option=document.createElement("option");option.value="";
+  option.textContent="Account layouts are hidden until owner verification.";list.append(option);return;
+ }
  const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select a saved layout";list.append(placeholder);
  let entries=[];try{entries=readLayouts();for(const e of entries){const option=document.createElement("option");option.value=e.id;option.textContent=e.name;list.append(option);}}
  catch(e){status("chart-layout-status","Cannot read layouts: "+e.message);}
@@ -290,7 +287,7 @@ function remoteLayoutsValid(layouts){
  if(!Array.isArray(layouts)||layouts.length>20)return false;
  const ids=new Set(),names=new Set();
  for(const entry of layouts){
-  if(!entry||!validPreferenceIdentity(entry.id,128)||!validStoredPreferenceIdentity(entry.name,40)||!validLayout(normalizeLegacyLayout(entry.layout)))return false;
+  if(!entry||!validPreferenceIdentity(entry.id,128)||!validPreferenceIdentity(entry.name,40)||!validLayout(normalizeLegacyLayout(entry.layout)))return false;
   if(ids.has(entry.id)||names.has(entry.name))return false;
   ids.add(entry.id);names.add(entry.name);
  }
@@ -301,7 +298,8 @@ async function remoteRequest(method,payload){
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
  return fetch("/v1/chart-preferences",options);
 }
-let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="";
+let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="",accountBoundAtStartup=false;
+function accountSnapshotVisible(){return !accountBoundAtStartup||(remoteReady&&!remoteConflict);}
 function readSyncGeneration(){
  const stateRaw=localStorage.getItem(syncStateKey);
  if(stateRaw!==null){
@@ -322,15 +320,16 @@ function readRemoteDirty(){
  if(!Number.isSafeInteger(generation)||generation<0)throw Error("Invalid shared chart preference generation");
  return {...state,generation};
 }
-function markRemoteDirty(){
+function markRemoteDirty({baseRevision:baseRevisionOverride,clearBlocked=false}={}){
  const previous=readRemoteDirty();
  const generation=readSyncGeneration()+1;
  if(!Number.isSafeInteger(generation))throw Error("Chart preference generation exhausted");
  const ownerKey=currentOwnerKey||readLocalOwner()||null;
- const baseRevision=previous&&previous.ownerKey===ownerKey?previous.baseRevision:remoteRevision;
- // Generation and dirty intent share one atomic localStorage write. A refused
- // marker write therefore cannot leave an advanced generation with no intent.
- localStorage.setItem(syncStateKey,JSON.stringify({dirty:true,baseRevision,ownerKey,generation}));
+ const baseRevision=Number.isInteger(baseRevisionOverride)
+  ?baseRevisionOverride
+  :previous&&previous.ownerKey===ownerKey?previous.baseRevision:remoteRevision;
+ const blocked=!clearBlocked&&previous?.ownerKey===ownerKey&&previous.blocked===true;
+ localStorage.setItem(syncStateKey,JSON.stringify({dirty:true,baseRevision,ownerKey,generation,blocked}));
  return generation;
 }
 function clearRemoteDirty(expectedGeneration){
@@ -373,7 +372,12 @@ async function syncRemotePreferences(){
    if(installed?.invalid)throw Error("Stored account revision checkpoint is invalid; refusing to overwrite it.");
    if(installed?.ownerKey===ownerAtSave&&installed.revision>saved.revision)throw Error("A newer account snapshot was installed in another tab.");
    const installedSnapshot=readAccountSnapshot();
-   if(installedSnapshot)writeAccountSnapshot({...installedSnapshot,ownerKey:ownerAtSave,revision:saved.revision});
+   if(installedSnapshot&&installedSnapshot.ownerKey!==ownerAtSave)
+    throw Error("A different account snapshot was installed while this save was in flight.");
+   const installedOwner=readLocalOwner();
+   if(installedOwner&&installedOwner!==ownerAtSave)
+    throw Error("A different account owner is installed; refusing to rewrite its revision.");
+   if(installedSnapshot)writeAccountSnapshot({...installedSnapshot,revision:saved.revision});
    else writeAccountSnapshot({version:1,settings:readLocalSettings(),layouts:readLayouts(),ownerKey:ownerAtSave,revision:saved.revision});
    const current=readRemoteDirty();
    if(!current)return false;
@@ -455,9 +459,9 @@ async function resolveRemoteConflict(choice){
      const runtime={remoteRevision,remoteReady,remoteConflict,currentOwnerKey};
      try{
       const settings=readLocalSettings(),layouts=readLayouts();
-      writeAccountSnapshot({version:1,settings,layouts,ownerKey:latest.owner_key,revision:latest.revision});
       currentOwnerKey=latest.owner_key;remoteRevision=latest.revision;remoteReady=true;remoteConflict=false;
-      markRemoteDirty();
+      markRemoteDirty({baseRevision:latest.revision,clearBlocked:true});
+      writeAccountSnapshot({version:1,settings,layouts,ownerKey:latest.owner_key,revision:latest.revision});
       if(!readRemoteDirty())throw Error("The device snapshot could not be marked for an explicit account save.");
      }catch(error){
       try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
@@ -554,12 +558,14 @@ async function initializeRemotePreferences(){
     const localSettings=readLocalSettings()||defaultSettings();
     let localLayouts=[];try{localLayouts=readLayouts();}catch{localLayouts=[];}
     const beforeSnapshot=localStorage.getItem(accountSnapshotKey);
-    writeAccountSnapshot({version:1,settings:localSettings,layouts:localLayouts,ownerKey:remote.owner_key,revision:remote.revision});
+    const beforeSyncState=localStorage.getItem(syncStateKey);
+    const generation=markRemoteDirty({baseRevision:remote.revision});
     try{
-     const generation=markRemoteDirty();
+     writeAccountSnapshot({version:1,settings:localSettings,layouts:localLayouts,ownerKey:remote.owner_key,revision:remote.revision});
      return {generation,snapshot:{schema_version:1,settings:localSettings,layouts:localLayouts}};
     }catch(error){
      try{if(beforeSnapshot===null)localStorage.removeItem(accountSnapshotKey);else localStorage.setItem(accountSnapshotKey,beforeSnapshot);}catch{}
+     try{if(beforeSyncState===null)localStorage.removeItem(syncStateKey);else localStorage.setItem(syncStateKey,beforeSyncState);}catch{}
      throw error;
     }
    });
@@ -605,7 +611,11 @@ async function initializeRemotePreferences(){
      if(current.ownerKey!==currentOwnerKey)throw Error("Pending browser preferences belong to a different account.");
      if(current.baseRevision!==remote.revision)throw Error("Account preferences changed during local editing; resolve the revision conflict.");
      localStorage.setItem(syncStateKey,JSON.stringify({...current,baseRevision:remote.revision}));
-    }else markRemoteDirty();
+    }else {
+     const committed=readAccountSnapshot()||localStorage.getItem(settingsKey)!==null||localStorage.getItem(layoutKey)!==null;
+     if(!committed)throw Error("No committed browser preference snapshot exists to recover.");
+     markRemoteDirty({baseRevision:remote.revision});
+    }
    });
    void queueRemoteSync();return true;
   }
@@ -654,7 +664,11 @@ async function initializeRemotePreferences(){
      if(current.ownerKey!==currentOwnerKey)throw Error("Pending browser preferences belong to a different account.");
      if(current.baseRevision!==remote.revision)throw Error("Account preferences changed during local editing; resolve the revision conflict.");
      localStorage.setItem(syncStateKey,JSON.stringify({...current,baseRevision:remote.revision}));
-    }else markRemoteDirty();
+    }else {
+     const committed=readAccountSnapshot()||localStorage.getItem(settingsKey)!==null||localStorage.getItem(layoutKey)!==null;
+     if(!committed)throw Error("No committed browser preference snapshot exists to recover.");
+     markRemoteDirty({baseRevision:remote.revision});
+    }
    });
    void queueRemoteSync();return true;
   }
@@ -793,7 +807,6 @@ const cross=node("line",{x1:0,x2:0,y1:10,y2:410,stroke:"#98a8bc","stroke-dasharr
 async function load(){const id=++generation;++structureGeneration;rows=[];events=[];symbol="";reviewed=false;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized;symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · not independently certified");draw();}catch(e){if(id===generation){status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}}
 async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
 el("chart-ipda").addEventListener("change",()=>{status("drawing-status",reviewed?"IPDA uses reviewed daily bars only.":"Load reviewed structure before IPDA overlays.");draw();});el("chart-tool").addEventListener("change",()=>{anchor=null;status("drawing-status","Select chart points.");});el("chart-clear").addEventListener("click",()=>{drawings=[];anchor=null;draw();});el("chart-frame").addEventListener("change",()=>{anchor=null;});el("chart-load").addEventListener("click",load);el("chart-frame").addEventListener("change",draw);el("chart-count").addEventListener("input",draw);el("chart-structure").addEventListener("click",structure);el("chart-full").addEventListener("click",async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await el("chart-panel").requestFullscreen();}catch{status("chart-status","Full screen unavailable in this browser.");}});
-let accountBoundAtStartup=false;
 try{accountBoundAtStartup=!!readLocalOwner();}catch{accountBoundAtStartup=true;remoteConflict=true;}
 if(accountBoundAtStartup){
  syncSettings(defaultSettings(),true);

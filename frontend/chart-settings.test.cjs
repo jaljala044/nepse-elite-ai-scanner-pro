@@ -135,6 +135,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(Number(trendReload.element("chart-period-supertrend").value),10);
  assert.equal(Number(trendReload.element("chart-supertrend-multiplier").value),3);
  const noLocks=boot(new Map(),false,false,{});
+ await noLocks.settle();
  await noLocks.fire("chart-layout-save","click");
  assert.match(noLocks.element("chart-layout-status").textContent,/Web Locks/);
  // Failed account writes survive reload and retry against the same base revision.

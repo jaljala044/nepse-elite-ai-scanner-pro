@@ -441,6 +441,7 @@ jobs:
           repository: rajeevpaudel/nepse-history
           ref: c87b9d774fdd3ee46c3e96af9b72c810347ef47
           path: historical-source
+          fetch-depth: 0
           sparse-checkout: |
             data/floorsheet/2016/2016-07-21.csv
             data/floorsheet/2016/2016-09-03.csv

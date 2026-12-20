@@ -112,8 +112,12 @@ def validate_overlay(
                 errors.append(f"{label}: duplicate raw source row locator")
             seen_source_rows.add(identity)
         raw_values = raw.get("ohlcv", {})
-        if raw_values.get("Date") != row.get("trade_date"):
-            errors.append(f"{label}: raw source date does not match overlay date")
+        raw_date = raw_values.get("Date")
+        if raw_date is not None:
+            if raw_date != row.get("trade_date"):
+                errors.append(f"{label}: raw source date does not match overlay date")
+        elif row.get("disposition") != FLOOR or raw.get("audited_trade_date") != row.get("trade_date"):
+            errors.append(f"{label}: raw source date is absent without an audited floorsheet date key")
 
         for gate in ("canonical_promotion_allowed", "training_use_allowed", "production_use_allowed"):
             if row.get(gate) is not False:

@@ -25,6 +25,19 @@
     status.hidden = true;
   }
 
+  function selectSymbol(value, sourceId = "") {
+    const symbol = String(value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9._-]{1,20}$/.test(symbol)) return false;
+    for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol", "scan-symbols"]) {
+      const field = document.getElementById(id);
+      if (!field) continue;
+      if (id !== sourceId) field.value = symbol;
+      field.dispatchEvent(new Event("input", {bubbles:true}));
+    }
+    document.dispatchEvent(new CustomEvent("nepse:symbol-open", {detail:{symbol}}));
+    return true;
+  }
+
   async function loadSymbols() {
     try {
       const response = await fetch("/v1/universe", {cache:"no-store", signal:AbortSignal.timeout(10000)});
@@ -67,16 +80,7 @@
       message("Symbol not found in the candidate equity universe. No price or chart has been assumed.");
       return;
     }
-    const chartInput = document.getElementById("chart-symbol");
-    const brokerInput = document.getElementById("broker-symbol");
-    const scanInput = document.getElementById("scan-symbols");
-    // Route programmatic changes through the same invalidation path as user edits.
-    // This clears prior-symbol output and advances each panel's request generation.
-    for (const target of [chartInput, brokerInput, scanInput]) {
-      if (!target) continue;
-      target.value = symbol;
-      target.dispatchEvent(new Event("input", {bubbles:true}));
-    }
+    selectSymbol(symbol);
     const chart = document.getElementById("chart");
     if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
     const load = document.getElementById("chart-load");
@@ -101,5 +105,13 @@
     sections.forEach(section => observer.observe(section));
   }
   links.forEach(link => link.addEventListener("click", () => activate(link.hash.slice(1))));
+  for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"]) {
+    const field = document.getElementById(id);
+    field?.addEventListener("change", event => {
+      const value = event.currentTarget.value.trim().toUpperCase();
+      if (!value) return;
+      if (!selectSymbol(value, id)) message("Enter a valid equity symbol to update the shared stock selection.");
+    });
+  }
   loadSymbols();
 })();

@@ -65,10 +65,12 @@ DATE_PATTERNS = (
     re.compile(r"२०८[०-९]{1,2}\s+[^\s,]+(?:\s+\d{1,2}\s+गते)?(?:\s+\d{1,2}:\d{2})?"),
 )
 CATEGORY_RULES = (
+    ("Book closure", re.compile(r"book\\s+clos(?:ure|ing)|book-close|बुक\\s*क्लोज|बुक\\s*बन्द", re.I)),
     ("Dividend / bonus", re.compile(r"dividend|लाभांश|बोनस", re.I)),
     ("AGM / SGM", re.compile(r"\bAGM\b|\bSGM\b|साधारण सभा", re.I)),
     ("Rights shares", re.compile(r"rights?\s+shares?|हकप्रद", re.I)),
     ("IPO / FPO", re.compile(r"\bIPO\b|\bFPO\b|आइपीओ|आईपीओ", re.I)),
+    ("Financial reports", re.compile(r"annual report|quarterly report|financial report|वार्षिक प्रतिवेदन|वित्तीय प्रतिवेदन", re.I)),
     ("Financial results", re.compile(r"financial result|quarterly|वित्तीय विवरण|नाफा|घाटा", re.I)),
     ("Insurance", re.compile(r"insurance|बीमा|बिमक", re.I)),
     ("Banking", re.compile(r"bank|बैंक|बैंकिङ", re.I)),

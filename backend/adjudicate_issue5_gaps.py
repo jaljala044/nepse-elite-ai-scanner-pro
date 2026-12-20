@@ -13,6 +13,7 @@ import json
 import re
 from collections import defaultdict
 from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlsplit
 from app.historical_scope import ARCHIVE_START
@@ -29,6 +30,7 @@ OFFICIAL_KINDS = {
     "official_suspension",
     "official_not_listed",
 }
+OFFICIAL_POSITIVE_KINDS = {"official_positive_trade_observation"}
 OBSERVATION_KINDS = {"floorsheet_execution", "counterpart_valid_bar"}
 ALLOWED_AUTHORITIES = {"NEPSE", "SEBON"}
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -51,6 +53,16 @@ def _timestamp(value: str, field: str) -> datetime:
         raise ValueError(f"{field} must be timezone-aware ISO-8601") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError(f"{field} must be timezone-aware ISO-8601")
+    return parsed
+
+
+def _finite_decimal(value: str, field: str) -> Decimal:
+    try:
+        parsed = Decimal(value)
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{field} must be a finite decimal") from None
+    if not parsed.is_finite():
+        raise ValueError(f"{field} must be a finite decimal")
     return parsed
 
 
@@ -137,7 +149,7 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         if target < effective_from or (effective_to and target > effective_to):
             raise ValueError(f"evidence effective range does not cover trade date at line {line}")
         kind = row["evidence_kind"]
-        if kind in OFFICIAL_KINDS:
+        if kind in OFFICIAL_KINDS | OFFICIAL_POSITIVE_KINDS:
             if row["authority"] not in ALLOWED_AUTHORITIES:
                 raise ValueError(f"official disposition requires NEPSE/SEBON authority at line {line}")
             if row["rights_status"] != "approved":
@@ -149,6 +161,44 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
             raise ValueError(f"orphan evidence has no matching gap at line {line}: {key}")
         if kind == "official_security_no_trade" and row["authority"] != "NEPSE":
             raise ValueError(f"explicit no-trade evidence requires NEPSE authority at line {line}")
+        if kind in OFFICIAL_POSITIVE_KINDS:
+            if row["authority"] != "NEPSE":
+                raise ValueError(f"official positive trade evidence requires NEPSE authority at line {line}")
+            identity_required = (
+                "security_id", "security_identity_source_id", "security_identity_source_url",
+                "security_identity_evidence_sha256", "security_identity_rights_status",
+                "security_valid_from", "observed_open", "observed_high", "observed_low",
+                "observed_close", "observed_volume",
+            )
+            if any(not row.get(field, "") for field in identity_required):
+                raise ValueError(f"official positive trade evidence lacks effective-dated security identity or OHLCV at line {line}")
+            if not re.fullmatch(r"[1-9][0-9]*", row["security_id"]):
+                raise ValueError(f"official positive trade security_id must be a positive integer at line {line}")
+            if row["security_identity_rights_status"] != "approved":
+                raise ValueError(f"official positive trade identity rights not approved at line {line}")
+            if not SHA256_RE.fullmatch(row["security_identity_evidence_sha256"]):
+                raise ValueError(f"invalid security identity evidence SHA-256 at line {line}")
+            identity_from = _day(row["security_valid_from"], f"evidence line {line} security_valid_from")
+            identity_to = _day(row["security_valid_to"], f"evidence line {line} security_valid_to") if row.get("security_valid_to") else None
+            if identity_to and identity_to < identity_from:
+                raise ValueError(f"invalid security identity effective range at line {line}")
+            if target < identity_from or (identity_to and target > identity_to):
+                raise ValueError(f"security identity effective range does not cover trade date at line {line}")
+            identity_url = urlsplit(row["security_identity_source_url"])
+            if (identity_url.scheme != "https" or not identity_url.hostname
+                    or identity_url.username is not None or identity_url.password is not None):
+                raise ValueError(f"security identity source_url must be an absolute HTTPS URL without userinfo at line {line}")
+            prices = {
+                field: _finite_decimal(row[field], f"evidence line {line} {field}")
+                for field in ("observed_open", "observed_high", "observed_low", "observed_close", "observed_volume")
+            }
+            if any(prices[field] <= 0 for field in prices):
+                raise ValueError(f"official positive trade OHLCV values must be positive at line {line}")
+            if prices["observed_volume"] != prices["observed_volume"].to_integral_value():
+                raise ValueError(f"official positive trade volume must be an integer at line {line}")
+            if (prices["observed_high"] < max(prices["observed_open"], prices["observed_close"], prices["observed_low"])
+                    or prices["observed_low"] > min(prices["observed_open"], prices["observed_close"], prices["observed_high"])):
+                raise ValueError(f"official positive trade OHLC geometry is invalid at line {line}")
         parsed_url = urlsplit(row["source_url"])
         if (parsed_url.scheme != "https" or not parsed_url.hostname
                 or parsed_url.username is not None or parsed_url.password is not None):
@@ -174,10 +224,24 @@ def adjudicate(gap_csv: Path, evidence_csv: Path, *, decision_cutoff: str | None
         records = evidence_map.get(key, [])
         kinds = {item["evidence_kind"] for item in records}
         official = kinds & OFFICIAL_KINDS
+        official_positive = kinds & OFFICIAL_POSITIVE_KINDS
         observations = kinds & OBSERVATION_KINDS
-        if len(official) > 1 or (official and observations):
+        positive_rows = [item for item in records if item["evidence_kind"] in OFFICIAL_POSITIVE_KINDS]
+        positive_signatures = {
+            (
+                item["security_id"], item["observed_open"], item["observed_high"],
+                item["observed_low"], item["observed_close"], item["observed_volume"],
+                item["security_identity_evidence_sha256"],
+            )
+            for item in positive_rows
+        }
+        positive_conflict = len(positive_signatures) > 1
+        if len(official) > 1 or (official and (official_positive or observations)) or positive_conflict:
             disposition = "conflicting_evidence_quarantined"
             reason = "official_disposition_and_or_execution_or_counterpart_observation_conflict"
+        elif official_positive:
+            disposition = "verified_missing"
+            reason = "NEPSE_positive_trade_bar_with_effective_dated_security_identity; source_archive_bar_missing"
         elif official == {"official_security_no_trade"}:
             disposition = "verified_no_trade"
             reason = "explicit_date_scoped_official_no_trade_evidence"

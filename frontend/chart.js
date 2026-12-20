@@ -321,7 +321,7 @@ function validPreferenceIdentity(value,max){
 function escapedLayoutName(value){
  return [...String(value)].map(ch=>{
   const code=ch.charCodeAt(0);
-  return code<32||code===127?"\\\\u"+code.toString(16).padStart(4,"0"):ch;
+  return code<32||code===127?"\\u"+code.toString(16).padStart(4,"0"):ch;
  }).join("");
 }
 function remoteLayoutsError(layouts){

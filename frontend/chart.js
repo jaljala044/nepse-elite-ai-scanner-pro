@@ -839,9 +839,12 @@ if(accountBoundAtStartup){
  refreshLayouts();
 }
 void initializeRemotePreferences().finally(()=>{
- // Keep owner-bound data hidden until the owner check completes. If the
- // endpoint is unavailable, preserve the existing browser-local fallback.
- if(!remoteConflict){
+ // Never restore an owner-bound snapshot after a failed or conflicting owner
+ // check. Successful hydration already installed the verified snapshot.
+ if(accountBoundAtStartup&&(!remoteReady||remoteConflict)){
+  syncSettings(defaultSettings(),true);refreshLayouts();return;
+ }
+ if(!remoteReady||remoteConflict){
   try{restoreIndicatorSettings();refreshLayouts();}
   catch{status("chart-settings-status","Browser preferences could not be restored safely.");}
  }

@@ -43,8 +43,6 @@ def create_portfolio(payload: PortfolioCreate, request: Request):
         return service.create_portfolio(_owner(request), payload.name)
     except PrivatePathError as exc:
         raise HTTPException(503, "Private portfolio storage unavailable") from exc
-    except PrivatePathError as exc:
-        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

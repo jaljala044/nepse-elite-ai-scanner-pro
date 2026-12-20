@@ -54,6 +54,7 @@ for (const label of ["Overview", "Chart", "Fundamental", "Technical", "AI Analys
 assert.ok(shellSource.includes("function selectSymbol"), "shared symbol selection must have one validated entry point");
 assert.ok(shellSource.includes("!symbols.has(symbol)"), "shared selection must reject symbols outside the validated candidate universe");
 assert.ok(shellSource.includes('new CustomEvent("nepse:symbol-open"'), "shared selection must notify selected-stock views");
+assert.ok(shellSource.includes('for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"])'), "manual company-news symbol edits must use the validated shared-selection path");
 assert.ok(tabsSource.includes("ArrowRight") && tabsSource.includes("ArrowLeft") && tabsSource.includes("Home") && tabsSource.includes("End"), "tabs must support keyboard navigation");
 assert.ok(tabsSource.includes("UNKNOWN — no verified, point-in-time issuer financial-report feed"), "fundamentals must fail closed without verified report evidence");
 

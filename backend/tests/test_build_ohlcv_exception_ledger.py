@@ -132,7 +132,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "quarantined_unresolved")
 
 
-    def test_hrl_2026_11_19_remains_a_source_conflict(self):
+    def test_hrl_2026_11_19_resolves_field_mapping_from_nepse_and_pinned_archives(self):
         report = report_fixture()
         for repo in ("source-a", "source-b"):
             report["repositories"][repo]["files"][0]["symbol"] = "HRL"
@@ -142,12 +142,20 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         report["cross_source"]["conflicts"][0]["date"] = "2026-11-19"
         ledger = build_ledger(report, expected_invalid_rows=0, expected_conflicts=1)
         conflict = ledger["exceptions"][0]
-        self.assertEqual(conflict["disposition"], "quarantined_unresolved")
-        self.assertNotIn("resolution_evidence", conflict)
-        self.assertEqual(conflict["project_owner_context"]["project_designated"], {"open": "483.00", "low": "483.90"})
-        self.assertEqual(conflict["project_owner_context"]["exchange_observed"], {"low": "480.00"})
-        self.assertEqual(conflict["project_owner_context"]["sharehub_observed"], {"low": "480.00"})
-        self.assertFalse(conflict["project_owner_context"]["canonical_promotion_allowed"])
+        self.assertEqual(conflict["disposition"], "resolved_with_nepse_field_evidence")
+        self.assertEqual(conflict["resolution_evidence"]["supported_fields"], {
+            "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "trades": "420",
+        })
+        self.assertEqual(conflict["resolution_evidence"]["archive_agreed_fields"], {"open": "483.00"})
+        self.assertEqual(conflict["resolution_evidence"]["omitted_fields"], ["open"])
+        self.assertEqual(conflict["resolution_evidence"]["source_response_sha256"],
+                         "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
+        self.assertEqual(conflict["project_owner_context"]["historical_project_assertion"],
+                         {"open": "483.00", "low": "483.90"})
+        self.assertEqual(conflict["project_owner_context"]["corrected_field_mapping"]["low"], "480.00")
+        self.assertEqual(conflict["project_owner_context"]["corrected_field_mapping"]["close"], "483.90")
+        self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
+        self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
 
     def test_rhgcl_nepse_evidence_is_field_scoped_and_omits_open(self):
         report = report_fixture()

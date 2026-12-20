@@ -101,6 +101,26 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertIsNone(
             _warmup_start(calendar, "2025-02-01", "2026-11-30T12:00:00Z", 1))
 
+    def test_legacy_dates_do_not_satisfy_warmup(self):
+        calendar = {
+            day: {"status": "verified_open", "verified_at_utc": day + "T08:00:00Z"}
+            for day in ("2014-12-31", "2015-01-01")
+        }
+        cutoff = "2018-01-02T00:00:00Z"
+        self.assertIsNone(api._warmup_start(calendar, "2015-01-02", cutoff, 2))
+        self.assertEqual(api._warmup_start(calendar, "2015-01-02", cutoff, 1),
+                         date(2015, 1, 1))
+
+    def test_early_cutoffs_respect_exchange_local_scope(self):
+        with patch.object(api, "_load_inputs") as load:
+            with self.assertRaisesRegex(api.InvalidScopedCutoff, "predates_retained_scope"):
+                api.evaluate_scoped_history("NABIL", "2014-12-31T18:14:59Z")
+            load.assert_not_called()
+        result = api.evaluate_scoped_history("NABIL", "2014-12-31T18:15:00Z")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["scope"]["scope_start"], "2015-01-01")
+        self.assertIn("rolling_window_predates_retained_scope", result["blockers"])
+
     def test_point_in_time_availability_rejects_naive_and_late_evidence(self):
         from app.scoped_history_api import _available_at_not_after
         cutoff = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
@@ -190,6 +210,12 @@ class ScopedHistoryApiTests(unittest.TestCase):
         adapter_result = {
             "review_candidate": True, "exploratory_replay_allowed": True,
             "blockers": [], "scope": {"scope_start": "2023-11-30"},
+            "segment_review": {
+                "exploratory_replay_allowed": True,
+                "rows": [{"classification": "traded",
+                          "reasons": [],
+                          "nested": {"exploratory_replay_allowed": True}}],
+            },
         }
         with patch.object(api, "_load_inputs", return_value=inputs), \
              patch.object(api, "review_scoped_history",
@@ -205,7 +231,13 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(kwargs["minimum_sessions"], 120)
         self.assertEqual(kwargs["years"], 5)
         self.assertEqual(result["status"], "eligible_for_independent_review")
-        self.assertTrue(result["exploratory_replay_allowed"])
+        self.assertFalse(result["exploratory_replay_allowed"])
+        self.assertNotIn("exploratory_replay_allowed", result["review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed", result["review"]["segment_review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed",
+            result["review"]["segment_review"]["rows"][0]["nested"])
         self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["training_allowed"])
         self.assertFalse(result["canonical_promotion_allowed"])

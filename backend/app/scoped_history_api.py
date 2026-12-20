@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from .historical_scope import audit_scope
+from .historical_scope import ARCHIVE_START, EXCHANGE_ZONE, audit_scope
 from .scoped_historical_eligibility import review_scoped_history
 from .scanner_eligibility import APPROVED_SOURCES, load_reviewed_rows
 from .session_calendar import load_calendar
@@ -89,7 +89,7 @@ def _warmup_start(calendar: dict, scope_start: str, cutoff: str,
     scope_start_day = date.fromisoformat(scope_start)
     for day_value, row in calendar.items():
         day = day_value if type(day_value) is date else date.fromisoformat(str(day_value))
-        if day >= scope_start_day or row.get("status") not in {
+        if not ARCHIVE_START <= day < scope_start_day or row.get("status") not in {
             "verified_open", "verified_exceptional_open"
         }:
             continue
@@ -201,6 +201,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
         scope = audit_scope(
             calendar, available_as_of=cutoff, years=years,
             warmup_start=warmup_start)
+    if scope["requested_scope_start"] != scope["scope_start"]:
+        blockers.append("rolling_window_predates_retained_scope")
     selected_rows = _select_symbol_rows(
         canonical_rows, symbol, scope["audit_start"], scope["scope_end"])
     lifecycle_row = lifecycle_by_symbol.get(symbol)
@@ -381,6 +383,21 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
     }
 
 
+def _diagnostic_projection(value):
+    """Copy diagnostic data while removing every nested replay authorization flag."""
+    if isinstance(value, dict):
+        return {
+            key: _diagnostic_projection(item)
+            for key, item in value.items()
+            if key != "exploratory_replay_allowed"
+        }
+    if isinstance(value, list):
+        return [_diagnostic_projection(item) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_diagnostic_projection(item) for item in value)
+    return value
+
+
 def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -> dict:
     try:
         cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
@@ -390,6 +407,8 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
     if cutoff.astimezone(timezone.utc) > datetime.now(timezone.utc):
         raise InvalidScopedCutoff("available_as_of_cannot_be_in_future")
+    if cutoff.astimezone(EXCHANGE_ZONE).date() < ARCHIVE_START:
+        raise InvalidScopedCutoff("available_as_of_predates_retained_scope")
 
     try:
         inputs = _load_inputs(symbol, available_as_of, years)
@@ -428,11 +447,12 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
             "lifecycle": inputs["lifecycle_sha256"],
             "canonical_rows": inputs["canonical_rows_sha256"],
         },
-        "review": review,
+        "review": _diagnostic_projection(review),
         "blockers": sorted(set(blockers)),
         "review_candidate": review_candidate,
-        "exploratory_replay_allowed": bool(
-            review_candidate and review and review["exploratory_replay_allowed"]),
+        # This endpoint is diagnostic only. Even a future adapter implementation
+        # that offers exploratory replay must not expose authorization here.
+        "exploratory_replay_allowed": False,
         "approved_backtest": False,
         "canonical_promotion_allowed": False,
         "training_allowed": False,

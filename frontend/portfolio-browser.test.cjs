@@ -183,6 +183,11 @@ async function main() {
     assert.equal(tx.data.symbol,"CFCL");assert.ok(tx.data.idempotency_key);
     assert.match(await page.locator("#portfolio-positions").textContent(),/CFCL/);
     assert.match(await page.locator("#portfolio-positions").textContent(),/UNKNOWN/);
+    const concentrationText = await page.locator("#portfolio-concentration").textContent();
+    assert.match(concentrationText,/Largest holding: CFCL \(100\.00%\)/);
+    assert.match(concentrationText,/HHI\): 10,000 \/ 10,000/);
+    assert.match(concentrationText,/Effective number of equally sized holdings: 1\.00/);
+    assert.doesNotMatch(concentrationText,/market value|risk score/i);
     await page.locator("#portfolio-breakeven-symbol").selectOption("CFCL");
     await page.waitForFunction(()=>document.querySelector("#portfolio-breakeven-result").textContent.includes("NPR 593.00"));
     await page.locator("#portfolio-sell-fee-bps").fill("1");

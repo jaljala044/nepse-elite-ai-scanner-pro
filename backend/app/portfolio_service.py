@@ -430,32 +430,37 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
         WHERE owner=? AND portfolio_id=?
         ORDER BY trade_date,ledger_sequence""", (owner, portfolio_id)).fetchall()
     state: dict[str, dict[str, Decimal]] = {}
-    with localcontext() as ctx:
-        ctx.prec = _LEDGER_DECIMAL_PRECISION
-        for row in rows:
-            symbol = row["symbol"]
-            position = state.setdefault(symbol, {
-                "quantity": Decimal(0), "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
-            })
-            qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
-            shares = qty.to_integral_value(rounding=ROUND_DOWN)
-            if row["side"] == "BUY":
-                position["quantity"] += shares
-                position["cost_basis"] += qty * price + fees
-            else:
-                if shares > position["quantity"]:
-                    raise ValueError(f"historical sells exceed buys for {symbol}")
-                average_cost = position["cost_basis"] / position["quantity"]
-                position["realized_pnl"] += qty * price - fees - average_cost * qty
-                position["quantity"] -= shares
-                position["cost_basis"] = average_cost * position["quantity"]
+    for row in rows:
+        symbol = row["symbol"]
+        position = state.setdefault(symbol, {
+            "quantity": Decimal(0), "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
+        })
+        qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
+        shares = qty.to_integral_value(rounding=ROUND_DOWN)
+        prior_quantity = position["quantity"]
+        is_buy = row["side"] == "BUY"
+        if not is_buy and shares > prior_quantity:
+            raise ValueError(f"historical sells exceed buys for {symbol}")
+        # Keep whole-share totals within the legacy ledger precision while
+        # leaving money arithmetic at the established Decimal context.
+        with localcontext() as ctx:
+            ctx.prec = _LEDGER_DECIMAL_PRECISION
+            position["quantity"] = prior_quantity + shares if is_buy else prior_quantity - shares
+        if is_buy:
+            position["cost_basis"] += qty * price + fees
+        else:
+            average_cost = position["cost_basis"] / prior_quantity
+            position["realized_pnl"] += qty * price - fees - average_cost * qty
+            position["cost_basis"] = average_cost * position["quantity"]
     result = {}
     for symbol, p in state.items():
         avg = p["cost_basis"] / Decimal(p["quantity"]) if p["quantity"] else Decimal(0)
         result[symbol] = {
             "symbol": symbol,
             "quantity": str(p["quantity"]),
-            "cost_basis": str(p["cost_basis"]),
+            # The allocation parser consumes ordinary decimal notation; avoid
+            # scientific notation for extreme but valid legacy ledger values.
+            "cost_basis": format(p["cost_basis"], "f"),
             "average_cost": str(avg),
             "realized_pnl": str(p["realized_pnl"]),
             "market_value": None,

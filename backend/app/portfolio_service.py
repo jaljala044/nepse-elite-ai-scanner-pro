@@ -16,7 +16,6 @@ from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
-MAX_TRANSACTION_QUANTITY = Decimal("1000000000000000")
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:

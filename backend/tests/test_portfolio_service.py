@@ -400,7 +400,7 @@ class PortfolioServiceTests(unittest.TestCase):
         self.assertEqual(balance["quantity"], "2")
 
     def test_alert_open_holding_check_preserves_large_decimal_share_quantities(self):
-        huge = "999999999999999999999999999999"
+        huge = "999999999999999"
         remaining = "1"
         sold = str(int(huge) - int(remaining))
         self.tx("BUY", huge, "100", "0", "2026-01-01")

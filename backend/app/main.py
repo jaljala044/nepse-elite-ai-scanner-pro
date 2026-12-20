@@ -2014,6 +2014,7 @@ def reliability():
 
 
 from .private_accounts import principal, watchlist, set_watchlist
+from .private_paths import PrivatePathError
 
 class WatchlistRequest(BaseModel):
     symbols: list[str] = Field(max_length=300)
@@ -2026,6 +2027,8 @@ def account_watchlist(owner: str = Depends(principal)):
 def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(principal)):
     try:
         return {"symbols":set_watchlist(owner,payload.symbols)}
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private watchlist storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
 

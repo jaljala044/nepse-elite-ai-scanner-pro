@@ -8,7 +8,7 @@ from pathlib import Path
 PROFILES = {
     "historical": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 8},
-        "total": 1339, "unresolved": 1332, "user_resolved": 5, "nepse_resolved": 2,
+        "total": 1339, "unresolved": 1331, "user_resolved": 5, "nepse_resolved": 2, "owner_resolved": 1,
         "user_keys": {("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")},
         "nepse_keys": {("API","2026-11-19"),("RHGCL","2026-11-19")},
         "nepse_fields": {
@@ -18,7 +18,7 @@ PROFILES = {
     },
     "snapshot-2026-12-18": {
         "expected": {"invalid_ohlc": 1331, "cross_source_ohlcv_conflict": 1},
-        "total": 1332, "unresolved": 1331, "user_resolved": 0, "nepse_resolved": 1,
+        "total": 1332, "unresolved": 1331, "user_resolved": 0, "nepse_resolved": 1, "owner_resolved": 0,
         "user_keys": set(),
         "nepse_keys": {("RHGCL","2026-11-19")},
         "nepse_fields": {("RHGCL","2026-11-19"): {"high","low","close","volume","trades"}},
@@ -56,8 +56,8 @@ HRL_PROJECT_CONTEXT = {
     "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
     "nepse_omitted_fields": ["open"],
     "finding": "483.90 is the Close field, not the Low field",
-    "owner_decision_required": ["A: adopt raw Low 480.00", "B: retain 483.90 as a documented geometry exception", "C: keep quarantined"],
-    "disposition": "quarantined_unresolved",
+    "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "pending", "historical_project_assertion_preserved": True},
+    "disposition": "resolved_with_owner_authorized_field_mapping",
     "canonical_promotion_allowed": False,
     "raw_source_rows_modified": False,
 }
@@ -85,7 +85,7 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
         if summary.get(key)!=value: errors.append(f"summary {key} must equal {value}")
     ids=[r.get("exception_id") for r in records]
     if len(ids)!=len(set(ids)): errors.append("duplicate exception_id values")
-    user_resolved=set(); nepse_resolved=set()
+    user_resolved=set(); nepse_resolved=set(); owner_resolved=set()
     for i,r in enumerate(records,1):
         missing=sorted(k for k in COMMON if r.get(k) in (None,""))
         if missing: errors.append(f"record {i} missing common fields: {missing}")
@@ -114,6 +114,22 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
             if resolution.get("canonical_promotion_allowed") is not False: errors.append(f"record {i} incorrectly permits canonical promotion")
             if resolution.get("raw_source_rows_modified") is not False: errors.append(f"record {i} does not affirm source immutability")
             nepse_resolved.add(key)
+        elif disposition=="resolved_with_owner_authorized_field_mapping":
+            if r.get("exception_type")!="cross_source_ohlcv_conflict" or key!=HRL_CONFLICT_KEY:
+                errors.append(f"record {i} uses owner-authorized field mapping outside HRL 2026-11-19")
+            if resolution.get("authority")!="explicit_project_owner_option_a" or resolution.get("owner_decision")!="A":
+                errors.append(f"record {i} lacks explicit HRL Option A owner authorization")
+            if resolution.get("selected_fields")!={"low":"480.00","close":"483.90"}:
+                errors.append(f"record {i} has incorrect HRL Option A field mapping")
+            if resolution.get("source_response_sha256")!="5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d":
+                errors.append(f"record {i} lacks pinned HRL NEPSE response hash")
+            if resolution.get("independent_review")!="pending":
+                errors.append(f"record {i} must retain pending independent review")
+            if resolution.get("canonical_promotion_allowed") is not False:
+                errors.append(f"record {i} incorrectly permits canonical promotion")
+            if resolution.get("raw_source_rows_modified") is not False:
+                errors.append(f"record {i} does not affirm source immutability")
+            owner_resolved.add(key)
         elif disposition!="quarantined_unresolved":
             errors.append(f"record {i} has unsupported disposition {disposition!r}")
         if r.get("exception_type")=="invalid_ohlc":
@@ -131,26 +147,31 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                 if not isinstance(item.get("source_csv_line"),int) or item["source_csv_line"]<2:
                     errors.append(f"conflict record {i} evidence {repository} has invalid source CSV line")
             if key==HRL_CONFLICT_KEY:
-                if disposition!="quarantined_unresolved":
-                    errors.append(f"record {i} HRL conflict must remain quarantined pending owner A/B/C decision")
+                if disposition!="resolved_with_owner_authorized_field_mapping":
+                    errors.append(f"record {i} HRL must use the explicitly authorized Option A field-mapping disposition")
                 if r.get("project_owner_context")!=HRL_PROJECT_CONTEXT:
-                    errors.append(f"record {i} HRL source evidence and pending owner decision must be preserved")
-                if resolution:
-                    errors.append(f"record {i} HRL must not carry resolution_evidence before owner decision")
+                    errors.append(f"record {i} HRL source evidence and owner Option A decision must be preserved")
+                if resolution.get("selected_fields")!={"low":"480.00","close":"483.90"}:
+                    errors.append(f"record {i} HRL Option A field mapping must be preserved")
             elif r.get("project_owner_context") is not None:
                 errors.append(f"record {i} has project-owner context outside the approved HRL key")
+    expected_owner_keys={HRL_CONFLICT_KEY} if profile=="historical" else set()
+    if owner_resolved!=expected_owner_keys: errors.append(f"owner-authorized HRL keys differ: {sorted(owner_resolved)}")
     if user_resolved!=user_final_keys: errors.append(f"user-authoritative conflict keys differ: {sorted(user_resolved)}")
     if nepse_resolved!=nepse_field_keys: errors.append(f"field-scoped NEPSE conflict keys differ: {sorted(nepse_resolved)}")
     expected_unresolved=policy["unresolved"]
     if summary.get("unresolved")!=expected_unresolved: errors.append(f"summary unresolved count must equal {expected_unresolved}")
     if summary.get("resolved_with_user_authoritative_evidence")!=policy['user_resolved']: errors.append(f"summary user-authoritative resolution count must equal {policy['user_resolved']}")
     if summary.get("resolved_with_nepse_field_evidence")!=policy['nepse_resolved']: errors.append(f"summary field-scoped NEPSE resolution count must equal {policy['nepse_resolved']}")
+    if summary.get("resolved_with_owner_authorized_field_mapping")!=policy["owner_resolved"]: errors.append(f"summary owner-authorized HRL resolution count must equal {policy['owner_resolved']}")
     actual_unresolved=sum(r.get("disposition")=="quarantined_unresolved" for r in records)
     actual_user=sum(r.get("disposition")=="resolved_with_user_authoritative_evidence" for r in records)
     actual_nepse=sum(r.get("disposition")=="resolved_with_nepse_field_evidence" for r in records)
+    actual_owner=sum(r.get("disposition")=="resolved_with_owner_authorized_field_mapping" for r in records)
     if actual_unresolved!=expected_unresolved: errors.append(f"actual unresolved count must equal {expected_unresolved}, got {actual_unresolved}")
     if actual_user!=policy['user_resolved']: errors.append(f"actual user-authoritative resolution count must equal {policy['user_resolved']}, got {actual_user}")
     if actual_nepse!=policy['nepse_resolved']: errors.append(f"actual field-scoped NEPSE resolution count must equal {policy['nepse_resolved']}, got {actual_nepse}")
+    if actual_owner!=policy["owner_resolved"]: errors.append(f"actual owner-authorized HRL resolution count must equal {policy['owner_resolved']}, got {actual_owner}")
     csv_ids=[r.get("exception_id") for r in rows]
     if len(csv_ids)!=len(set(csv_ids)): errors.append("duplicate CSV exception_id values")
     csv_by_id={r.get("exception_id"):r for r in rows}

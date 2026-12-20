@@ -95,7 +95,7 @@
       request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/notification-preferences")
     ]);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation) return false;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
     byId("portfolio-edit-name").value = detail.name || "";
     byId("portfolio-edit").hidden = false;
@@ -177,11 +177,12 @@
         renderPortfolioOptions();
         clearPortfolioView();
         setStatus("No private portfolios found for this account.");
-        return;
+        return true;
       }
       if (!state.portfolios.some(p => p.id === state.activeId)) state.activeId = state.portfolios[0].id;
       renderPortfolioOptions();
       await loadPortfolio(state.activeId, generation);
+      return generation === state.generation;
     } catch (error) {
       if (generation !== state.generation) return;
       byId("portfolio-create").hidden = true;
@@ -190,6 +191,7 @@
       renderPortfolioOptions();
       clearPortfolioView();
       setStatus(error.message || "Private portfolio unavailable.");
+      return false;
     }
   }
   async function save(operation) {
@@ -204,8 +206,8 @@
     disabled.forEach(control => { control.disabled = true; });
     try {
       await operation();
-      await refresh();
-      return epoch === state.authEpoch;
+      const refreshed = await refresh();
+      return refreshed === true && epoch === state.authEpoch;
     } catch (error) {
       await refresh();
       setStatus(error.message || "Portfolio change could not be confirmed.");

@@ -588,7 +588,7 @@ def verify_private_sqlite(path: Path) -> Path:
 
 
 def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
-    """Apply the private-file contract; guarded sessions can require an existing inode.""""
+    """Apply the private-file contract; guarded sessions can require an existing inode."""
 
     path = Path(path)
     absolute = _absolute_private_path(path)

@@ -342,6 +342,10 @@ function remoteLayoutsError(layouts){
  return null;
 }
 function remoteLayoutsValid(layouts){return remoteLayoutsError(layouts)===null;}
+function preferenceSyncErrorMessage(error,fallback){
+ const detail=String(error?.message||"");
+ return /^(?:Saved layout|The saved chart layout|A saved chart layout)/.test(detail)?detail:fallback;
+}
 async function remoteRequest(method,payload){
  const options={method,credentials:"same-origin",cache:"no-store",headers:{},signal:AbortSignal.timeout(8000)};
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
@@ -468,7 +472,7 @@ async function syncRemotePreferences(){
   return true;
  }catch(error){
   if(String(error?.message||"").includes("Invalid committed chart account snapshot"))remoteConflict=true;
-  remoteSyncMessage="Account sync unavailable; changes remain saved in this browser.";
+  remoteSyncMessage=preferenceSyncErrorMessage(error,"Account sync unavailable; changes remain saved in this browser.");
   status("chart-settings-status",remoteSyncMessage);
   status("chart-layout-status",remoteSyncMessage);
   return false;
@@ -755,7 +759,7 @@ async function initializeRemotePreferences(){
   // Leave the generation-bound dirty marker intact after a transport failure.
   // The next explicit save or startup hydration retries the same committed snapshot.
   migrationInFlight=false;
-  remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";
+  remoteSyncMessage=preferenceSyncErrorMessage(error,"Account sync unavailable; browser-local preferences remain active.");
   status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);
   return false;
  }

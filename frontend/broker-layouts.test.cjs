@@ -60,6 +60,24 @@ assert.match(fields["broker-layout-status"].textContent,/invalid date/i);
 assert.equal(JSON.parse(store.get("nepse.broker.research-layouts.v1")).length,1);
 fields["broker-start"].value="2026-01-01";
 
+fields["broker-start"].value="2026-02-30";
+fields["broker-layout-name"].value="Impossible date";
+fields["broker-layout-save"].fire();
+assert.match(fields["broker-layout-status"].textContent,/invalid date/i);
+fields["broker-start"].value="2026-01-01";
+
+const key="nepse.broker.research-layouts.v1";
+store.set(key,JSON.stringify([{...raw[0],values:{...raw[0].values,"broker-context-token":"must-not-persist"}}]));
+fields["broker-layout-name"].value="Unexpected credential";
+fields["broker-layout-save"].fire();
+assert.match(fields["broker-layout-status"].textContent,/unexpected keys/i);
+assert.equal(JSON.parse(store.get(key))[0].values["broker-context-token"],"must-not-persist");
+store.set(key,JSON.stringify([{...raw[0],credential:"must-not-persist"}]));
+fields["broker-layout-name"].value="Unexpected row field";
+fields["broker-layout-save"].fire();
+assert.match(fields["broker-layout-status"].textContent,/Saved broker layouts are invalid/i);
+store.set(key,JSON.stringify(raw));
+
 fields["broker-symbol"].value="ADBL";
 fields["broker-context-symbol"].value="ADBL";
 fields["broker-layout-list"].value=raw[0].id;

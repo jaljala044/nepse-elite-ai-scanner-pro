@@ -288,6 +288,7 @@ jobs:
           assert summary["non_trading_session_exclusions"] == 1, summary
           print(json.dumps(summary, indent=2))
           PY
+          touch data/reports/ohlcv-recovery-evidence-overlay.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
         run: |
@@ -366,7 +367,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
       - name: Upload research-only OHLCV correction candidates
-        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != ''
+        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: nepse-ohlcv-third-party-correction-candidates

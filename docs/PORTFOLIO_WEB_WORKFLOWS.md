@@ -33,7 +33,8 @@ A browser-generated idempotency key is retained for a transaction retry until th
 - No market-value or unrealized-P&L estimate is calculated. These remain `UNKNOWN` until a verified, eligible and timestamped price-mark service is connected.
 - No corporate-action adjustment is inferred or applied by this UI.
 - Transaction history is append-only. A mistaken entry is not edited or deleted through the browser; any correction must use an explicitly reviewed compensating ledger workflow.
-- No fees/tax configuration, risk analytics, AI commentary, alerts, broker order placement or automated trading is added.
+- User-configurable owner-scoped alert rules are available through the portfolio alert API/UI. Rules can be created, listed, enabled/disabled and deleted for positive open holdings. Evaluation, notification history and delivery remain disabled until an approved fresh market feed is connected.
+- No verified market-value risk scoring, AI commentary, broker order placement or automated trading is added.
 - This is a responsive web UI, not a native Android/iOS application.
 - Passing synthetic browser fixtures does not qualify the real external identity gateway, deployment host, persistence, backup/restore or privacy review.
 

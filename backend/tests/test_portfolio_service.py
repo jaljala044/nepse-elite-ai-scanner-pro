@@ -403,7 +403,25 @@ class PortfolioServiceTests(unittest.TestCase):
         huge = "999999999999999"
         remaining = "1"
         sold = str(int(huge) - int(remaining))
-        self.tx("BUY", huge, "100", "0", "2026-01-01")
+        # Keep every write within the existing cap, while the accumulated
+        # odd holding exceeds binary64's exact integer range.
+        for _ in range(11):
+            self.tx("BUY", huge, "100", "0", "2026-01-01")
+        total = 11 * int(huge)
+        self.assertGreater(total, 2 ** 53)
+        self.assertEqual(
+            service.portfolio_positions(self.owner, self.portfolio["id"])[0]["quantity"],
+            str(total),
+        )
+        with service._connect() as con:
+            balance = con.execute(
+                """SELECT quantity FROM portfolio_position_balances
+                   WHERE owner=? AND portfolio_id=? AND symbol='CFCL'""",
+                (self.owner, self.portfolio["id"]),
+            ).fetchone()
+        self.assertEqual(balance["quantity"], str(total))
+        for _ in range(10):
+            self.tx("SELL", huge, "100", "0", "2026-01-02")
         self.tx("SELL", sold, "100", "0", "2026-01-02")
         created = service.create_alert_rule(
             self.owner, self.portfolio["id"], symbol="CFCL",

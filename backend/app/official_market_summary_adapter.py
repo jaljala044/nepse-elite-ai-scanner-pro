@@ -100,7 +100,7 @@ def validate_official_market_summary_capture(
     try:
         report = json.loads(report_file.read_text(encoding="utf-8"))
         raw = raw_file.read_bytes()
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         raise MarketSummaryCaptureError("capture_report_or_raw_payload_unavailable") from exc
     if not isinstance(report, dict):
         raise MarketSummaryCaptureError("capture_report_must_be_object")
@@ -128,7 +128,7 @@ def validate_official_market_summary_capture(
         raise MarketSummaryCaptureError("capture_stale")
     try:
         payload = json.loads(raw.decode("utf-8"), parse_float=Decimal)
-    except (UnicodeDecodeError, json.JSONDecodeError, InvalidOperation) as exc:
+    except (ValueError, RecursionError, InvalidOperation) as exc:
         raise MarketSummaryCaptureError("market_summary_payload_invalid_json") from exc
     if not isinstance(payload, list) or not payload:
         raise MarketSummaryCaptureError("market_summary_payload_must_be_nonempty_list")

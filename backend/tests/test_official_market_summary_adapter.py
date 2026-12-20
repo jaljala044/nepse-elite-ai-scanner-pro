@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from app.official_market_summary_adapter import (
     MarketSummaryCaptureError,
@@ -127,11 +128,28 @@ class OfficialMarketSummaryAdapterTests(unittest.TestCase):
                     self.load()
 
     def test_malformed_capture_raises_domain_error(self):
-        for body in (b'[', b"\xff"):
-            with self.subTest(body=body):
+        for body in (b'[', b"\xff", b"[" + b"9" * 5000 + b"]"):
+            with self.subTest(body_length=len(body)):
                 self.bind_raw(body)
                 with self.assertRaisesRegex(MarketSummaryCaptureError, "market_summary_payload_invalid_json"):
                     self.load()
+
+    def test_malformed_report_raises_domain_error(self):
+        for body in (b"9" * 5000,):
+            with self.subTest(body_length=len(body)):
+                (self.root / "report.json").write_bytes(body)
+                with self.assertRaisesRegex(MarketSummaryCaptureError, "capture_report_or_raw_payload_unavailable"):
+                    self.load()
+
+    def test_json_recursion_errors_are_normalized_at_both_boundaries(self):
+        with patch("app.official_market_summary_adapter.json.loads",
+                   side_effect=RecursionError):
+            with self.assertRaisesRegex(MarketSummaryCaptureError, "capture_report_or_raw_payload_unavailable"):
+                self.load()
+        with patch("app.official_market_summary_adapter.json.loads",
+                   side_effect=[self.report, RecursionError]):
+            with self.assertRaisesRegex(MarketSummaryCaptureError, "market_summary_payload_invalid_json"):
+                self.load()
 
     def test_zero_turnover_is_not_promoted_as_trading_session(self):
         invalid = json.loads(self.raw)

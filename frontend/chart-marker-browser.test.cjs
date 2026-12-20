@@ -101,7 +101,7 @@ async function main(){
     if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min||price<min||price>max)throw new Error("110 is outside the expanded chart scale");
     const y=310-(price-min)/(max-min)*290;
     const screen=new DOMPoint(500,y).matrixTransform(overlay.getScreenCTM());
-    const matrix=overlay.getScreenCTM(),rect=overlay.getBoundingClientRect();const result={price,y,clientX:screen.x,clientY:screen.y,matrix:{a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,e:matrix.e,f:matrix.f},rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},scrollY:window.scrollY};window.__drawingTarget=result;return result;
+    const matrix=overlay.getScreenCTM(),rect=overlay.getBoundingClientRect();const result={price,y,rawClientX:screen.x,rawClientY:screen.y,clientX:Math.round(screen.x),clientY:Math.round(screen.y),matrix:{a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,e:matrix.e,f:matrix.f},rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height},scrollY:window.scrollY};window.__drawingTarget=result;return result;
   });
   await page.locator("#price-chart").evaluate(svg=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');

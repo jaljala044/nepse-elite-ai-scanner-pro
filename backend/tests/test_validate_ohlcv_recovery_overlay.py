@@ -118,6 +118,10 @@ def fixture():
 
 
 class RecoveryOverlayValidatorTests(unittest.TestCase):
+    def test_historical_floorsheet_source_commit_pin_is_full_sha1(self):
+        self.assertEqual(HISTORY_COMMIT, "c87b9d774fdd3ee46c3e96af9b72c810347ef47f")
+        self.assertEqual(len(HISTORY_COMMIT), 40)
+
     def test_validates_missing_secondary_date_candidate_as_quarantined(self):
         result = validate_overlay(
             fixture(),

@@ -70,12 +70,9 @@ def _connect(path=None, *, session_identity=None):
             assert_private_file_identity(path, session_identity)
         c=sqlite3.connect(path)
         try:
-            # SQLite may defer materialising the database descriptor until the
-            # first btree access (observed for an empty or contended store),
-            # which would make descriptor attribution inconclusive. Force it
-            # open with a read-only pragma: a substituted database receives
-            # only this schema read before the connection is closed unused.
-            c.execute("PRAGMA schema_version").fetchone()
+            # Never execute a PRAGMA before descriptor attribution: even a
+            # schema read can replay a hot rollback journal. If connect has not
+            # exposed a new descriptor for the pinned inode, fail closed.
             # The private directory is the isolation boundary; re-check it
             # after connect so a directory that became shared during the
             # connect window is refused before any statement runs.

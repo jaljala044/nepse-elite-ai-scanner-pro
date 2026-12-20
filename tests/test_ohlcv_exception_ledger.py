@@ -5,8 +5,8 @@ from unittest.mock import patch
 from scripts.validate_ohlcv_exception_ledger import HRL_PROJECT_CONTEXT, main, validate
 
 USER_KEYS=[("BGWT","2025-07-28"),("MEHL","2025-07-28"),("RAWA","2025-07-28"),("RHGCL","2025-07-28"),("ULHC","2025-07-28")]
-NEPSE_KEYS=[("API","2026-11-19"),("RHGCL","2026-11-19"),("HRL","2026-11-19")]
-OTHER_KEYS=NEPSE_KEYS
+NEPSE_KEYS=[("API","2026-11-19"),("RHGCL","2026-11-19")]
+OTHER_KEYS=NEPSE_KEYS+[("HRL","2026-11-19")]
 
 def record(kind, number):
     common={"exception_id":f"{kind}:{number}","exception_type":kind,"symbol":f"S{number}","trade_date":"2026-01-01","source_repository":"jaljala044/nepse-smc-data","disposition":"quarantined_unresolved","reviewer_rationale":"Fixture only; retain unresolved.","evidence_pointer":"fixture://source"}
@@ -28,13 +28,8 @@ def record(kind, number):
                     "raw_source_rows_modified":False
                 }
             })
-        elif number<8:
-            if number==5:
-                supported={"high":"334.20","low":"330.00","close":"331.80","volume":"105340"}
-            elif number==6:
-                supported={"high":"259.50","low":"252.10","close":"258.00","volume":"9054","trades":"47"}
-            else:
-                supported={"high":"488.00","low":"480.00","close":"483.90","volume":"49184","trades":"420"}
+        elif number<7:
+            supported={"high":"334.20","low":"330.00","close":"331.80","volume":"105340"} if number==5 else {"high":"259.50","low":"252.10","close":"258.00","volume":"9054","trades":"47"}
             common.update({
                 "disposition":"resolved_with_nepse_field_evidence",
                 "resolution_evidence":{
@@ -46,30 +41,13 @@ def record(kind, number):
                     "raw_source_rows_modified":False
                 }
             })
-            if number==7:
-                common["resolution_evidence"].update({
-                    "source_response_sha256":"5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
-                    "archive_agreed_fields":{"open":"483.00"},
-                    "parsed_response_path":"data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
-                    "archive_sources":{
-                        "jaljala044/nepse-history-starter":{
-                            "commit_sha":"6b8042e6602efad678743fd585c9b1f960dd0d4a",
-                            "file_sha256":"2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
-                            "csv_line":935,
-                        },
-                        "jaljala044/nepse-smc-data":{
-                            "commit_sha":"ef9e217cd143f840ab22521b51293284d8e7a063",
-                            "file_sha256":"371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
-                            "csv_line":654,
-                        },
-                    },
-                })
-                common["project_owner_context"]=HRL_PROJECT_CONTEXT
+        if number==7:
+            common["project_owner_context"]=HRL_PROJECT_CONTEXT
     return common
 
 def write_fixture(root, records, counts=None):
     jp,cp=root/"ledger.json",root/"ledger.csv"
-    counts = counts or {"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1331,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":3}
+    counts = counts or {"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1332,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":2}
     jp.write_text(json.dumps({"counts":counts,"exceptions":records}),encoding="utf-8")
     fields=sorted({k for row in records for k in row})
     with cp.open("w",encoding="utf-8",newline="") as stream:

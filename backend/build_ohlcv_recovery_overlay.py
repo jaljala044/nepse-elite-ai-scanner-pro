@@ -148,6 +148,9 @@ def build_overlay(
 
     candidates = unique_index(candidate_rows, "trade_date", "candidate")
     floors = unique_index(floor_rows, "date", "floorsheet")
+    saroj_rows_by_key = unique_index(
+        saroj_report.get("rows", []), "trade_date", "audited invalid OHLC"
+    )
 
     expected_pins = {
         "smc": "ef9e217cd143f840ab22521b51293284d8e7a063",
@@ -223,7 +226,33 @@ def build_overlay(
                 if Path(source_path).name != f"floorsheet_{floor.get('date')}.csv":
                     raise ValueError(f"{source_name} floorsheet path/session mismatch for {floor.get('symbol')} {floor.get('date')}")
 
-    non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    # Bind every recovery manifest row to its exact pinned invalid source occurrence.
+    for floor in floor_rows:
+        key = (str(floor.get("symbol", "")).upper(), str(floor.get("date", "")))
+        audited = saroj_rows_by_key.get(key)
+        if audited is None:
+            raise ValueError(f"floorsheet reconstruction is not present in audited invalid-row inventory: {key}")
+        source_row = floor.get("source_row", {})
+        expected_identity = {
+            "repository": "jaljala044/nepse-smc-data",
+            "commit_sha": audited.get("smc_source_commit"),
+            "path": audited.get("smc_source_path"),
+            "file_sha256": audited.get("smc_source_file_sha256"),
+            "csv_line": audited.get("smc_source_csv_line"),
+        }
+        for field, expected in expected_identity.items():
+            actual = source_row.get(field)
+            if expected is None or actual is None or str(actual) != str(expected):
+                raise ValueError(f"floorsheet source occurrence {field} mismatch for {key}")
+        declared_raw = source_row.get("raw_ohlcv", {})
+        audited_raw = audited.get("smc_raw_ohlcv", {})
+        for field in ("Open", "High", "Low", "Close", "Volume"):
+            declared_value = dec(declared_raw.get(field))
+            audited_value = dec(audited_raw.get(field))
+            if declared_value is None or audited_value is None or declared_value != audited_value:
+                raise ValueError(f"floorsheet raw {field} mismatch against audited source row for {key}")
+
+    non_trading_by_key: dict[tuple[str, str], dict[str, Any]] = {
     for item in floor_manifest.get("non_trading_sessions", []):
         key = (str(item.get("symbol", "")).upper(), str(item.get("date", "")))
         if not all(key) or key in non_trading_by_key:
@@ -514,6 +543,33 @@ def build_overlay(
     }
 
 
+def write_recovery_outputs(report: dict[str, Any], output_path: Path) -> None:
+    """Publish unresolved CSV first; JSON is the completion marker."""
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    unresolved_path = output_path.with_name("ohlcv-recovery-unresolved.csv")
+    csv_temp = unresolved_path.with_name(unresolved_path.name + ".tmp")
+    json_temp = output_path.with_name(output_path.name + ".tmp")
+    unresolved = [
+        row for row in report["rows"]
+        if row["research_candidate_ohlcv"] is None
+        and row["disposition"] != "non_trading_session_excluded"
+    ]
+    output_path.unlink(missing_ok=True)
+    try:
+        with csv_temp.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])
+            writer.writeheader()
+            writer.writerows({key: row[key] for key in writer.fieldnames} for row in unresolved)
+            stream.flush()
+        csv_temp.replace(unresolved_path)
+        json_temp.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        json_temp.replace(output_path)
+    finally:
+        csv_temp.unlink(missing_ok=True)
+        json_temp.unlink(missing_ok=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sarojrana-report", type=Path, required=True)
@@ -530,14 +586,7 @@ def main() -> int:
         json.loads(args.candidate_report.read_text(encoding="utf-8")),
         floor_manifest,
     )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    unresolved = [row for row in report["rows"] if row["research_candidate_ohlcv"] is None and row["disposition"] != "non_trading_session_excluded"]
-    unresolved_path = args.output.with_name("ohlcv-recovery-unresolved.csv")
-    with unresolved_path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])
-        writer.writeheader()
-        writer.writerows({k: row[k] for k in writer.fieldnames} for row in unresolved)
+    write_recovery_outputs(report, args.output)
     print(json.dumps(report["summary"], indent=2))
     return 0
 

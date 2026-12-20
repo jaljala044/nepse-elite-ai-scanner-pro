@@ -117,6 +117,7 @@ class RecoveryOverlayTests(unittest.TestCase):
             }]},
             {"source_repositories": {"socrateai": {"commit_sha": socrateai},
                                      "samir": {"commit_sha": samir}}, "records": []},
+            require_complete_inventory=False,
         )
         self.assertEqual(report["rows"][0]["disposition"],
                          "secondary_duplicate_ambiguous_candidate_disambiguated")
@@ -124,11 +125,13 @@ class RecoveryOverlayTests(unittest.TestCase):
         self.assertEqual(report["rows"][0]["secondary_source"]["values"], {
             "high": "10", "low": "8", "close": "9", "volume": "100",
         })
-        self.assertTrue(all(
-            value == "socrateai_candidate_plus_unique_sarojrana_secondary_match"
-            for value in report["rows"][0]["selected_field_sources"].values()
-            require_complete_inventory=False,
-        ))
+        self.assertEqual(report["rows"][0]["selected_field_sources"], {
+            "open": "socrateai_candidate",
+            "high": "socrateai_candidate_plus_unique_sarojrana_secondary_match",
+            "low": "socrateai_candidate_plus_unique_sarojrana_secondary_match",
+            "close": "socrateai_candidate_plus_unique_sarojrana_secondary_match",
+            "volume": "socrateai_candidate_plus_unique_sarojrana_secondary_match",
+        })
 
     def test_ambiguous_duplicate_without_complete_rows_cannot_be_promoted(self):
         smc = "ef9e217cd143f840ab22521b51293284d8e7a063"

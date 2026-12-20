@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from .private_accounts import principal
 from . import portfolio_service as service
+from .private_paths import PrivatePathError
 
 router = APIRouter(prefix="/v1/portfolios", tags=["private-portfolios"])
 
@@ -40,6 +41,8 @@ def portfolios(request: Request):
 def create_portfolio(payload: PortfolioCreate, request: Request):
     try:
         return service.create_portfolio(_owner(request), payload.name)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

@@ -326,7 +326,7 @@ async function remoteRequest(method,payload){
  if(payload!==undefined){options.headers["Content-Type"]="application/json";options.body=JSON.stringify(payload);}
  return fetch("/v1/chart-preferences",options);
 }
-let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="",accountBoundAtStartup=false;
+let remoteRevision=0,remoteReady=false,remoteConflict=false,remoteSyncMessage="",localChangesSinceLoad=0,remoteSyncQueue=Promise.resolve(),currentOwnerKey="",accountBoundAtStartup=false,migrationInFlight=false;
 function accountSnapshotVisible(){return !accountBoundAtStartup||(remoteReady&&!remoteConflict);}
 function readSyncGeneration(){
  const stateRaw=localStorage.getItem(syncStateKey);
@@ -367,7 +367,7 @@ function clearRemoteDirty(expectedGeneration){
  return true;
 }
 async function syncRemotePreferences(){
- if(!remoteReady||!currentOwnerKey)return false;
+ if(!remoteReady||!currentOwnerKey||migrationInFlight)return false;
  if(remoteConflict)return false;
  try{
   const locks=globalThis.navigator?.locks;
@@ -607,14 +607,18 @@ async function initializeRemotePreferences(){
     });
     void queueRemoteSync();return true;
    }
+   // The owner is verified, so local edits remain allowed during migration.
+   // Remote sync is fenced until the first migration PUT settles.
+   remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;migrationInFlight=true;
    const migration=await remoteRequest("PUT",{expected_revision:remote.revision,snapshot:migrationSnapshot.snapshot});
    if(migration.status===409){
-    remoteRevision=remote.revision;remoteReady=true;remoteConflict=true;
+    migrationInFlight=false;remoteRevision=remote.revision;remoteReady=true;remoteConflict=true;
     remoteSyncMessage="Account preferences were created during migration. Choose which version to keep.";
     showRemoteConflict(remoteSyncMessage);return false;
    }
    if(!migration.ok)throw Error("Could not migrate browser-local chart preferences");
    remote=await migration.json();
+   migrationInFlight=false;
    remoteRevision=remote.revision;remoteReady=true;remoteConflict=false;
    const newerLocalChanges=await locks.request(preferenceMutationLock,{mode:"exclusive"},async()=>{
     const current=readRemoteDirty();
@@ -707,8 +711,13 @@ async function initializeRemotePreferences(){
   status("chart-layout-status","Saved layouts synchronized to your account; drawings are excluded.");
   return true;
  }catch(error){
+  const retryMigration=migrationInFlight;
+  migrationInFlight=false;
   remoteSyncMessage="Account sync unavailable; browser-local preferences remain active.";
   status("chart-settings-status",remoteSyncMessage);status("chart-layout-status",remoteSyncMessage);
+  if(retryMigration&&remoteReady&&!remoteConflict){
+   try{if(readRemoteDirty())void queueRemoteSync();}catch{}
+  }
   return false;
  }
 }

@@ -240,7 +240,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  };
  const unboundApp=boot(unboundStore,false,false,undefined,unboundFetch);await unboundApp.settle();
  assert.equal(unboundPuts,0);assert.equal(unboundApp.element("chart-sync-conflict").hidden,false);
- assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);
+ assert.equal(JSON.parse(unboundStore.get(key)).periods.rsi,31);
  await unboundApp.fire("chart-sync-keep-local","click");await unboundApp.settle();await unboundApp.settle();
  assert.equal(unboundPuts,1);assert.equal(unboundRevision,1);assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).ownerKey,ownerB);
  assert.equal(JSON.parse(unboundStore.get(accountSnapshotKey)).settings.periods.rsi,31);

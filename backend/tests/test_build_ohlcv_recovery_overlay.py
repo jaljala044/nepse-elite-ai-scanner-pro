@@ -208,6 +208,56 @@ class RecoveryOverlayTests(unittest.TestCase):
         merged = _merge_raw_open_high_with_secondary(raw, secondary)
         self.assertEqual(merged, {"open": "51", "high": "51", "low": "50", "close": "50", "volume": "100"})
 
+    def test_historical_floor_reconstruction_normalizes_raw_source_ohlcv(self):
+        smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"
+        socrateai = "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"
+        samir = "c20b9980baab0ab92dbba8c269d24d302188bc3f"
+        history = "c87b9d774fdd3ee46c3e96af9b72c810347ef47f"
+        raw = {"Date": "2016-11-13", "Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "7990"}
+        floor = {
+            "symbol": "AHPC", "date": "2016-11-13",
+            "source_row": {
+                "repository": "jaljala044/nepse-smc-data", "commit_sha": smc,
+                "path": "03_stock_charts_ohlcv/AHPC_OHLCV.csv",
+                "file_sha256": "a" * 64, "csv_line": 1491, "raw_ohlcv": raw,
+            },
+            "reconstructed_from_floorsheets": {
+                "open": "297", "high": "302", "low": "295", "close": "301",
+                "volume": 7990, "trades": 27,
+            },
+            "verification": {
+                "source_repository": "rajeevpaudel/nepse-history",
+                "source_commit_sha": history,
+                "source_path": "data/floorsheet/2016/2016-11-13.csv",
+                "source_git_blob_sha": "b" * 40,
+                "matched_trade_count": 27, "duplicate_transaction_ids": 0,
+                "volume_sum": 7990,
+            },
+        }
+        report = build_overlay(
+            {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                "symbol": "AHPC", "trade_date": "2016-11-13",
+                "status": "secondary_date_row_missing", "secondary_values": {},
+                "smc_source_commit": smc,
+                "smc_source_path": "03_stock_charts_ohlcv/AHPC_OHLCV.csv",
+                "smc_source_file_sha256": "a" * 64,
+                "smc_source_csv_line": 1491, "smc_raw_ohlcv": raw,
+            }]},
+            {"external_source": {"commit_sha": socrateai}, "candidates": []},
+            {"source_repositories": {
+                "socrateai": {"commit_sha": socrateai},
+                "samir": {"commit_sha": samir},
+                "history": {"commit_sha": history},
+            }, "records": [floor]},
+            require_complete_inventory=False,
+        )
+        row = report["rows"][0]
+        self.assertEqual(row["disposition"], "floor_transaction_reconstructed")
+        self.assertEqual(row["raw_source"]["ohlcv"], raw)
+        self.assertNotIn("raw_ohlcv", row["raw_source"])
+        self.assertEqual(row["raw_source"]["ohlcv"]["Date"], row["trade_date"])
+
     def test_floor_reconstruction_must_match_an_audited_source_occurrence(self):
         smc = "ef9e217cd143f840ab22521b51293284d8e7a063"
         sarojrana = "244b9225ebf73bc84c043691f3ab9751e4415e69"

@@ -105,16 +105,20 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
         self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
 
-    def test_five_user_records_and_two_nepse_field_scoped_records_are_allowlisted(self):
+    def test_five_user_records_and_three_nepse_field_scoped_records_are_allowlisted(self):
         expected = {
             ("BGWT", "2025-07-28"), ("MEHL", "2025-07-28"),
             ("RAWA", "2025-07-28"), ("RHGCL", "2025-07-28"),
             ("ULHC", "2025-07-28"),
         }
         self.assertEqual(set(USER_AUTHORITATIVE_RESOLUTIONS), expected)
-        self.assertEqual(set(FIELD_SCOPED_NEPSE_RESOLUTIONS), {("API", "2026-11-19"), ("RHGCL", "2026-11-19")})
+        self.assertEqual(set(FIELD_SCOPED_NEPSE_RESOLUTIONS), {
+            ("API", "2026-11-19"), ("RHGCL", "2026-11-19"), ("HRL", "2026-11-19"),
+        })
         self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"]["close"], "258.00")
-        self.assertNotIn("open", FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"])
+        self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["supported_fields"]["low"], "480.00")
+        self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["archive_agreed_fields"], {"open": "483.00"})
+        self.assertNotIn("open", FIELD_SCOPED_NEPSE_RESOLUTIONS[("HRL", "2026-11-19")]["supported_fields"])
 
     def test_external_corroboration_is_attached_without_source_selection(self):
         report = report_fixture()

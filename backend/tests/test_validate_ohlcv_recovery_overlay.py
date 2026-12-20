@@ -71,7 +71,8 @@ def fixture():
                 "disposition": "floor_transaction_reconstructed",
                 "raw_source": {
                     **raw, "path": "03_stock_charts_ohlcv/BBB_OHLCV.csv", "csv_line": 3,
-                    "ohlcv": {"Date": "2016-11-13", "Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "10"},
+                    "ohlcv": {"Open": "303", "High": "302", "Low": "295", "Close": "301", "Volume": "10"},
+                    "audited_trade_date": "2016-11-13",
                 },
                 "floorsheet_evidence": {
                     "symbol": "BBB", "date": "2016-11-13",
@@ -137,6 +138,12 @@ class RecoveryOverlayValidatorTests(unittest.TestCase):
         self.assertEqual(result["floorsheet_reconstructed_rows"], 1)
         self.assertEqual(result["non_trading_session_exclusions"], 1)
         self.assertFalse(result["canonical_promotion_allowed"])
+
+    def test_rejects_mismatched_raw_source_date_when_present(self):
+        report = fixture()
+        report["rows"][1]["raw_source"]["ohlcv"]["Date"] = "2016-11-14"
+        with self.assertRaisesRegex(ValueError, "raw source date does not match overlay date"):
+            validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
 
     def test_rejects_candidate_with_invalid_ohlc_geometry(self):
         report = fixture()

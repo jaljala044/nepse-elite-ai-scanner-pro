@@ -3,7 +3,7 @@ import unittest
 
 from validate_ohlcv_recovery_overlay import (
     HISTORY_COMMIT,
-    OWNER_APPROVED,
+    MISSING_SECONDARY_DATE,
     SAROJRANA_COMMIT,
     SMC_COMMIT,
     SOCRATEAI_COMMIT,
@@ -22,20 +22,20 @@ def fixture():
         "ohlcv": {"Date": "2026-01-02", "Open": "8", "High": "12", "Low": "9", "Close": "11", "Volume": "100"},
     }
     return {
-        "owner_approval": {
-            "policy": "secondary-date-missing candidates may be accepted into the research overlay when pinned provenance and OHLCV geometry pass",
-            "authorization": "user instruction received 2026-12-19",
+        "disposition_policy": {
+            "secondary_date_missing": "unresolved_quarantined_even_if_third_party_candidate_geometry_is_valid",
+            "authority": "latest owner directive 2026-12-20",
             "canonical_promotion_allowed": False,
             "training_use_allowed": False,
             "production_use_allowed": False,
         },
         "summary": {
             "invalid_rows": 3,
-            "evidence_backed_candidate_rows": 2,
-            "unresolved_rows": 0,
+            "evidence_backed_candidate_rows": 1,
+            "unresolved_rows": 1,
             "non_trading_session_exclusions": 1,
             "rows_by_disposition": {
-                OWNER_APPROVED: 1,
+                MISSING_SECONDARY_DATE: 1,
                 "floor_transaction_reconstructed": 1,
                 "non_trading_session_excluded": 1,
             },
@@ -43,7 +43,7 @@ def fixture():
         "rows": [
             {
                 "symbol": "AAA", "trade_date": "2026-01-02",
-                "disposition": OWNER_APPROVED,
+                "disposition": MISSING_SECONDARY_DATE,
                 "raw_source": raw,
                 "candidate_source": {
                     "repository": "socrateai-official/nepse-open-data",
@@ -59,9 +59,9 @@ def fixture():
                     "file_sha256": None,
                     "git_blob_sha1": None,
                     "values": {},
-                    "selection_status": OWNER_APPROVED,
+                    "selection_status": MISSING_SECONDARY_DATE,
                 },
-                "research_candidate_ohlcv": candidate,
+                "research_candidate_ohlcv": None,
                 "canonical_promotion_allowed": False,
                 "training_use_allowed": False,
                 "production_use_allowed": False,
@@ -118,39 +118,32 @@ def fixture():
 
 
 class RecoveryOverlayValidatorTests(unittest.TestCase):
-    def test_validates_owner_approved_floor_and_non_trading_dispositions(self):
+    def test_validates_missing_secondary_date_candidate_as_quarantined(self):
         result = validate_overlay(
             fixture(),
             expected_rows=3,
             expected_dispositions={
-                OWNER_APPROVED: 1,
+                MISSING_SECONDARY_DATE: 1,
                 "floor_transaction_reconstructed": 1,
                 "non_trading_session_excluded": 1,
             },
         )
         self.assertEqual(result["rows_verified"], 3)
-        self.assertEqual(result["owner_approved_secondary_date_missing_rows"], 1)
+        self.assertEqual(result["missing_secondary_date_quarantined_rows"], 1)
         self.assertEqual(result["floorsheet_reconstructed_rows"], 1)
         self.assertEqual(result["non_trading_session_exclusions"], 1)
         self.assertFalse(result["canonical_promotion_allowed"])
 
     def test_rejects_candidate_with_invalid_ohlc_geometry(self):
         report = fixture()
-        report["rows"][0]["research_candidate_ohlcv"]["low"] = "11.5"
         report["rows"][0]["candidate_source"]["values"]["low"] = "11.5"
-        with self.assertRaisesRegex(ValueError, "OHLCV geometry"):
+        with self.assertRaisesRegex(ValueError, "retained third-party candidate evidence has invalid OHLCV geometry"):
             validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
 
     def test_rejects_missing_candidate_file_hash(self):
         report = fixture()
         report["rows"][0]["candidate_source"]["file_sha256"] = None
         with self.assertRaisesRegex(ValueError, "candidate source path or SHA-256"):
-            validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
-
-    def test_rejects_owner_approved_row_without_authorization(self):
-        report = fixture()
-        report["owner_approval"]["authorization"] = "not recorded"
-        with self.assertRaisesRegex(ValueError, "owner authorization"):
             validate_overlay(report, expected_rows=3, expected_dispositions=report["summary"]["rows_by_disposition"])
 
     def test_rejects_any_canonical_or_training_promotion(self):

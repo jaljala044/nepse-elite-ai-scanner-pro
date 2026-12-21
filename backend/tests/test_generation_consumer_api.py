@@ -56,7 +56,8 @@ class TestGenerationConsumerAPI(unittest.TestCase):
 
     def tearDown(self):
         for k in ("NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET",
-                  "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
+                  "NEPSE_OPERATOR_KEYRING", "NEPSE_RELEASE_GATE_KEYRING",
+                  "NEPSE_BUNDLE_ROOT",
                   "NEPSE_BUNDLE_SHA256"):
             os.environ.pop(k, None)
         self.tmp.cleanup()

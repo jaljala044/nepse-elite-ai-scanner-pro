@@ -15,7 +15,7 @@ def _qty(value):
 
 def reconcile_lots(*,lots,sales,marks,assessment_time,valuation_date=None):
     now=_time(assessment_time)
-    valuation=_day(valuation_date,"valuation_date") if valuation_date else now.date()
+    valuation=_day(valuation_date,"valuation_date") if valuation_date else now.astimezone(ZoneInfo("Asia/Kathmandu")).date()
     state={}
     for lot in lots:
         _available(lot,now,"lot")

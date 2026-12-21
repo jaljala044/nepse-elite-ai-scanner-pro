@@ -1086,5 +1086,27 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
 
 
 
+
+    def test_rotation_config_inside_artifact_root_is_rejected_before_writes(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        root = self.root / "config-inside-artifact-root"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        config_inside = root / "provider.json"
+        config_inside.write_bytes(self.config.read_bytes())
+        config_inside.chmod(0o600)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_config_must_be_outside_rotation_root",
+        ):
+            rotate_promotion_ledger(
+                config_inside, rotation_root=root, writers_quiesced=True,
+                signer_id="inside-root",
+                signing_key=b"inside-root-signing-key-material-at-least-32-bytes",
+            )
+        self.assertEqual([item.name for item in root.iterdir()], ["provider.json"])
+
+
+
 if __name__ == "__main__":
     unittest.main()

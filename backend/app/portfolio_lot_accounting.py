@@ -1,5 +1,6 @@
 """Explicit lot allocation research; not statutory NEPSE tax accounting."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _available, _day
 
@@ -32,6 +33,8 @@ def reconcile_lots(*,lots,sales,marks,assessment_time,valuation_date=None):
         _available(sale,now,"sale")
         sid=sale["sale_id"]
         day=_day(sale["trade_date"],"sale_date")
+        available_day=_time(sale["available_at"]).astimezone(ZoneInfo("Asia/Kathmandu")).date()
+        if available_day<day: raise ValueError("sale_evidence_predates_trade")
         if not sid or sid in seen or day>valuation or (prior and day<prior): raise ValueError("invalid_sale_sequence")
         seen.add(sid)
         prior=day

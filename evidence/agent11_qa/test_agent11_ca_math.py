@@ -72,14 +72,15 @@ class TestBonusSplitMath(unittest.TestCase):
                          "0.5")
 
     def test_reverse_split_cost_prorata(self):
-        # 103 sh @ cost 1030, 1-for-5 -> 20 sh, frac 0.6 CIL@10=6,
-        # cost = 1030 * 20/103 = 200
+        # 103 sh @ cost 1030, 1-for-5 -> exact 20.6 entitlement;
+        # 20 retained shares preserve 20/20.6 of the basis = 1000;
+        # fractional 0.6 CIL@10=6.
         r = run({"TEST": {"qty": 103, "cost": "1030"}}, "0",
                 [ev("r1", "reverse_split", factor="5")],
                 marks={"TEST": {"2026-01-05": "10"}})
         p = r["positions"]["TEST"]
         self.assertEqual(p["qty"], 20)
-        self.assertEqual(p["cost"], Decimal("200"))
+        self.assertEqual(p["cost"], Decimal("1000"))
         self.assertEqual(r["cash"], "6")
         self.assertEqual(r["applied_events"][0]["price_adjustment_factor"],
                          "5")
@@ -131,6 +132,17 @@ class TestDividendRightsMerger(unittest.TestCase):
         self.assertNotIn("OLD", r["positions"])
         self.assertEqual(r["positions"]["NEW"]["qty"], 50)
         self.assertEqual(r["positions"]["NEW"]["cost"], Decimal("2000"))
+
+    def test_merger_with_pending_source_shares_is_excluded(self):
+        r = run({"OLD": {"qty": 100, "settled_qty": 60,
+                         "pending_qty": 40, "cost": "5000"}}, "0",
+                [ev("m-pending", "merger", sym="OLD",
+                    factor="0.5", new_symbol="NEW")])
+        self.assertIn("OLD", r["positions"])
+        self.assertNotIn("NEW", r["positions"])
+        self.assertEqual(r["positions"]["OLD"]["qty"], 100)
+        self.assertEqual(r["excluded_events"][0]["reason"],
+                         "merger_pending_holdings_unresolved")
 
     def test_merger_fractional_cil_and_accumulation(self):
         # 101 sh * 0.5 = 50.5 -> 50 + 0.5*mark8=4 CIL; NEW merges with

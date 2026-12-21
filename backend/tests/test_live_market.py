@@ -201,5 +201,33 @@ class LiveMarketCoreTests(unittest.TestCase):
         self.assertEqual(result["live"]["reason"], "upstream_unavailable")
         self.assertFalse(result["live"]["served_stale"])
 
+    def test_refresh_during_assembly_is_not_cached_as_new_generation(self):
+        live_payload = {
+            "status": "ok",
+            "data": [{"symbol": "NABIL", "last_updated": "2026-12-16T10:00:00"}],
+            "degraded": True,
+            "served_stale": True,
+            "error": "stale upstream snapshot",
+        }
+        unavailable = {"status": "unavailable", "reason": "missing"}
+        payloads = {
+            "summary.json": unavailable,
+            "indices.json": unavailable,
+            "sector_indices.json": unavailable,
+            "top_stocks.json": unavailable,
+            "live.json": live_payload,
+            "supply_demand.json": unavailable,
+        }
+        lm._live_assembly.update({"key": None, "payload": None, "body": None})
+        with mock.patch.object(lm, "_payload",
+                               side_effect=lambda name: payloads[name]), \
+             mock.patch.object(lm, "_monthly_indices", return_value=None), \
+             mock.patch.object(lm, "_assembly_key",
+                               side_effect=[("before-refresh",), ("after-refresh",)]):
+            result = lm.live_market()
+        self.assertTrue(result["live"]["served_stale"])
+        self.assertIsNone(lm._live_assembly["key"])
+        self.assertIsNone(lm._live_assembly["payload"])
+
 if __name__ == "__main__":
     unittest.main()

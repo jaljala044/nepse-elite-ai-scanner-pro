@@ -6,9 +6,11 @@ on:
       - "backend/build_scoped_history_manifest.py"
       - "backend/app/scoped_history_api.py"
       - "backend/app/scoped_historical_eligibility.py"
+      - "backend/app/historical_eligibility.py"
       - "backend/app/historical_scope.py"
       - "backend/app/recovered_session_review.py"
       - "backend/tests/test_recovered_session_review.py"
+      - "backend/tests/test_historical_eligibility.py"
       - "data/reference/issue20_recovered_session_review_2026-12-21.json"
       - "backend/tests/test_build_scoped_history_manifest.py"
       - "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
@@ -41,6 +43,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_build_scoped_history_manifest.py' -v
           python -m unittest discover -s tests -p 'test_recovered_session_review.py' -v
+          python -m unittest discover -s tests -p 'test_historical_eligibility.py' -v
         working-directory: backend
       - name: Generate three-year per-security qualification
         run: |

@@ -62,6 +62,53 @@ class LiveMarketValidationTests(unittest.TestCase):
         self.assertEqual(result["provisional_rows"], [])
         self.assertIsNone(result["intraday_bar"])
 
+    def test_assembly_snapshot_rejects_payload_key_race(self):
+        payload = {"status": "ok", "data": {"value": "old"}}
+        live._cache["market/summary.json"] = (1.0, {"value": "new"})
+        try:
+            self.assertFalse(live._inputs_match_cache(
+                (payload, {"status": "unavailable"}, {"status": "unavailable"},
+                 {"status": "unavailable"}, {"status": "unavailable"},
+                 {"status": "unavailable"}), None))
+        finally:
+            live._cache.pop("market/summary.json", None)
+
+    def test_serialized_body_is_not_reused_for_different_payload(self):
+        stale_payload = {"generation": "old"}
+        current_payload = {"generation": "new"}
+        old_entry = dict(live._live_assembly)
+        try:
+            live._live_assembly.update({
+                "key": ("new-key",), "payload": current_payload,
+                "body": b'{"generation":"new"}'})
+            with patch.object(live, "live_market", return_value=stale_payload):
+                result = live.live_market_response()
+            self.assertIs(result, stale_payload)
+        finally:
+            live._live_assembly.update(old_entry)
+
+    def test_floorsheet_error_does_not_mark_fresh_quote_status_stale(self):
+        npt = timezone(timedelta(hours=5, minutes=45))
+        now = datetime(2026, 12, 21, 16, 0, tzinfo=npt)
+        payloads = {
+            "status.json": {"status": "ok", "data": {"is_open": False}},
+            "live.json": {"status": "ok", "data": [{
+                "symbol": "AAA", "last_updated": "2026-12-21T15:00:00+05:45"}]},
+        }
+        with patch.object(live, "_payload",
+                          side_effect=lambda name: payloads[name]), \
+             patch.object(live, "market_schedule",
+                          return_value={"phase": "AFTER_CLOSE",
+                                        "scheduled_session": "CLOSED"}), \
+             patch.object(live, "_npt_now", return_value=now), \
+             patch.dict(live._errors, {
+                 "floor_sheet/daily/2026-12-21.json": "upstream timeout"}):
+            result = live.live_status()
+        self.assertFalse(result["stale"])
+        self.assertIn("source_errors", result)
+        self.assertIn("floor_sheet/daily/2026-12-21.json",
+                      result["source_errors"])
+
     def test_floorsheet_rejects_fractional_quantity_nonfinite_amount_and_bad_time(self):
         payload = {"transactions": [
             (1, 2, 3, 4, "1.5", "10", "15", "10:00:00"),

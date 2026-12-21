@@ -78,7 +78,7 @@ HRL_PROJECT_ASSERTION_CONTEXT = {
         "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
         "nepse_omitted_fields": ["open"],
         "finding": "483.90 is the Close field, not the Low field",
-        "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "pending", "historical_project_assertion_preserved": True},
+        "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "approved", "reviewer": "yagya18124-cyber", "pull_request": 778, "reviewed_commit_sha": "edfded303f6c7f5d7d5aed772a000aa50439b344", "historical_project_assertion_preserved": True},
         "disposition": "resolved_with_owner_authorized_field_mapping",
         "canonical_promotion_allowed": False,
         "raw_source_rows_modified": False,

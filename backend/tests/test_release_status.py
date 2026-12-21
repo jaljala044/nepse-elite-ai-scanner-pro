@@ -236,7 +236,7 @@ class ReleaseStatusTest(unittest.TestCase):
             os.environ["NEPSE_STAGING_DB"] = str(db)
             data = build_release_status()
         self.assertEqual(data["latest_loaded_session"], "2026-12-06")
-        self.assertEqual(data["latest_certified_session"], "2015-01-02")
+        self.assertEqual(data["latest_certified_session"], UNKNOWN)
 
     def test_evidence_dir_absent_is_unavailable_not_fabricated(self):
         with tempfile.TemporaryDirectory() as td:

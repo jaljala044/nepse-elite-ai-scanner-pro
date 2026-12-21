@@ -52,7 +52,7 @@ def main() -> int:
             rec["verification_coverage"] = (
                 "not_text_verified" if is_ocr else "verification_missing")
             if rec.get("status") != "extracted":
-                fh.write(json.dumps(rec) + "\\n")
+                fh.write(json.dumps(rec) + "\n")
                 continue
 
             cm = dict(rec.get("canonical_metrics") or {})
@@ -69,7 +69,7 @@ def main() -> int:
                     rec["verification_quarantined_metrics"] = quarantined
                     rec["verification_coverage"] = "verification_missing"
                     records_touched += 1
-                fh.write(json.dumps(rec) + "\\n")
+                fh.write(json.dumps(rec) + "\n")
                 continue
 
             verdict = matches[0] if len(matches) == 1 else None
@@ -130,7 +130,7 @@ def main() -> int:
             if touched or quarantined:
                 rec["verification_quarantined_metrics"] = quarantined
                 records_touched += 1
-            fh.write(json.dumps(rec) + "\\n")
+            fh.write(json.dumps(rec) + "\n")
     summary = {"records": sum(1 for _ in out.open()),
                "metrics_kept_verified": kept,
                "metrics_quarantined": dropped,

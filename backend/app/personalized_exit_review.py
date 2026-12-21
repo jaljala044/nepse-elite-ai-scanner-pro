@@ -1,9 +1,12 @@
 """Caller-attested personalized holding review; no executable orders."""
 from .corporate_action_trade_plan import _time, _number
 from .unified_portfolio_event_engine import _available
+from zoneinfo import ZoneInfo
 
 def review_personalized_exit(*,holding,quote,assessment_time,distribution=None):
     now=_time(assessment_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
+    as_of_market_date=now.astimezone(market_tz).date()
     for name,item in (("holding",holding),("quote",quote)):
         _available(item,now,name)
     symbol=holding["symbol"]
@@ -17,7 +20,7 @@ def review_personalized_exit(*,holding,quote,assessment_time,distribution=None):
         raise ValueError("invalid_holding")
     if _time(quote["observed_at"])>_time(quote["available_at"]):
         raise ValueError("quote_lookahead")
-    fresh=_time(quote["observed_at"]).date()==now.date()
+    fresh=_time(quote["observed_at"]).astimezone(market_tz).date()==as_of_market_date
     stop=_number(holding["stop"]) if holding.get("stop") is not None else None
     trail=_number(holding["trailing_stop"]) if holding.get("trailing_stop") is not None else None
     target=_number(holding["profit_target"]) if holding.get("profit_target") is not None else None
@@ -28,7 +31,7 @@ def review_personalized_exit(*,holding,quote,assessment_time,distribution=None):
     if distribution is not None:
         _available(distribution,now,"distribution")
         if distribution["symbol"]!=symbol: raise ValueError("distribution_symbol_mismatch")
-        if distribution.get("as_of_session")==_time(quote["observed_at"]).date().isoformat():
+        if distribution.get("as_of_session")==_time(quote["observed_at"]).astimezone(market_tz).date().isoformat():
             risk=distribution["action"]
     action="UNKNOWN"
     reasons=[]

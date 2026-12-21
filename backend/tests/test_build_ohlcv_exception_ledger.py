@@ -159,6 +159,10 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "resolved_with_owner_authorized_field_mapping")
         self.assertEqual(conflict["resolution_evidence"]["authority"], "explicit_project_owner_option_a")
         self.assertEqual(conflict["resolution_evidence"]["selected_fields"], {"low": "480.00", "close": "483.90"})
+        self.assertEqual(conflict["resolution_evidence"]["independent_review"], "approved")
+        self.assertEqual(conflict["resolution_evidence"]["reviewer"], "yagya18124-cyber")
+        self.assertEqual(conflict["resolution_evidence"]["pull_request"], 778)
+        self.assertEqual(conflict["resolution_evidence"]["reviewed_commit_sha"], "edfded303f6c7f5d7d5aed772a000aa50439b344")
         self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
         self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
         context = conflict["project_owner_context"]

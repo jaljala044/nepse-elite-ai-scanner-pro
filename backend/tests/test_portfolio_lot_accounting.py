@@ -82,3 +82,15 @@ class LotDividendReplayTests(unittest.TestCase):
         self.assertEqual(result["entitlements"][0]["lot_entitlements"],{"L1":10})
         self.assertEqual(result["entitlements"][0]["gross_dividend"],"20")
         self.assertFalse(result["production_eligible"])
+
+    def test_lot_settling_on_record_date_is_withheld(self):
+        days=["2025-01-05","2025-01-06","2025-01-07","2025-01-08","2025-01-09"]
+        now=days[2]+"T18:00:00+05:45"
+        evidence=dict(status="verified",source_id="synthetic",available_at=now)
+        lots=[dict(evidence,lot_id="L1",symbol="ABC",quantity=10,total_cost=1000,
+                   acquisition_date="2025-01-02",settlement_date=days[0])]
+        actions=[dict(evidence,action_id="D1",symbol="ABC",action_type="dividend",
+                      record_date=days[0],payment_date=days[4],cash_per_share=2)]
+        with self.assertRaisesRegex(ValueError,"record_date_lot_settlement_ambiguous"):
+            replay_lot_dividends(lots=lots,sales=[],actions=actions,
+                                 sessions=days,assessment_time=now)

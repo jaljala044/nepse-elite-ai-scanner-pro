@@ -109,14 +109,6 @@ def _write_fixture(root: Path, mutate=None, with_manifest=True,
             writer = csv.DictWriter(handle, fieldnames=cols)
             writer.writeheader()
             writer.writerows(rows)
-    if with_manifest:
-        datasets = {}
-        for filename in FILES:
-            digest = hashlib.sha256((root / filename).read_bytes()).hexdigest()
-            datasets[NAME_MAP[filename]] = {"path": filename,
-                                            "sha256": digest}
-        (root / "agent6_artifact_manifest.json").write_text(json.dumps(
-            {"datasets": datasets}))
     if with_calendar:
         with (root / "trading_calendar.csv").open("w", newline="") as h:
             w = csv.writer(h)
@@ -124,6 +116,19 @@ def _write_fixture(root: Path, mutate=None, with_manifest=True,
             for d in ("2026-11-25", "2026-11-26", "2026-11-27",
                       "2026-11-30", "2026-12-01"):
                 w.writerow([d, "verified_open"])
+    if with_manifest:
+        datasets = {}
+        for filename in FILES:
+            digest = hashlib.sha256((root / filename).read_bytes()).hexdigest()
+            datasets[NAME_MAP[filename]] = {"path": filename,
+                                            "sha256": digest}
+        if with_calendar:
+            datasets["trading_calendar"] = {
+                "path": "trading_calendar.csv",
+                "sha256": hashlib.sha256(
+                    (root / "trading_calendar.csv").read_bytes()).hexdigest()}
+        (root / "agent6_artifact_manifest.json").write_text(json.dumps(
+            {"datasets": datasets}))
 
 
 class StoreFixture(unittest.TestCase):
@@ -169,6 +174,34 @@ class TestHappyPath(StoreFixture):
 class TestAdversarial(StoreFixture):
     def _reload(self):
         return Agent6MarketIntelligenceStore(self.root)
+
+    def test_malformed_manifest_root_and_datasets_are_withheld(self):
+        manifest = self.root / "agent6_artifact_manifest.json"
+        for malformed in ([], {"datasets": []}):
+            manifest.write_text(json.dumps(malformed))
+            store = self._reload()
+            self.assertNotEqual(store.datasets["breadth"]["status"], "ok")
+            self.assertIn("manifest_", store.datasets["breadth"]["reason"])
+
+    def test_calendar_without_manifest_pin_is_unknown(self):
+        manifest = self.root / "agent6_artifact_manifest.json"
+        doc = json.loads(manifest.read_text())
+        doc["datasets"].pop("trading_calendar")
+        manifest.write_text(json.dumps(doc))
+        snap = self._reload().snapshot()
+        self.assertEqual(snap["freshness"]["status"], "UNKNOWN")
+
+    def test_nonempty_nonfinite_breadth_numeric_is_rejected(self):
+        path = self.root / "agent6_breadth_intelligence_v3_2026-12-01.csv"
+        rows = list(csv.DictReader(path.open()))
+        rows[0]["pct_above50"] = "NaN"
+        with path.open("w", newline="") as h:
+            w = csv.DictWriter(h, fieldnames=BREADTH_COLS)
+            w.writeheader(); w.writerows(rows)
+        _rewrite_manifest(self.root)
+        store = self._reload()
+        self.assertEqual(store.datasets["breadth"]["status"], "withheld")
+        self.assertIn("pct_above50_malformed", store.datasets["breadth"]["reason"])
 
     def test_m82_missing_file(self):
         (self.root / "agent6_market_risk_dashboard_v3_2026-12-01.csv").unlink()

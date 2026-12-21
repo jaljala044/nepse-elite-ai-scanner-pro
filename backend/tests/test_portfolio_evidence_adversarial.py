@@ -174,7 +174,8 @@ class QuarantineFailClosedTests(unittest.TestCase):
         from unittest.mock import patch
         provider = lambda eid: {"e1": _record()}.get(eid)
         scrub = {k: v for k, v in os.environ.items()
-                 if not k.startswith("NEPSE_QUARANTINE")}
+                 if not k.startswith("NEPSE_QUARANTINE")
+                 and k != "NEPSE_REQUIRE_QUARANTINE_LEDGER"}
         with patch.dict(os.environ, scrub, clear=True):
             r = evidence.resolve_price_mark(
                 "e1", "NABIL", record_provider=provider,

@@ -5,6 +5,7 @@ from .wyckoff_features import wyckoff_event_features
 from .trend_features import minervini_trend_template
 from .idpat_horizon_research import broker_persistence
 from .scanner_event_validation import review_events
+from .unified_portfolio_event_engine import _day
 
 def momentum(closes):
     def ema(values,n):
@@ -27,18 +28,23 @@ def momentum(closes):
         histogram=macd[-1]-signal[-1] if signal else None)
 
 def native_reviews(*,symbol,horizon,rows,benchmark_rows,sessions,assessment_time,broker_records):
-    chart=derive_chart_evidence(symbol=symbol,rows=rows,benchmark_rows=benchmark_rows,sessions=sessions,assessment_time=assessment_time)
-    bars=[dict(r,session_date=r["date"]) for r in sorted(rows,key=lambda r:r["date"])]
+    canonical_sessions=[_day(d,"session").isoformat() for d in sessions]
+    if not canonical_sessions or canonical_sessions!=sorted(set(canonical_sessions)):
+        raise ValueError("invalid_sessions")
+    canonical_rows=[dict(r,date=_day(r["date"],"bar_date").isoformat()) for r in rows]
+    canonical_rows.sort(key=lambda r:r["date"])
+    chart=derive_chart_evidence(symbol=symbol,rows=canonical_rows,benchmark_rows=benchmark_rows,sessions=canonical_sessions,assessment_time=assessment_time)
+    bars=[dict(r,session_date=r["date"]) for r in canonical_rows]
     wy=wyckoff_event_features(bars)
-    recent=set(sessions[-5:])
-    event_review=review_events(wy.get("events",[]),bars,sessions[-1])
+    recent=set(canonical_sessions[-5:])
+    event_review=review_events(wy.get("events",[]),bars,canonical_sessions[-1])
     wy=dict(wy,event_review=event_review)
     directions={e["direction"].upper() for e in event_review["events"] if e["session"] in recent and not e["invalidated"]}
     wd=next(iter(directions)) if len(directions)==1 else "UNKNOWN"
     trend=minervini_trend_template(bars)
     mom=momentum([float(r["close"]) for r in bars])
     md="BULLISH" if trend.get("checks_passed")==7 and mom["histogram"] is not None and mom["histogram"]>0 else "UNKNOWN"
-    flow=broker_persistence(broker_records,sessions,symbol,assessment_time) if len(sessions)>=5 else "UNKNOWN"
+    flow=broker_persistence(broker_records,canonical_sessions,symbol,assessment_time) if len(canonical_sessions)>=5 else "UNKNOWN"
     bd={"PERSISTENT_BUYING_PROXY":"BULLISH","PERSISTENT_SELLING_PROXY":"BEARISH","MIXED":"NEUTRAL"}.get(flow,"UNKNOWN")
     smc_dirs={e["direction"].upper() for e in chart["structure"].get("events",[]) if e["type"] in ("bos","choch") and e["date"] in recent}
     smc=next(iter(smc_dirs)) if len(smc_dirs)==1 else "UNKNOWN"

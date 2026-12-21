@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import subprocess
+from decimal import Decimal, InvalidOperation
 import threading
 import time
 from datetime import date, datetime, timedelta, timezone
@@ -256,10 +258,23 @@ def market_schedule() -> dict:
     }
 
 
+def _quote_timestamp(value):
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        parsed = parsed.replace(tzinfo=NPT)
+    return parsed.astimezone(NPT)
+
+
 def _latest_quote_ts(live_rows: list) -> str | None:
-    stamps = [r.get("last_updated") for r in live_rows
-              if isinstance(r, dict) and r.get("last_updated")]
-    return max(stamps) if stamps else None
+    stamps = [_quote_timestamp(r.get("last_updated"))
+              for r in live_rows if isinstance(r, dict)]
+    valid = [stamp for stamp in stamps if stamp is not None]
+    return max(valid).isoformat(timespec="seconds") if valid else None
 
 
 def live_status() -> dict:
@@ -284,11 +299,13 @@ def live_status() -> dict:
         except ValueError:
             delay_s = None
     errors = {k: v for k, v in _errors.items() if v}
-    # Post-close quotes legitimately stop updating; staleness only applies
-    # while a session is scheduled open, on fetch errors, or empty feeds.
+    freshness_errors = {k: v for k, v in errors.items()
+                         if k in {"market/status.json", "market/live.json"}}
+    # Floorsheet and lookup failures are reported separately; they do not
+    # make otherwise fresh quote/status inputs stale.
     market_active = sched["phase"] in ("CONTINUOUS_TRADING", "CLOSING_SESSION")
-    stale = bool(errors) or not rows or (market_active and delay_s is not None
-                                         and delay_s > 900)
+    stale = bool(freshness_errors) or not rows or (
+        market_active and (delay_s is None or delay_s > 900))
     return {
         "schema": "nepse-live-status/1",
         "data_class": "live_provisional",
@@ -303,8 +320,9 @@ def live_status() -> dict:
         "data_delay_seconds": delay_s,
         "symbols_quoting": len(rows),
         "stale": stale,
-        "stale_reason": ("upstream fetch errors: " + ", ".join(errors)
-                         if errors else
+        "source_errors": errors,
+        "stale_reason": ("upstream fetch errors: " + ", ".join(freshness_errors)
+                         if freshness_errors else
                          "no live quotes returned" if not rows else
                          f"latest quote {delay_s}s old during active session"
                          if stale and delay_s else None),
@@ -457,8 +475,11 @@ def live_market() -> dict:
     if isinstance(rows, list) and rows:
         adv = dec = unc = 0
         for r in rows:
+            if not isinstance(r, dict):
+                continue
             ch = r.get("change")
-            if not isinstance(ch, (int, float)):
+            if (not isinstance(ch, (int, float)) or isinstance(ch, bool)
+                    or not math.isfinite(float(ch))):
                 continue
             if ch > 0:
                 adv += 1

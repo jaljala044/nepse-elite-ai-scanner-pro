@@ -306,6 +306,55 @@ class TestCorporateActionLevel5(unittest.TestCase):
         self.assertEqual(bad["excluded_events"][0]["reason"],
                          "ex_date_outside_subscription_window")
 
+    def test_status_must_be_explicitly_confirmed(self):
+        out = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="0",
+            events=[_ev("missing-status", "split", factor="2.0",
+                        status=None)],
+            decision_time=DT)
+        self.assertEqual(out["applied_events"], [])
+        self.assertEqual(out["excluded_events"][0]["reason"], "not_confirmed")
+
+    def test_future_effective_action_is_deferred(self):
+        future = _ev("future", "split", factor="2.0",
+                     ex_date="2026-03-20")
+        out = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="0",
+            events=[future], decision_time=DT)
+        self.assertEqual(out["applied_events"], [])
+        self.assertEqual(out["excluded_events"][0]["reason"], "not_yet_effective")
+        self.assertEqual(out["positions"]["AAA"]["qty"], 100)
+
+    def test_missing_effective_date_blocks_position_mutation(self):
+        event = _ev("no-ex-date", "split", factor="2.0", ex_date=None)
+        out = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="0",
+            events=[event], decision_time=DT)
+        self.assertEqual(out["applied_events"], [])
+        self.assertEqual(out["excluded_events"][0]["reason"],
+                         "effective_date_missing_or_invalid")
+
+    def test_malformed_event_does_not_abort_later_valid_events(self):
+        out = cal.apply_corporate_actions(
+            positions=_pos(100, "50000"), cash="0",
+            events=[["not", "an", "event"],
+                    _ev("valid", "split", factor="2.0")],
+            decision_time=DT)
+        self.assertEqual(len(out["applied_events"]), 1)
+        self.assertEqual(out["excluded_events"][0]["reason"], "event_malformed")
+
+    def test_bonus_qty_after_includes_pending_shares(self):
+        pos = {"AAA": {"qty": 100, "cost": "50000",
+                       "settled_qty": 60, "pending_qty": 40}}
+        out = cal.apply_corporate_actions(
+            positions=pos, cash="0",
+            events=[_ev("bonus-pending", "bonus", factor="1.0")],
+            decision_time=DT)
+        rec = out["applied_events"][0]
+        self.assertEqual(rec["qty_before"], 100)
+        self.assertEqual(rec["qty_after"], 160)
+        self.assertEqual(out["positions"]["AAA"]["qty"], 160)
+
     def test_reverse_split_pending_basis_conserved(self):
         # 10 total (6 settled + 4 pending), cost 5000, 1-for-2 ->
         # entitled 6 -> 3 kept; pending 4 untouched.

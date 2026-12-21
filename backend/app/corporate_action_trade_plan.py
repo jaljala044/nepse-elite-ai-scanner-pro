@@ -80,7 +80,13 @@ def rebase_cash_action_plan(*, signal, action, adjustment_time, quantity, cost_b
     if _time(reference["available_at"]) < _time(reference["observed_at"]):
         raise ValueError("reference_availability_precedes_observation")
     def nonnegative(value):
-        return Decimal(0) if str(value) in ("0","0.0") else _number(value)
+        try:
+            number=Decimal(str(value))
+        except (InvalidOperation,TypeError,ValueError):
+            raise ValueError("invalid_nonnegative_amount") from None
+        if not number.is_finite() or number<0:
+            raise ValueError("invalid_nonnegative_amount")
+        return number
     qty, cost = _number(quantity), _number(cost_basis)
     cash = nonnegative(available_cash)
     subscribed = nonnegative(subscribed_quantity)

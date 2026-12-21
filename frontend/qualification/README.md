@@ -62,3 +62,15 @@ Local smoke check without WebKit: `NEPSE_PW_BROWSER=chromium NEPSE_PW_CHANNEL=ch
   automation); screenshots in `results/firefox/`.
 - Lighthouse: not installed; equivalent metrics collected via CDP
   (`Performance` navigation timing, `PerformanceObserver` longtasks).
+
+
+## WebKit hosted qualification
+
+The connected PR workflow is
+`.github/workflows/frontend-webkit-qualification.yml`. It installs the
+frontend dependencies with `npm install --no-package-lock` because this
+frontend does not carry a package lockfile, then installs Playwright WebKit
+and runs `qualification/qualify-webkit.cjs` on the checked-out PR head.
+This is Playwright's WebKit engine on the hosted Linux runner; it is not
+a native macOS Safari/safaridriver run. Report the result with that scope
+and do not label it Safari qualification.

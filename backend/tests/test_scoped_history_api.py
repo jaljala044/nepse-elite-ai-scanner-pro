@@ -197,7 +197,7 @@ class ScopedHistoryApiTests(unittest.TestCase):
             "in_window_classified_active_sessions": 0,
             "in_window_classified_coverage": None, "segment_review": None,
         }
-        with patch.object(api, "_load_inputs", return_value=inputs), \\
+        with patch.object(api, "_load_inputs", return_value=inputs), \
              patch.object(api, "review_scoped_history", return_value=adapter) as review:
             result = api.evaluate_scoped_history(
                 "NABIL", "2026-11-30T12:00:00Z", years=3)

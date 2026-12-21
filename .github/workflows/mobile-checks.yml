@@ -108,7 +108,7 @@ jobs:
             echo "Expo prebuild did not generate an iOS workspace" >&2
             exit 1
           fi
-          SCHEME=$(xcodebuild -list -json -workspace "$WORKSPACE" | python3 -c 'import json,sys; d=json.load(sys.stdin); schemes=d["workspace"]["schemes"]; apps=[s for s in schemes if not s.startswith("Pods-")]; print(apps[0] if apps else "")')
+          SCHEME=$(xcodebuild -list -json -workspace "$WORKSPACE" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); schemes=d["workspace"]["schemes"]; preferred=os.path.basename(sys.argv[1]).removesuffix(".xcworkspace"); print(preferred if preferred in schemes else "")' "$WORKSPACE")
           if [ -z "$SCHEME" ]; then
             echo "No application scheme found in the generated iOS workspace" >&2
             exit 1

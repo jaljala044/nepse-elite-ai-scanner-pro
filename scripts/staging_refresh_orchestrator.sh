@@ -237,9 +237,10 @@ else
     --payload-dir "$PAYLOAD" >>"$LOG" 2>&1
 fi
 
-# 4. F (D73)/I: freshness record BEFORE final commit. Remove any stale record
-# first so existence proves THIS run wrote it; write failure rolls back.
-rm -f "$STATE_DIR/freshness.json" 2>/dev/null || true
+# 4. F (D73)/I: freshness record BEFORE final commit. Preserve the last
+# committed record until a complete replacement is atomically written below.
+# The Python writer uses a sibling .tmp plus os.replace, so a failed refresh
+# leaves the prior freshness evidence intact and does not publish partial data.
 if ! python3 - "$STATE_DIR/freshness.json" "$MAX_AGE_H" "$IMPORT_DB" \
          "$CAL_FILE" "$CAL_THROUGH" <<'PY'
 import json,sys,datetime,os,re

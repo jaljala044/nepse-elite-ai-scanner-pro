@@ -5,6 +5,10 @@ research_only/production_eligible flags, unavailable-reason rendering,
 quarantine counts and review classification — and never fabricates.
 """
 import sys
+import json
+import hashlib
+import tempfile
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 
@@ -14,6 +18,69 @@ from app import financial_dashboard as fd  # noqa: E402
 
 
 class FinancialDashboardTest(unittest.TestCase):
+    def test_latest_reporting_period_orders_fiscal_year_before_quarter(self):
+        q4_old = {"reporting_period": "Q4 2080/81",
+                  "available_at": "2026-12-02T10:00:00+00:00"}
+        q1_new = {"reporting_period": "Q1 2083/84",
+                  "available_at": "2026-12-01T10:00:00+00:00"}
+        self.assertIs(fd._latest([q4_old, q1_new]), q1_new)
+
+    def test_quarantine_count_unions_extraction_and_verification_maps(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            actionable = root / "actionable.jsonl"
+            conflicts = root / "conflicts.jsonl"
+            actionable.write_text(json.dumps({
+                "symbol": "EBL", "quarantined_metrics": {"eps": "bad"},
+                "verification_quarantined_metrics": {
+                    "eps": "still bad", "book_value": "bad unit"}}) + "\\n")
+            conflicts.write_text(json.dumps({"symbol": "EBL",
+                                             "conflict_id": "c1"}) + "\\n")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"artifact_sha256": {
+                "extracted/p158_financial_extractions_actionable.jsonl":
+                    hashlib.sha256(actionable.read_bytes()).hexdigest(),
+                "extracted/prior_conflicts_quarantine.jsonl":
+                    hashlib.sha256(conflicts.read_bytes()).hexdigest()}}))
+            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+                 patch.object(fd, "ACTIONABLE_JSONL", actionable), \\
+                 patch.object(fd, "PRIOR_CONFLICTS_JSONL", conflicts):
+                q, prior, summary = fd._quarantine_counts()
+            self.assertEqual(q["EBL"], 2)
+            self.assertEqual(prior["EBL"], 1)
+            self.assertEqual(summary["quarantined_metrics_total"], 2)
+
+    def test_auxiliary_review_bytes_must_match_manifest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reviews = root / "reviews.jsonl"
+            reviews.write_text(json.dumps({"generated_at": "2026-12-02T10:30:00+00:00",
+                                           "results": [{"symbol": "EBL",
+                                                        "status": "review_candidate"}]}))
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"artifact_sha256": {
+                "reviews.jsonl": "0" * 64}}))
+            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+                 patch.object(fd, "REVIEWS_JSON", reviews):
+                with self.assertRaisesRegex(fd.FinancialDashboardIntegrityError,
+                                            "auxiliary_digest_mismatch"):
+                    fd._load_reviews()
+
+    def test_review_classification_is_withheld_before_generated_at(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reviews = root / "reviews.jsonl"
+            reviews.write_text(json.dumps({"generated_at": "2026-12-02T10:30:00+00:00",
+                                           "results": [{"symbol": "EBL",
+                                                        "status": "review_candidate"}]}))
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"artifact_sha256": {
+                "reviews.jsonl": hashlib.sha256(reviews.read_bytes()).hexdigest()}}))
+            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+                 patch.object(fd, "REVIEWS_JSON", reviews):
+                self.assertEqual(fd._load_reviews(
+                    "2026-12-01T00:00:00+00:00"), {})
+
     def test_store_present_and_symbols(self):
         self.assertTrue(fd._store_available())
         d = fd.financial_symbols()

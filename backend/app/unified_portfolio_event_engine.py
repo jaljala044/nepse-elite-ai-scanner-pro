@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from datetime import date, datetime
 from math import floor
+from zoneinfo import ZoneInfo
 
 
 def _day(value, name):
@@ -84,6 +85,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         qty = _positive(item.get("quantity"), "initial_quantity", zero=True)
         cost = _positive(item.get("average_cost"), "initial_average_cost", zero=True)
         positions[symbol] = {"quantity": qty, "cost_basis": qty * cost}
+    price_availability_verified = True
+    market_tz = ZoneInfo("Asia/Kathmandu")
     bars = {}
     for symbol, rows in price_rows_by_symbol.items():
         if not isinstance(rows, list) or not rows:
@@ -92,9 +95,18 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         prior = None
         for row in rows:
             d = _day(row.get("date"), "price_date")
+            if d > as_of:
+                raise ValueError("price_session_after_as_of:" + str(symbol))
             if prior is not None and d <= prior:
                 raise ValueError("price_rows_must_be_unique_and_ordered:" + str(symbol))
             prior = d
+            if row.get("available_at") is None:
+                price_availability_verified = False
+            else:
+                _available(row, cutoff, "price")
+                available = datetime.fromisoformat(str(row["available_at"]).replace("Z", "+00:00"))
+                if available.astimezone(market_tz).date() < d:
+                    raise ValueError("price_available_before_session:" + str(symbol))
             close = _positive(row.get("close"), "price_close")
             lookup[d] = close
         bars[symbol] = lookup
@@ -422,9 +434,18 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         prior = None
         for row in benchmark_rows:
             d = _day(row.get("date"), "benchmark_date")
+            if d > as_of:
+                raise ValueError("benchmark_session_after_as_of")
             if prior is not None and d <= prior:
                 raise ValueError("benchmark_rows_must_be_unique_and_ordered")
             prior = d
+            if row.get("available_at") is None:
+                price_availability_verified = False
+            else:
+                _available(row, cutoff, "benchmark")
+                available = datetime.fromisoformat(str(row["available_at"]).replace("Z", "+00:00"))
+                if available.astimezone(market_tz).date() < d:
+                    raise ValueError("benchmark_available_before_session")
             benchmark_by_day[d.isoformat()] = _positive(row.get("close"), "benchmark_close")
         common = [(x["date"], x["equity"], benchmark_by_day[x["date"]])
                   for x in curve if x["date"] in benchmark_by_day]
@@ -446,6 +467,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         "ending_equity": curve[-1]["equity"], "equity_curve": curve,
         "ending_cost_basis": {symbol: round(pos["cost_basis"], 8) for symbol, pos in positions.items()},
         "benchmark_comparison": benchmark,
+        "price_availability_status": "VERIFIED_TIMESTAMPED" if price_availability_verified else "UNVERIFIED_DATE_CLOSE_ONLY",
         "sized_trades": sized_trades,
         "executed_trade_scenarios": executed_trades,
         "risk_limits": limits, "circuit_breaker_triggered": circuit_breaker,

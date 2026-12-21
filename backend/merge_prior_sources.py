@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -62,6 +63,18 @@ def _dec(v) -> Decimal | None:
     except InvalidOperation:
         return None
     return d if d.is_finite() else None
+
+
+def _availability_utc(value):
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        return None
+    return dt.astimezone(timezone.utc)
 
 
 def np_value(p: dict) -> Decimal | None:
@@ -223,9 +236,10 @@ def main() -> int:
                 continue  # winner already carries the agreed value
             top = providers[0][0]
             donor_available = (top.get("available_at") or top.get("fetched_at"))
-            if not donor_available:
+            donor_utc = _availability_utc(donor_available)
+            if donor_utc is None:
                 dropped.append({"metric": mk,
-                                "reason": "donor_availability_unknown"})
+                                "reason": "donor_availability_unknown_or_malformed"})
                 cm.pop(mk, None)
                 prov.pop(mk, None)
                 metric_sources.pop(mk, None)
@@ -247,12 +261,10 @@ def main() -> int:
                 "available_at": donor_available,
             }
             prior_available = best.get("available_at") or best.get("fetched_at")
-            if prior_available and str(donor_available) > str(prior_available):
-                best["available_at"] = donor_available
-                best["fetched_at"] = donor_available
-            elif not prior_available:
-                best["available_at"] = donor_available
-                best["fetched_at"] = donor_available
+            prior_utc = _availability_utc(prior_available)
+            if prior_utc is None or donor_utc > prior_utc:
+                best["available_at"] = donor_utc.isoformat()
+                best["fetched_at"] = donor_utc.isoformat()
         if dropped:
             best["dropped_conflicting_metrics"] = dropped
         if metric_sources:

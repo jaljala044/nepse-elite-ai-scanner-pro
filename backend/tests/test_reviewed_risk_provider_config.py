@@ -1027,5 +1027,30 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                         provider._config["ledger_head"], self.ledger_head,
                     )
 
+    def test_rotation_config_sidecar_aliasing_ledger_is_rejected(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        import fcntl
+
+        rotation_root = self.root / "rotation-lock-alias"
+        rotation_root.mkdir(mode=0o700)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        os.link(self.ledger, lock_path)
+        real_flock = fcntl.flock
+        acquisitions = []
+
+        def guarded_flock(fd, operation):
+            if operation == fcntl.LOCK_EX:
+                acquisitions.append(fd)
+                self.assertEqual(len(acquisitions), 1, "would deadlock on same inode")
+            return real_flock(fd, operation)
+
+        with patch("app.promotion_ledger_rotation.fcntl.flock", side_effect=guarded_flock):
+            with self.assertRaisesRegex(ValueError, "rotation_config_lock_aliases_ledger"):
+                rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root, writers_quiesced=True,
+                    signer_id="alias", signing_key=b"x" * 32,
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,534 @@
+{
+  "schema_version": "nepse_index_history_capture_manifest.v2",
+  "task": "P2.02",
+  "source": {
+    "name": "Nepal Stock Exchange",
+    "url": "https://www.nepalstock.com.np/indices",
+    "endpoint_template": "GET https://www.nepalstock.com.np/api/nots/index/history/{indexId}?&size=500",
+    "method": "GET",
+    "page_parameter": "page (zero-based API; omitted for first page)",
+    "size_options": [
+      10,
+      20,
+      50,
+      200,
+      300,
+      500
+    ],
+    "authentication": "official public UI browser session; all credential values redacted",
+    "tls_verification": "enabled"
+  },
+  "capture": {
+    "collector": "official NEPSE Datewise Indices UI",
+    "collector_version": "manual-browser-metadata-capture/2",
+    "raw_response_bytes_retained": false,
+    "raw_response_retention_reason": "NEPSE Terms of Use restrict copying or storing website content in an electronic retrieval system without prior written permission. No written permission has been obtained. Raw bodies were therefore not retained in the sanitized evidence branch.",
+    "metadata_only": true
+  },
+  "response_schema": {
+    "envelope": [
+      "content",
+      "empty",
+      "first",
+      "last",
+      "number",
+      "numberOfElements",
+      "pageable",
+      "size",
+      "sort",
+      "totalElements",
+      "totalPages"
+    ],
+    "record": [
+      "id",
+      "businessDate",
+      "exchangeIndexId",
+      "closingIndex",
+      "openIndex",
+      "highIndex",
+      "lowIndex",
+      "fiftyTwoWeekHigh",
+      "fiftyTwoWeekLow",
+      "turnoverValue",
+      "turnoverVolume",
+      "totalTransaction",
+      "absChange",
+      "percentageChange"
+    ]
+  },
+  "series": [
+    {
+      "index_id": 51,
+      "retrieved_at_utc": "2026-12-21T19:18:44.225Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74139,
+      "raw_response_sha256": "995276c481c6d00b7a03d472610ef25e48c0419324e458be23292e9a5d87663e",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 52,
+      "retrieved_at_utc": "2026-12-21T19:18:44.623Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73957,
+      "raw_response_sha256": "3416893fe59ad2f9991c370f3bd442a764b12d2cf39c1d835cdd42598bf5ed85",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 53,
+      "retrieved_at_utc": "2026-12-21T19:18:45.021Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73839,
+      "raw_response_sha256": "ce3c5ad2119b15bdd1a3ff1ec2cfa2915dad1b769736a2c6ad0ce7b122111ff3",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 54,
+      "retrieved_at_utc": "2026-12-21T19:18:45.417Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74711,
+      "raw_response_sha256": "151da829717d9863b1210dbe7a11f1bf42e24527908d5b3f909e63096f223eb9",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 55,
+      "retrieved_at_utc": "2026-12-21T19:18:45.860Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74028,
+      "raw_response_sha256": "694736c41e146af04c1518cbeced09fb8000df40c55cfdfb3e2d5b4cd7afc5fc",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 56,
+      "retrieved_at_utc": "2026-12-21T19:18:46.247Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 75065,
+      "raw_response_sha256": "e6daa58893930d20cf550bb55826000a52aa4d7b9b8472dcec94c3f873fec593",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 57,
+      "retrieved_at_utc": "2026-12-21T19:18:46.627Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73086,
+      "raw_response_sha256": "72e99ee399c073e1652ab9ee00c8d9c9c8a0bcbae5965e685c3259b3dfd5fb82",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 58,
+      "retrieved_at_utc": "2026-12-21T19:18:47.019Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74789,
+      "raw_response_sha256": "77fc9554e9b25fe2a71afdea624d9137a8606489e2dad0569ee03436dcbd74db",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 59,
+      "retrieved_at_utc": "2026-12-21T19:18:47.400Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74706,
+      "raw_response_sha256": "af2a64aa58d43ebfdcb26ce36d2c6edbcd62af0557612cb54c5924211e83235f",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 60,
+      "retrieved_at_utc": "2026-12-21T19:18:47.787Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73874,
+      "raw_response_sha256": "5e33139eb181d138fdbe26cd9dedc120e176e0087c981f567f6a060741e39e32",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 61,
+      "retrieved_at_utc": "2026-12-21T19:18:48.166Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 72666,
+      "raw_response_sha256": "762ba171865d8b0d9ee4ca75b99cfa4025231abac8c959f4bb805aa9cadefb25",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 62,
+      "retrieved_at_utc": "2026-12-21T19:18:48.548Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73274,
+      "raw_response_sha256": "90865e75c345e1c276238814a5b57568718850cc36d034c7313284e6e4361313",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 63,
+      "retrieved_at_utc": "2026-12-21T19:18:48.938Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 73069,
+      "raw_response_sha256": "1be88926d0a39fb90ea6dec349352200d1bc493c297fe9736a503f3572e9f389",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 64,
+      "retrieved_at_utc": "2026-12-21T19:18:49.335Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 74000,
+      "raw_response_sha256": "9b2e611c854c5380565d3084c5cfbcbab78fe97d5c38b9061c8a68b7ca76db18",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 65,
+      "retrieved_at_utc": "2026-12-21T19:18:49.723Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 75381,
+      "raw_response_sha256": "83761db6b60a32c5d1a37f2e655a04efb0b8869f6d06094c37d770d35572a56b",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 66,
+      "retrieved_at_utc": "2026-12-21T19:18:50.109Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 70543,
+      "raw_response_sha256": "80e2faf3239bb797d73a8de8b5370ecbaa3c0b522de68c5c02952567b5302122",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    },
+    {
+      "index_id": 67,
+      "retrieved_at_utc": "2026-12-21T19:18:50.501Z",
+      "http_status": 200,
+      "content_type": "application/json",
+      "raw_response_byte_length": 71740,
+      "raw_response_sha256": "df8281f2ac453c6b289bf23d530b691648bb84f7a22c771142772a6918e89b7b",
+      "total_elements": 231,
+      "total_pages": 1,
+      "page_size": 500,
+      "row_count": 231,
+      "unique_dates": 231,
+      "date_range": {
+        "oldest": "2025-12-18",
+        "newest": "2026-12-21"
+      },
+      "identity_matches": true,
+      "invalid_numeric_count": 0,
+      "invalid_ohlc_count": 0,
+      "descending_dates": true
+    }
+  ],
+  "cross_series_validation": {
+    "all_17_ids_http_200": true,
+    "all_17_identity_matches": true,
+    "all_17_same_231_date_set": true,
+    "date_set_sha256": "9888e1d13c3474e5010129af3a24e940cd8744f4eb11e34cdad1645978c8b4f5",
+    "all_numeric_finite": true,
+    "all_ohlc_bounds_valid": true,
+    "all_date_sets_unique_and_descending": true
+  },
+  "calendar": {
+    "project_file": "data/reference/nepse_session_calendar.csv",
+    "blob_sha": "c5fe82bea1796fd14a004878c1c7178a75c0bf31",
+    "window": "2025-12-18 through 2026-12-21",
+    "project_calendar_rows": 253,
+    "project_status_counts": {
+      "project_accepted_open": 215,
+      "verified_closed": 37,
+      "verified_exceptional_closed": 1
+    },
+    "unclassified_dates_after_last_accepted_open": "2026-11-30 through 2026-12-21 (16 dates)",
+    "official_index_reconciliation": "All 16 dates have official index-history records; all 17 index series share the same 231-date set.",
+    "holiday_cross_check": "No observed index date overlaps the official NEPSE 2025 or 2026 holiday listing.",
+    "limitation": "The official holiday listing is not a complete certified open-session calendar. The existing ShareSansar-derived project calendar was not changed. Full exchange-session completeness remains unverified."
+  },
+  "official_holiday_metadata": {
+    "2025": {
+      "url": "https://www.nepalstock.com.np/api/nots/holiday/list?year=2025",
+      "records": 46,
+      "bytes": 5543,
+      "sha256": "9a830365d29f4789a8a929f27fcf64e52d1beec9910a118a598074401c04c685",
+      "raw_content_retained": false
+    },
+    "2026": {
+      "url": "https://www.nepalstock.com.np/api/nots/holiday/list?year=2026",
+      "records": 41,
+      "bytes": 4932,
+      "sha256": "dd1777e3c61623048e00dc170d860659b14b8821ffabff8338002ccafdb2ea8f",
+      "raw_content_retained": false
+    }
+  },
+  "graph_endpoint": {
+    "frontend_asset": {
+      "url": "https://www.nepalstock.com.np/main.6ca32ef2df433b06ed55.js",
+      "bytes": 4343509,
+      "sha256": "027720ba76b3780532099674d761564e9a5f5bb0106e8cdf51a84d30ddd04ec8"
+    },
+    "official_frontend_contracts": [
+      {
+        "method": "POST",
+        "path": "/api/nots/graph/index/{indexCode}",
+        "body_shape": {
+          "id": "dynamic value redacted"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/api/nots/graph/index?indexCode={indexCode}&startDate={yyyy-mm-dd}&endDate={yyyy-mm-dd}",
+        "body_shape": {
+          "id": "dynamic value redacted"
+        }
+      }
+    ],
+    "ui_test": {
+      "page": "/charts",
+      "range_button": "1Y",
+      "range_query": "indexCode=58&startDate=2025-12-21&endDate=2026-12-21",
+      "daily_graph_status": 401,
+      "range_graph_status": 401,
+      "content_type": "application/json",
+      "response_byte_length": 2,
+      "request_body_field_names": [
+        "id"
+      ],
+      "dynamic_id_retained": false,
+      "authorization_values_retained": false
+    },
+    "disposition": "Official frontend source confirms the route contracts. Normal UI requests returned 401 in the isolated browser session; no access-control bypass was attempted. Successful graph response/schema remains unverified."
+  },
+  "history_depth": {
+    "size_500_total_elements": 231,
+    "total_pages": 1,
+    "deep_history_beyond_231_rows": "not exposed by the Datewise Indices GET response; no successful longer-range graph response because official UI graph POST returned 401",
+    "range_controls_on_chart_ui": [
+      "1D",
+      "1W",
+      "1M",
+      "1Q",
+      "1Y"
+    ]
+  },
+  "source_rights": {
+    "terms_url": "https://www.nepalstock.com.np/terms-of-use",
+    "terms_summary": "NEPSE claims proprietary rights in site content; the terms permit viewing/printing one copy for personal noncommercial use, but prohibit copying, storing in electronic retrieval systems, transmitting, publishing, reproducing, distributing or licensing content without prior written permission.",
+    "permission_status": "not obtained",
+    "official_contact": "research@nepalstock.com",
+    "contact_page": "https://www.nepalstock.com.np/about-us/contact-us",
+    "contact_purpose": "other informational, statistical and data-oriented content"
+  },
+  "disposition": {
+    "status": "partial_blocked_by_rights_and_graph_access",
+    "evidence_gate_passed": false,
+    "promotion_allowed": false,
+    "production_use_allowed": false,
+    "blockers": [
+      "Written NEPSE permission is required before retaining raw response content in project storage.",
+      "Graph POST routes are confirmed in the official frontend but return HTTP 401 when invoked by the normal public UI in this isolated browser session.",
+      "The GET endpoint exposes only 231 records; deeper historical coverage is unknown.",
+      "No complete exchange-certified open-session calendar was available; holiday and observed-date reconciliation is partial.",
+      "Independent review is outstanding."
+    ]
+  },
+  "cleanup": {
+    "current_branch_contains_raw_payloads": false,
+    "branch_reset_to_base_before_sanitized_evidence": true,
+    "previous_transient_payload_commits": "The branch was force-reset to its base before this metadata-only evidence set was recreated. GitHub may retain unreachable commit objects for some time; repository-host garbage collection or support-side purge cannot be confirmed by this connector."
+  }
+}

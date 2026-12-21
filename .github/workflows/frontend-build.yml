@@ -52,9 +52,6 @@ jobs:
       - name: Chromium chart marker and zoom regression
         working-directory: frontend
         run: node chart-marker-browser.test.cjs
-      - name: Chromium chart marker and zoom regression
-        working-directory: frontend
-        run: node chart-marker-browser.test.cjs
       - name: Chromium private portfolio workflow regression
         working-directory: frontend
         run: node portfolio-browser.test.cjs

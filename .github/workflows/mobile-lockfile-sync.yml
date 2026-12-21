@@ -1,0 +1,41 @@
+name: mobile-lockfile-sync
+
+on:
+  push:
+    branches:
+      - fix/mobile-foundation-mainline-20261221
+    paths:
+      - "mobile/package.json"
+      - ".github/workflows/mobile-lockfile-sync.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  commit-lockfile:
+    if: github.ref == 'refs/heads/fix/mobile-foundation-mainline-20261221'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the mobile preview branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Generate lockfile from pinned direct dependencies
+        working-directory: mobile
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Commit the generated lockfile
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add mobile/package-lock.json
+          if git diff --cached --quiet; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git commit -m "chore(mobile): commit dependency lockfile"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

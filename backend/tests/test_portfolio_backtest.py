@@ -164,6 +164,33 @@ class PortfolioBacktestTests(unittest.TestCase):
         self.assertTrue(any(x["reason"] == "portfolio_drawdown_circuit_breaker_active"
                             for x in result["withheld"]))
 
+    def test_missing_sized_entry_price_is_not_replaced_by_probe_price(self):
+        def missing_sized_price(**kwargs):
+            result=self.runner(**kwargs)
+            if kwargs["quantity"] != 1_000_000_000:
+                result.pop("buy_scenario_price",None)
+            return result
+        result=self.run_portfolio(scenario_runner=missing_sized_price)
+        self.assertIsNone(result["trades"][0]["entry_price"])
+
+    def test_reconciliation_rejects_missing_sized_entry_price(self):
+        from app.portfolio_backtest import reconcile_signal_portfolio
+        def missing_sized_price(**kwargs):
+            result=self.runner(**kwargs)
+            if kwargs["quantity"] != 1_000_000_000:
+                result.pop("buy_scenario_price",None)
+            return result
+        inputs=dict(signals=[self.signal],rows_by_symbol=self.rows,
+                    verified_sessions_by_symbol={"AAA":self.days},
+                    evaluation_date=self.days[-1],portfolio_sessions=self.days,
+                    sector_by_symbol={"AAA":"Hydropower"},initial_capital=10000,
+                    max_positions=3,max_position_pct=.2,max_sector_pct=.4,
+                    risk_per_trade_pct=.01,cost_assumptions_by_symbol={"AAA":{}},
+                    execution_config_by_symbol={"AAA":{}},scenario_runner=missing_sized_price)
+        with self.assertRaisesRegex(ValueError,"execution_scenario_price_missing"):
+            reconcile_signal_portfolio(portfolio_inputs=inputs,
+                                       evidence_cutoff="2025-01-11T00:00:00+00:00")
+
     def test_duplicate_portfolio_sessions_rejected(self):
         with self.assertRaisesRegex(ValueError, "sorted_unique"):
             self.run_portfolio(portfolio_sessions=[self.days[0], self.days[0], self.days[-1]])

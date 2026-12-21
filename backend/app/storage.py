@@ -612,6 +612,7 @@ def _load_generation_from_db(generation_id: str,
     exact UTC cutoff are withheld. The session-date ceiling uses Nepal time.
     """
     from .database import connect
+    import json
     from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
     con = connect()
@@ -874,8 +875,8 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     with _GENERATION_LOCK:
         # Check generation_state for activation status
         con = connect()
-        _ensure_generation_tables(con)
         try:
+            _ensure_generation_tables(con)
             state = con.execute("""
                 SELECT status, decision_cutoff_utc FROM generation_state
                 WHERE generation_id = ?

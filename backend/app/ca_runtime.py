@@ -553,7 +553,9 @@ def correction_impact(*, ledger_path: str | None = None,
                         for i, row in enumerate(corrections))
         return {**base, "status": "NOT_COMPUTABLE",
                 "reason": "inline_corrections_unbound_to_verified_ledger",
-                "records_considered": 0, "rejected": rejected}
+                "records_considered": 0, "corrections_accepted": 0,
+                "corrections_rejected": len(rejected),
+                "binding_skipped": 0, "rejected": rejected}
     else:
         return {**base, "status": "NOT_COMPUTABLE",
                 "reason": "no_corrections_supplied"}

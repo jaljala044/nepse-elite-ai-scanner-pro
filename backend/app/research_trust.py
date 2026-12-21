@@ -359,8 +359,9 @@ def verify_operator_token(authorization: str | None, *,
     key_scopes = entry.get("scopes")
     if key_scopes is not None:
         allowed = set(key_scopes)
-        if SCOPE_WILDCARD not in allowed and any(
-                s != SCOPE_WILDCARD and s not in allowed for s in scopes):
+        if (SCOPE_WILDCARD not in allowed
+                and (SCOPE_WILDCARD in scopes
+                     or any(s not in allowed for s in scopes))):
             out["reasons"].append("scope_exceeds_key")
             return out
     if required_scope is not None and required_scope not in scopes             and SCOPE_WILDCARD not in scopes:

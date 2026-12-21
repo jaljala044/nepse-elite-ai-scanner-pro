@@ -1837,11 +1837,23 @@ async def private_deployment_gate(request: Request, call_next):
             and not _is_public_shell_asset(request):
         try:
             owner = principal(request)
-            if request.url.path in {"/v1/ingest/csv","/v1/imports"}:
-                admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS","").split(",") if s.strip()}
+            admin_mutation_paths = {
+                "/v1/ingest/csv",
+                "/v1/imports",
+                "/v1/research/consumer/import",
+                "/v1/research/consumer/activate",
+                "/v1/research/consumer/rollback",
+                "/v1/research/signal-freeze",
+                "/v1/research/signal-outcome",
+            }
+            if request.method in {"POST", "PUT", "PATCH", "DELETE"} \
+                    and request.url.path in admin_mutation_paths:
+                admins = {s.strip() for s in os.getenv(
+                    "NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
                 if owner not in admins:
                     from fastapi.responses import JSONResponse
-                    return protect_private_response(JSONResponse({"detail":"Administrator required"},status_code=403))
+                    return protect_private_response(JSONResponse(
+                        {"detail": "Administrator required"}, status_code=403))
         except HTTPException:
             from fastapi.responses import JSONResponse
             return protect_private_response(JSONResponse({"detail":"Authentication required"},status_code=401))

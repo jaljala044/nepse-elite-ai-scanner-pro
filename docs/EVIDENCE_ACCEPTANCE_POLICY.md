@@ -144,6 +144,15 @@ fall back to Desktop, Downloads, or a repository directory. Preserve existing
 archives and raw evidence; never overwrite, relocate, or recollect them merely
 because an earlier path is absent.
 
+For hosted runners, do not claim the owner's Mac volume is mounted. New ad-hoc
+hosted evidence acquisition must wait for an approved owner-archive handoff.
+Existing manifest-bound CI/test staging and separately authorized public-source
+capture workflows may continue under their existing rights and publication
+contracts; this policy does not authorize new raw/private evidence publication
+or changes to independently owned capture workflows. The shared HTTPS download
+helper is being maintained in [Nepse-master-data PR #155](https://github.com/jaljala044/Nepse-master-data/pull/155);
+it is still pending merge, so do not duplicate it in this repository.
+
 For Kaggle floorsheet acquisition, prefer an already-authorized ZIP and stage it
 without network access:
 

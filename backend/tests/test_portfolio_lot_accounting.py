@@ -96,7 +96,9 @@ class LotDividendReplayTests(unittest.TestCase):
                                  sessions=days,assessment_time=now)
 
     def test_valuation_date_is_separate_from_evidence_cutoff(self):
-        args=deepcopy(self.args)
+        fixture=LotAccountingTests()
+        fixture.setUp()
+        args=deepcopy(fixture.args)
         args["assessment_time"]="2024-05-08T17:00:00+05:45"
         result=reconcile_lots(**args,valuation_date="2024-05-07")
         self.assertEqual(result["remaining_lots"][0]["unrealized_pnl"],"20000")

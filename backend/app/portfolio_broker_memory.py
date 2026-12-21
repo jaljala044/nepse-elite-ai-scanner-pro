@@ -55,7 +55,7 @@ def replay_broker_patterns(*, records, sessions, assessment_time):
             if prior is not None and basis and basis == prior_basis and close>prior and direction<0:
                 flags.append("SELLING_INTO_STRENGTH")
             events.append(dict(date=day.isoformat(),available_at=r["available_at"],source_id=r["source_id"],
-                               imbalance=float(imbalance),streak=streak,flags=flags))
+                               close=str(close),basis_id=basis,imbalance=float(imbalance),streak=streak,flags=flags))
             prior=close
             prior_basis=basis
         histories.append(dict(symbol=symbol,broker_numbers=list(cohort),observations=events,

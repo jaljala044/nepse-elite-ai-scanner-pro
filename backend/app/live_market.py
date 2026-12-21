@@ -327,8 +327,10 @@ def live_status() -> dict:
         "stale_reason": ("upstream fetch errors: " + ", ".join(freshness_errors)
                          if freshness_errors else
                          "no live quotes returned" if not rows else
+                         "live quote timestamp unavailable or invalid"
+                         if stale and delay_s is None else
                          f"latest quote {delay_s}s old during active session"
-                         if stale and delay_s else None),
+                         if stale and delay_s is not None else None),
         "provenance": {k: _provenance.get(k) for k in
                        ("market/status.json", "market/live.json")},
         "upstream": BASE,

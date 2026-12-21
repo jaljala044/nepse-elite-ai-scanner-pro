@@ -58,11 +58,16 @@ Loader output on the real ledger (verified by execution):
 
 Cross-artifact comparison (cell = symbol|trade_date|field):
 
-- Agent-3 replay-eligible 1,418 == Agent-10 impact staged 1,418.
-- Agent-10 owner review cohort 1,397 ⊂ accepted proposals; the +26
-  delta = FAIL-72 verified-field candidates and REBIND_SINGLE_SOURCE
-  rebinds not in the staged owner cohort (of which 5 are the
-  pre-2015 inventory-only cells above).
+- Agent-3 replay-eligible **1,397** == Agent-10 owner review package
+  **1,397**.
+- Agent-10 impact artifact **1,418 staged** is not the replay-eligible
+  population: it consists of **1,397 replay-eligible** cells plus **21
+  invalid-geometry experiments** explicitly excluded by the owner
+  excluded-21 artifact.
+- Agent-3 inventory-only **26** = 5 pre-2015 reference cells + 21
+  invalid-geometry experiments. Neither group is replay-eligible.
+  The 1,397/1,418 distinction is preserved; no excluded experiment is
+  counted as an accepted correction.
 - Every rejected row carries
   `admission_status=PROPOSED_REPAIR_PENDING_RELEASE_GATE`, proving
   PROPOSED status alone cannot bypass field/identity/provenance
@@ -72,10 +77,12 @@ Cross-artifact comparison (cell = symbol|trade_date|field):
 
 Replay eligibility requires ALL of: field ∈ {open,high,low,close,
 volume}; `chronology_status=session_verified`;
-`lifecycle_eligibility` in_scope_*; `calendar_status` VERIFIED_*;
-`corporate_action_restrictions` ∈ {none, none_known, ""};
+`lifecycle_eligibility=in_scope_2015plus`;
+`calendar_status=VERIFIED_OPEN`;
+`corporate_action_restrictions` explicitly set to `none` or
+`none_known` (empty/missing values are blocked);
 `price_basis` ∈ {raw, unadjusted};
-`value_binding` ∈ {PRIMARY_VALUE_MATCH, PRIMARY};
+`value_binding=PRIMARY_VALUE_MATCH`;
 `replacement_verified=VERIFIED_BYTES`; valid ISO date; positive
 prices / nonnegative volume; both source hashes present.
 

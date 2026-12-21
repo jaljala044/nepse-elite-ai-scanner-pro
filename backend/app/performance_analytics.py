@@ -259,49 +259,69 @@ def _s(d):
 
 
 def turnover_metrics(records, *, equity_curve=None):
-    """Turnover and transaction-cost impact from order/trade records.
+    """Turnover and transaction costs from complete execution evidence only.
 
-    records: dicts with side (BUY|SELL), quantity, price and optional
-    fee. gross_notional = sum(qty*price); total_fees = sum(fee) —
-    missing fee is reported as fee_evidence_incomplete, never zero.
-    turnover_ratio = gross_notional / mean(equity_curve) when a
-    verified equity curve is supplied; cost_drag_pct = total_fees /
-    mean(equity_curve) * 100.
+    Missing quantity/price/side means the aggregate denominator is unknown;
+    missing fees means fee totals and cost drag are unknown, never zero.
     """
     gross = Decimal("0")
     fees = Decimal("0")
     fee_missing = 0
+    execution_missing = 0
+    execution_invalid = 0
     n = 0
+    total_records = 0
     for r in records or []:
+        total_records += 1
         if not isinstance(r, dict):
+            execution_invalid += 1
             continue
         q = _f(r.get("quantity"))
         p = _f(r.get("price"))
-        if q is None or p is None or q <= 0 or p <= 0:
-            continue
         side = str(r.get("side", "")).upper()
-        if side not in ("BUY", "SELL"):
+        if q is None or p is None:
+            execution_missing += 1
+            continue
+        if q <= 0 or p <= 0 or side not in ("BUY", "SELL"):
+            execution_invalid += 1
             continue
         n += 1
         gross += Decimal(str(q)) * Decimal(str(p))
         fv = _f(r.get("fee"))
-        if fv is None:
+        if fv is None or fv < 0:
             fee_missing += 1
         else:
             fees += Decimal(str(fv))
     eq_vals = [v for v in (_f(x) for x in (equity_curve or []))
                if v is not None and v > 0]
     mean_eq = (sum(eq_vals) / len(eq_vals)) if eq_vals else None
-    return {"orders_counted": n,
-            "gross_notional": _s(gross),
-            "total_fees": _s(fees),
-            "fee_evidence_incomplete": fee_missing > 0,
-            "fee_missing_count": fee_missing,
-            "mean_equity": mean_eq,
-            "turnover_ratio": (float(gross) / mean_eq
-                               if mean_eq else None),
-            "cost_drag_pct": (float(fees) / mean_eq * 100
-                              if mean_eq else None)}
+    execution_complete = (total_records > 0 and n == total_records
+                          and execution_missing == 0
+                          and execution_invalid == 0)
+    fee_complete = execution_complete and fee_missing == 0
+    return {
+        "orders_counted": n,
+        "execution_records_seen": total_records,
+        "execution_missing_count": execution_missing,
+        "execution_invalid_count": execution_invalid,
+        "execution_evidence_status": (
+            "unavailable" if n == 0 else
+            "complete" if execution_complete else "incomplete"),
+        "gross_notional": _s(gross) if execution_complete else None,
+        "partial_gross_notional": _s(gross) if n else None,
+        "total_fees": _s(fees) if fee_complete else None,
+        "fee_evidence_incomplete": not fee_complete,
+        "fee_missing_count": fee_missing,
+        "mean_equity": mean_eq,
+        "turnover_ratio": (float(gross) / mean_eq
+                           if execution_complete and mean_eq else None),
+        "cost_drag_pct": (float(fees) / mean_eq * 100
+                          if fee_complete and mean_eq else None),
+        "reason": ("execution_evidence_unavailable" if n == 0 else
+                   "execution_evidence_incomplete" if not execution_complete
+                   else "fee_evidence_incomplete" if not fee_complete
+                   else None),
+    }
 
 
 def exposure_adjusted_performance(period_returns, exposure):

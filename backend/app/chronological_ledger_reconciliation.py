@@ -58,7 +58,8 @@ def reconcile_chronological_ledger(*,ledger_inputs,events,opening_lots=None):
         if t and t["side"].lower()=="sell":
             compare("allocated_cost:"+sale["event_id"],t["allocated_cost"],sale["cost"])
             compare("realized_pnl:"+sale["event_id"],t["realized_pnl"],sale["pnl"])
-    action_ids={a["action_id"] for a in ledger_inputs.get("corporate_actions") or []}
+    # Compare record snapshots, not every known action: future record dates are not entitlements yet.
+    action_ids={a["action_id"] for a in unified.get("corporate_action_entitlements", [])}
     record_ids={e["action_id"] for e in events if e["type"]=="record"}
     if action_ids!=record_ids:
         differences["action_ids"]={"unified":sorted(action_ids),"chronological":sorted(record_ids)}

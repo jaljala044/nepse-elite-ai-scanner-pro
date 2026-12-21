@@ -51,14 +51,25 @@ class OfficialProviderCollectionDisabledTests(unittest.TestCase):
             ".github/workflows/capture-nepse-market-summary-history.yml",
             ".github/workflows/capture-nepse-price-volume-daily.yml",
             ".github/workflows/capture-nepse-daily-security-prices.yml",
+            ".github/workflows/capture-nepse-conflict-ohlcv.yml",
+            ".github/workflows/capture-nepse-security-history.yml",
         )
         for relative in paths:
             with self.subTest(workflow=relative):
                 workflow = (root / relative).read_text(encoding="utf-8")
                 self.assertIn("if: ${{ false }}", workflow)
                 self.assertIn("disabled per project owner instruction", workflow.lower())
-                self.assertNotIn("\n  schedule:", workflow)
-                self.assertNotIn("\n  push:", workflow)
+                self.assertNotIn("schedule:", workflow)
+                self.assertNotIn("push:", workflow)
+
+    def test_primary_reference_workflow_is_cdsc_only(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/capture-primary-reference-evidence.yml").read_text(encoding="utf-8")
+        self.assertIn("https://cdsc.com.np/export-clearing-member-csv", workflow)
+        self.assertNotIn("nepalstock.com", workflow.lower())
+        self.assertNotIn("nepse-client", workflow.lower())
+        self.assertNotIn("push:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
 
 
 if __name__ == "__main__":

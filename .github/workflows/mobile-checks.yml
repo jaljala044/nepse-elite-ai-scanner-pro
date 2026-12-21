@@ -63,6 +63,11 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: mobile/package-lock.json
+      - name: Set up Java 17 for Android Gradle
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - name: Install locked dependencies
         run: npm ci --ignore-scripts
       - name: Generate Android native project

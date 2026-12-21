@@ -66,4 +66,23 @@ assert.equal(
   "Phase 1 shell syntax check must be registered exactly once"
 );
 
+const stockDetails = fs.readFileSync(path.join(root, "stock-details.js"), "utf8");
+const stockDetailsBuild = fs.readFileSync(
+  path.join(root, "public-build", "stock-details.js"), "utf8"
+);
+for (const [name, source] of [
+  ["source", stockDetails],
+  ["public build", stockDetailsBuild]
+]) {
+  const symbolOpen = source.slice(source.indexOf('document.addEventListener("nepse:symbol-open"'));
+  assert.ok(symbolOpen.includes("if(pending)pending.abort()"),
+    name + " must abort an in-flight daily-history request on symbol change");
+  assert.ok(symbolOpen.includes("pending=null"),
+    name + " must clear the prior daily-history request handle");
+  assert.ok(symbolOpen.includes("historyRequestGeneration++"),
+    name + " must fence late daily-history responses");
+  assert.ok(symbolOpen.includes('el("sd-chart-container").replaceChildren()'),
+    name + " must clear the prior symbol's daily chart");
+}
+
 console.log("Dashboard API contract smoke checks passed.");

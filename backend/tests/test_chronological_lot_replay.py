@@ -116,3 +116,26 @@ class ChronologicalLotTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError,"rights_lapse_not_permitted"):
             self.run_events(events)
+
+    def test_sale_after_same_day_record_is_withheld_as_ambiguous(self):
+        events=[
+            self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
+            self.event(6,"record",action_id="D",action_type="dividend",cash_per_share=5,
+                       event_time=self.days[6]+"T10:00:00+05:45"),
+            self.event(6,"sell",quantity=10,price=250,fees=0,
+                       allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[8],
+                       event_time=self.days[6]+"T11:00:00+05:45"),
+        ]
+        with self.assertRaisesRegex(ValueError,"ambiguous_record_date"):
+            self.run_events(events)
+
+    def test_event_timestamps_are_validated_in_nepal_market_timezone(self):
+        events=[
+            self.event(0,"buy",quantity=10,total_cost=1000,settlement_date=self.days[2],
+                       event_time=self.days[0]+"T00:15:00+05:45"),
+            self.event(3,"record",action_id="D",action_type="dividend",cash_per_share=1,
+                       event_time="2024-01-03T18:30:00Z"),
+        ]
+        events[1]["available_at"]="2024-01-03T18:40:00Z"
+        result=self.run_events(events)
+        self.assertEqual(result["record_entitlements"]["D"],10)

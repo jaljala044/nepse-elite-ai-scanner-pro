@@ -223,6 +223,7 @@ class TestBundleGate(unittest.TestCase):
                                           + list(reversed(one_match.strip().splitlines()[1:]))) + "\n"):
             with self.subTest(data=data):
                 # Fresh roots avoid carrying staged payloads across builds.
+                self.root.mkdir(parents=True, exist_ok=True)
                 sub = Path(tempfile.mkdtemp(dir=self.root))
                 bp = build_bundle(sub, ohlcv=data, keyring_dir=self.ext)
                 out = chc.load_certified_ohlcv_bars(

@@ -50,22 +50,26 @@ log(){ echo "$(ts) $*" | tee -a "$LOG"; }
 # Neither available/usable => FAIL CLOSED.
 lock_acquired=0
 if command -v flock >/dev/null 2>&1; then
+  # When flock exists, it is the sole lock mechanism for this state dir.
+  # Contention must not fall through to a second, independent mkdir lock.
   exec 9>"$LOCK"
   if flock -n 9; then lock_acquired=1; fi
-fi
-if [ "$lock_acquired" = 0 ]; then
-  # mkdir is atomic on POSIX; a stale lock is broken only when its owner PID
-  # is verifiably dead.
+else
+  # mkdir is atomic on POSIX; stale lock removal is allowed only when the
+  # recorded owner PID is verifiably dead.
   if mkdir "$LOCKD" 2>/dev/null; then
     echo $$ >"$LOCKD/pid"
     lock_acquired=1
   elif [ -f "$LOCKD/pid" ] && ! kill -0 "$(cat "$LOCKD/pid" 2>/dev/null)" 2>/dev/null; then
     rm -rf "$LOCKD"
-    if mkdir "$LOCKD" 2>/dev/null; then echo $$ >"$LOCKD/pid"; lock_acquired=1; fi
+    if mkdir "$LOCKD" 2>/dev/null; then
+      echo $$ >"$LOCKD/pid"
+      lock_acquired=1
+    fi
   fi
 fi
 if [ "$lock_acquired" != 1 ]; then
-  log "FATAL: cannot obtain exclusive refresh lock (flock+mkdir both failed or held)"
+  log "FATAL: cannot obtain exclusive refresh lock (held or unavailable)"
   exit 1
 fi
 release_lock(){

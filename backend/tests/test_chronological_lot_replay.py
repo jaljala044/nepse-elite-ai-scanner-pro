@@ -118,13 +118,17 @@ class ChronologicalLotTests(unittest.TestCase):
             self.run_events(events)
 
     def test_sale_after_same_day_record_is_withheld_as_ambiguous(self):
+        record = self.event(6,"record",action_id="D",action_type="dividend",cash_per_share=5,
+                            event_time=self.days[6]+"T10:00:00+05:45")
+        record["event_id"] = "record-D"
+        sale = self.event(6,"sell",quantity=10,price=250,fees=0,
+                          allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[8],
+                          event_time=self.days[6]+"T11:00:00+05:45")
+        sale["event_id"] = "sale-D"
         events=[
             self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
-            dict(self.event(6,"record",action_id="D",action_type="dividend",cash_per_share=5), event_id="record-D"),
-                       event_time=self.days[6]+"T10:00:00+05:45"),
-            self.event(6,"sell",quantity=10,price=250,fees=0,
-                       allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[8],
-                       event_time=self.days[6]+"T11:00:00+05:45"), event_id="sale-D"),
+            record,
+            sale,
         ]
         with self.assertRaisesRegex(ValueError,"ambiguous_record_date"):
             self.run_events(events)

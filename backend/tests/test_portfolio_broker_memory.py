@@ -6,7 +6,7 @@ class BrokerMemoryTests(unittest.TestCase):
         self.days=["2025-01-05","2025-01-06","2025-01-07","2025-01-08"]
         self.rows=[dict(symbol="AAA",broker_numbers=[42,58],date=d,
                         status="verified",source_id="synthetic-"+d,
-                        available_at=d+"T16:00:00+05:45",complete=True,
+                        available_at=d+"T16:00:00+05:45",complete=True,basis_id="BASIS-A",
                         buy_turnover=80,sell_turnover=20,close=100+i)
                    for i,d in enumerate(self.days)]
     def replay(self,rows):
@@ -29,6 +29,16 @@ class BrokerMemoryTests(unittest.TestCase):
     def test_duplicate(self):
         with self.assertRaisesRegex(ValueError,"duplicate_observation"):
             self.replay(self.rows+[self.rows[0]])
+    def test_selling_into_strength_requires_matching_price_basis(self):
+        rows = self.rows[:3] + [dict(self.rows[3], buy_turnover=20, sell_turnover=80, basis_id="BASIS-B")]
+        flags = self.replay(rows)["observations"][-1]["flags"]
+        self.assertIn("FLOW_REVERSAL", flags)
+        self.assertNotIn("SELLING_INTO_STRENGTH", flags)
+
+    def test_utc_timestamp_uses_kathmandu_session_date(self):
+        rows = [dict(self.rows[0], available_at="2025-01-04T18:45:00Z")] + self.rows[1:]
+        self.assertEqual(self.replay(rows)["coverage"], 1.0)
+
     def test_future(self):
         with self.assertRaisesRegex(ValueError,"lookahead"):
             self.replay([dict(self.rows[0],available_at="2025-01-09T16:00:00+05:45")])

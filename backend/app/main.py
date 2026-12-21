@@ -1360,10 +1360,9 @@ def universe_symbols():
     price-history status and company names.
 
     Names/sectors come from the committed secondary candidate manifest;
-    ``price_history`` reflects symbols with verified bars actually
-    loaded in the API data store; ``held_reasons`` reports staging-DB
-    hold/quarantine reasons when connected. Candidates without admitted
-    price history are labelled ``candidate_only`` — never estimated."""
+    ``interactive_upload_history`` reflects only CSV uploads in DATA.
+    Active-generation coverage is reported independently by readiness and
+    remains UNKNOWN here; uploads are never treated as certified history."""
     import csv as _csv
     import os as _os
     from pathlib import Path as _P

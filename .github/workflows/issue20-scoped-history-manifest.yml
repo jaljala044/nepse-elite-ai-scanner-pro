@@ -56,6 +56,15 @@ jobs:
             --years 5 \
             --output ../artifacts/issue20/scoped-history-5y.json
         working-directory: backend
+      - name: Upload immutable historical qualification manifests
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: issue20-per-security-historical-qualification-${{ github.sha }}
+          path: |
+            artifacts/issue20/scoped-history-3y.json
+            artifacts/issue20/scoped-history-5y.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Generate later-cutoff recovered-session diagnostic manifests
         run: |
           python build_scoped_history_manifest.py \
@@ -67,10 +76,12 @@ jobs:
             --years 5 --include-recovered-session-review \
             --output ../artifacts/issue20/recovered-session-review-5y.json
         working-directory: backend
-      - name: Upload immutable diagnostic manifests
+      - name: Upload immutable recovered-session diagnostic manifests
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: issue20-per-security-scoped-history-${{ github.sha }}
-          path: artifacts/issue20/
+          name: issue20-recovered-session-diagnostics-${{ github.sha }}
+          path: |
+            artifacts/issue20/recovered-session-review-3y.json
+            artifacts/issue20/recovered-session-review-5y.json
           if-no-files-found: error
           retention-days: 90

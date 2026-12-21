@@ -81,3 +81,38 @@ class ChronologicalLotTests(unittest.TestCase):
     def test_settlement_day_cash_not_available(self):
         events=self.history()[:2]+[self.event(5,"buy",quantity=1,total_cost=1,settlement_date=self.days[7])]
         with self.assertRaisesRegex(ValueError,"insufficient_purchase_cash"): self.run_events(events,20000)
+
+    def test_future_settlement_session_is_allowed_and_receivable(self):
+        events=[
+            self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
+            self.event(3,"sell",quantity=40,price=250,fees=100,
+                       allocations=[dict(lot_id="0",quantity=40)],settlement_date=self.days[5]),
+        ]
+        result=replay_lot_events(events=events,sessions=self.days[:6],
+            assessment_time=self.days[4]+"T12:00:00+05:45",initial_cash=30000)
+        self.assertEqual(Decimal(result["available_cash"]),Decimal("10000"))
+        self.assertEqual(Decimal(result["sale_receivables"]),Decimal("9900"))
+
+    def test_unpaid_rights_lapse_requires_verified_post_deadline_event(self):
+        events=[
+            self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
+            self.event(3,"record",action_id="R",action_type="rights",ratio=".25",
+                       subscription_price=100,subscription_deadline=self.days[4]),
+            self.event(5,"rights_lapse",action_id="R"),
+            self.event(6,"sell",quantity=10,price=250,fees=0,
+                       allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[8]),
+        ]
+        result=self.run_events(events)
+        self.assertEqual(result["pending_action_ids"],[])
+        self.assertEqual(result["lots"]["0"]["quantity"],90)
+
+    def test_paid_rights_cannot_be_lapsed(self):
+        events=[
+            self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
+            self.event(3,"record",action_id="R",action_type="rights",ratio=".25",
+                       subscription_price=100,subscription_deadline=self.days[4]),
+            self.event(5,"rights_payment",action_id="R",subscriptions={"0":10},amount=1000),
+            self.event(6,"rights_lapse",action_id="R"),
+        ]
+        with self.assertRaisesRegex(ValueError,"rights_lapse_not_permitted"):
+            self.run_events(events)

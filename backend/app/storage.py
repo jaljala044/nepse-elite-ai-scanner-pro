@@ -249,6 +249,10 @@ def _ensure_generation_tables(con) -> None:
         admitted_records BIGINT NOT NULL DEFAULT 0
         )
     """)
+    # Backward-compatible migration for generation databases created
+    # before the activation cutoff was persisted.
+    con.execute("ALTER TABLE generation_state "
+                "ADD COLUMN IF NOT EXISTS decision_cutoff_utc TIMESTAMPTZ")
 
 
 def _typed_generation_readback(con, *, release_id: str,
@@ -608,7 +612,7 @@ def _load_generation_from_db(generation_id: str,
     exact UTC cutoff are withheld. The session-date ceiling uses Nepal time.
     """
     from .database import connect
-    from datetime import timezone
+    from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
     con = connect()
     try:
@@ -659,15 +663,7 @@ def _load_generation_from_db(generation_id: str,
 
 def activate_generation(release_id: str, generation_id: str,
                         decision_cutoff: str | None = None) -> dict:
-    """Activate a generation by marking it active in generation_state.
-
-    Research-only; never promotes to certified data or enables production
-    recommendations. Generation data is isolated from certified DATA.
-    Uses typed gen_historical_ohlcv table and generation_state tracking.
-    Thread-safe with generation activation lock. When ``decision_cutoff``
-    is supplied it must be a timezone-aware ISO-8601 timestamp; rows
-    dated after the cutoff are withheld from the research cache (PIT).
-    """
+    """Activate one release-bound generation with a persisted PIT instant."""
     from .database import connect
     from datetime import datetime, timezone
 
@@ -676,34 +672,45 @@ def activate_generation(release_id: str, generation_id: str,
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}
 
-    # Acquire activation lock to prevent concurrent activations
     with _GENERATION_ACTIVATION_LOCK:
         con = connect()
         try:
             _ensure_generation_tables(con)
-            # Check if generation exists in typed table
             count = con.execute("""
-                SELECT COUNT(*) FROM gen_historical_ohlcv WHERE generation_id = ?
+                SELECT COUNT(*) FROM gen_historical_ohlcv
+                WHERE generation_id = ?
             """, [generation_id]).fetchone()[0]
-
             if count == 0:
-                return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
-
-            # Get symbol and record counts
+                return {"status": "no_data", "release_id": release_id,
+                        "generation_id": generation_id}
             stats = con.execute("""
                 SELECT COUNT(DISTINCT security_id), COUNT(*)
                 FROM gen_historical_ohlcv WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
-            # Atomic: update generation_state
+            # Prepare the exact cutoff-bound read before committing the active
+            # state. A failed read leaves the prior active generation intact.
+            try:
+                loaded = _load_generation_from_db(
+                    generation_id, cutoff_utc=cutoff_utc)
+            except Exception as exc:
+                return {"status": "blocked",
+                        "reason": f"generation_readback_failed:{type(exc).__name__}",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
+            loaded_count = sum(len(rows) for rows in loaded["data"].values())
+            if loaded_count == 0:
+                return {"status": "blocked",
+                        "reason": "no_rows_available_at_decision_cutoff",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
+
             con.execute("BEGIN TRANSACTION")
             try:
-                # Check if already activated
                 existing = con.execute("""
-                    SELECT status, release_id FROM generation_state
-                    WHERE generation_id = ?
+                    SELECT status, release_id, decision_cutoff_utc
+                    FROM generation_state WHERE generation_id = ?
                 """, [generation_id]).fetchone()
-
                 if existing and str(existing[1]) != str(release_id):
                     con.execute("ROLLBACK")
                     return {"status": "blocked",
@@ -712,44 +719,55 @@ def activate_generation(release_id: str, generation_id: str,
                             "generation_id": generation_id}
 
                 if existing and existing[0] == "activated":
+                    stored_cutoff = existing[2]
+                    same_cutoff = (
+                        stored_cutoff is None and cutoff_utc is None
+                        or stored_cutoff is not None and cutoff_utc is not None
+                        and stored_cutoff.astimezone(timezone.utc) == cutoff_utc)
+                    if not same_cutoff:
+                        con.execute("ROLLBACK")
+                        return {"status": "blocked",
+                                "reason": "activation_cutoff_mismatch",
+                                "release_id": release_id,
+                                "generation_id": generation_id}
                     con.execute("COMMIT")
+                    with _GENERATION_LOCK:
+                        GENERATION_DATA[generation_id] = loaded["data"]
                     return {
                         "status": "already_activated",
                         "release_id": release_id,
                         "generation_id": generation_id,
+                        "pit_withheld_rows": loaded.get("pit_withheld_rows", 0),
                         "idempotent": True,
                     }
 
-                # Enforce one authoritative active generation. Previous
-                # activations remain auditable but cannot be selected as live.
                 con.execute("""
                     UPDATE generation_state SET status = 'superseded'
                     WHERE status = 'activated' AND generation_id <> ?
                 """, [generation_id])
-
-                # Insert or update generation_state
                 con.execute("""
-                    INSERT INTO generation_state (generation_id, release_id, status, activated_at, symbol_count, record_count, created_at)
-                    VALUES (?, ?, 'activated', ?, ?, ?, ?)
+                    INSERT INTO generation_state (
+                        generation_id, release_id, status, activated_at,
+                        symbol_count, record_count, created_at,
+                        decision_cutoff_utc)
+                    VALUES (?, ?, 'activated', ?, ?, ?, ?, ?)
                     ON CONFLICT (generation_id) DO UPDATE SET
                         release_id = EXCLUDED.release_id,
                         status = 'activated',
                         activated_at = EXCLUDED.activated_at,
                         symbol_count = EXCLUDED.symbol_count,
-                        record_count = EXCLUDED.record_count
-                """, [generation_id, release_id, datetime.now(timezone.utc), stats[0], stats[1], datetime.now(timezone.utc)])
-
+                        record_count = EXCLUDED.record_count,
+                        decision_cutoff_utc = EXCLUDED.decision_cutoff_utc
+                """, [generation_id, release_id, datetime.now(timezone.utc),
+                      stats[0], stats[1], datetime.now(timezone.utc),
+                      cutoff_utc])
                 con.execute("COMMIT")
             except Exception:
                 con.execute("ROLLBACK")
                 raise
 
-            # Load into cache for fast access (thread-safe)
             with _GENERATION_LOCK:
-                loaded = _load_generation_from_db(
-                    generation_id, cutoff_day=cutoff_day)
                 GENERATION_DATA[generation_id] = loaded["data"]
-
             return {
                 "status": "activated",
                 "release_id": release_id,

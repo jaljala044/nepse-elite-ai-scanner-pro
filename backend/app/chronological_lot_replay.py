@@ -7,7 +7,7 @@ from .unified_portfolio_event_engine import _available,_day
 def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,opening_lots=None):
     now=_time(assessment_time)
     days=[_day(d,"session") for d in sessions]
-    if not days or days!=sorted(set(days)) or days[-1]>now.date(): raise ValueError("invalid_calendar")
+    if not days or days!=sorted(set(days)) or now.date() not in days: raise ValueError("invalid_calendar")
     lots={}
     for lot in opening_lots or []:
         _available(lot,now,"opening_lot")
@@ -77,6 +77,16 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
             if proceeds<0: raise ValueError("negative_proceeds")
             if cash is not None: receivables.append((settle,proceeds))
             realized.append(dict(event_id=eid,cost=str(cost),pnl=str(proceeds-cost),symbol=symbol,settlement=settle))
+        elif kind=="rights_lapse":
+            aid=e["action_id"]
+            a=entitlements.get(aid)
+            if not a or a["symbol"]!=symbol or a["kind"]!="rights" or a["closed"] or a["paid"]:
+                raise ValueError("rights_lapse_not_permitted")
+            deadline=a["terms"].get("subscription_deadline")
+            if not deadline or day<=_day(deadline,"rights_subscription_deadline"):
+                raise ValueError("rights_lapse_deadline_not_passed")
+            a["closed"]=True
+            a["lapsed"]=True
         elif kind=="record":
             aid=e["action_id"]; action=e["action_type"]
             if aid in entitlements or action not in ("bonus","split","rights","dividend"): raise ValueError("invalid_action")

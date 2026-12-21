@@ -154,6 +154,24 @@ class LifecycleEligibilityTests(unittest.TestCase):
         self.assertIn("lookahead_available_after_cutoff",
                       {item["reason"] for item in report["blockers"]})
 
+    def test_observation_availability_cannot_predate_kathmandu_session(self):
+        for status in ("traded", "no_trade"):
+            with self.subTest(status=status):
+                sessions, records = fixture()
+                row = dict(records[0], observation_status=status,
+                           available_at="2025-12-31T18:14:59Z")
+                if status == "no_trade":
+                    row["ohlcv"] = None
+                report = build(sessions, [row, *records[1:]])
+                self.assertIn("available_at_predates_session",
+                              report["rows"][0]["reasons"])
+                self.assertEqual(report["classified_active_session_count"], 119)
+                self.assertFalse(report["exploratory_replay_allowed"])
+
+                # Kathmandu midnight is the lower bound, not a same-day finality assertion.
+                row["available_at"] = "2025-12-31T18:15:00Z"
+                self.assertFalse(build(sessions, [row, *records[1:]])["rows"][0]["reasons"])
+
     def test_insufficient_warmup_blocks_segment(self):
         sessions, records = fixture(days=120)
         report = build(sessions, records, required_warmup_sessions=121)

@@ -19,6 +19,17 @@ from .source_trust_registry import (
 )
 
 _CHECKPOINT_PREFIX = "checkpoint/"
+_MAX_SIGNER_ID_BYTES = 128
+_MAX_SIGNING_KEY_BYTES = 4096
+
+
+def _valid_signer_id(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        return len(value.encode("utf-8")) <= _MAX_SIGNER_ID_BYTES
+    except UnicodeEncodeError:
+        return False
 
 
 def _compact_json(value: dict[str, Any]) -> bytes:
@@ -285,9 +296,10 @@ def build_signed_rotation_manifest(
         raise ValueError("rotation_manifest_archive_bytes_invalid")
     if type(checkpoint_bytes) is not bytes or not checkpoint_bytes:
         raise ValueError("rotation_manifest_checkpoint_bytes_invalid")
-    if not isinstance(signer_id, str) or not signer_id.strip():
+    if not _valid_signer_id(signer_id):
         raise ValueError("rotation_manifest_signer_invalid")
-    if type(signing_key) is not bytes or len(signing_key) < 32:
+    if (type(signing_key) is not bytes or len(signing_key) < 32
+            or len(signing_key) > _MAX_SIGNING_KEY_BYTES):
         raise ValueError("rotation_manifest_signing_key_invalid")
     if not isinstance(source_head, str) or not _SHA256_RE.fullmatch(source_head):
         raise ValueError("rotation_manifest_source_head_invalid")
@@ -386,12 +398,13 @@ def verify_signed_rotation_manifest(
                 return False
         signer_id = manifest.get("signer_id")
         signature = manifest.get("signature")
-        if not isinstance(signer_id, str) or not signer_id.strip():
+        if not _valid_signer_id(signer_id):
             return False
         if not isinstance(signature, str) or not _SHA256_RE.fullmatch(signature):
             return False
         key = signer_keys.get(signer_id)
-        if type(key) is not bytes or len(key) < 32:
+        if (type(key) is not bytes or len(key) < 32
+                or len(key) > _MAX_SIGNING_KEY_BYTES):
             return False
         expected = hmac.new(
             key, _manifest_unsigned_payload(manifest), hashlib.sha256,

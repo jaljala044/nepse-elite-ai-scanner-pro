@@ -410,6 +410,16 @@ class RouteContractTests(unittest.TestCase):
             j = r.json()
             self.assertEqual(j["row_count"], 0)
 
+    def test_release_id_without_generation_is_rejected(self):
+        with patch.dict(os.environ, self.ENV):
+            c = self._client()
+            r = c.get("/v1/research/historical/NABIL"
+                      "?decision_cutoff=2026-12-04&release_id=rel-x",
+                      headers=self.AUTH)
+            self.assertEqual(r.status_code, 404)
+            self.assertIn("generation_id_required_for_release_scope",
+                          r.json()["reasons"])
+
     def test_unknown_generation_route_unavailable(self):
         with patch.dict(os.environ, self.ENV):
             c = self._client()
@@ -429,7 +439,7 @@ class RouteContractTests(unittest.TestCase):
             # rebind fixture row to NABIL's authoritative SID 131
             import duckdb, json as _j
             con = duckdb.connect(db)
-            con.execute("UPDATE gen_historical_ohlcv SET security_id='131'")
+            con.execute("UPDATE gen_historical_ohlcv SET security_id='NEPSE:NABIL:131'")
             con.execute("UPDATE generation_imports SET generation_id='gen-a',"
                         " release_id='rel-2026-12-04a'")
             con.close()

@@ -296,3 +296,32 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
                 portfolio_sessions=DAYS,as_of_date=DAYS[-1],
                 evidence_cutoff="2025-01-10T00:00:00+00:00",
                 benchmark_rows=benchmark,benchmark_symbol="NEPSE")
+
+    def test_linked_bonus_exit_preserves_other_entry_quantity_and_cost_basis(self):
+        days=DAYS+["2025-01-12","2025-01-13"]
+        def make_trade(trade_id,side,trade_day,settle_day,quantity,price,**extra):
+            return dict(trade_id=trade_id,symbol="ABC",side=side,quantity=quantity,
+                price=price,fees=0,trade_date=trade_day,settlement_date=settle_day,
+                status="verified",source_id="synthetic-test",
+                available_at="2025-01-09T12:00:00+00:00",**extra)
+        trades=[
+            make_trade("A","BUY",days[0],days[2],10,100),
+            make_trade("B","BUY",days[1],days[3],5,100),
+            make_trade("EXIT_A","SELL",days[4],days[6],20,100,exit_entry_id="A"),
+        ]
+        action=dict(action_id="BONUS_A",symbol="ABC",action_type="bonus",
+            record_date=days[2],listing_date=days[3],ratio=1.0,
+            status="verified",source_id="synthetic-action",
+            available_at="2025-01-09T12:00:00+00:00")
+        result=run_unified_portfolio_event_ledger(
+            initial_cash=5000,initial_holdings={},trades=trades,
+            corporate_actions=[action],
+            price_rows_by_symbol={"ABC":[{"date":d,"close":100} for d in days[:5]]},
+            portfolio_sessions=days,as_of_date=days[4],
+            evidence_cutoff="2025-01-10T00:00:00+00:00")
+        self.assertEqual(result["equity_curve"][-1]["holdings"]["ABC"],5)
+        self.assertEqual(result["ending_cost_basis"]["ABC"],500)
+        sale=next(x for x in result["executed_trade_scenarios"] if x["trade_id"]=="EXIT_A")
+        self.assertEqual(sale["quantity"],20)
+        self.assertEqual(sale["allocated_cost"],1000)
+        self.assertEqual(sale["realized_pnl"],1000)

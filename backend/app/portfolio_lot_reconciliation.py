@@ -11,8 +11,12 @@ def reconcile_ledger_lots(*,ledger_inputs,lots,sales,marks):
     actual={t["trade_id"]:t for t in executed if t["side"]=="SELL"}
     if len(sales)!=len(actual) or {s["sale_id"] for s in sales}!=set(actual):
         raise ValueError("sale_ledger_coverage_mismatch")
+    ledger_trades={t["trade_id"]:t for t in ledger_inputs["trades"]}
     for s in sales:
         t=actual[s["sale_id"]]
+        source_trade=ledger_trades[s["sale_id"]]
+        if s["settlement_date"]!=source_trade["settlement_date"]:
+            raise ValueError("sale_settlement_mismatch")
         if s["symbol"]!=t["symbol"] or s["trade_date"]!=t["date"] or any(
             Decimal(str(s[k]))!=Decimal(str(t[k])) for k in ("quantity","price","fees")):
             raise ValueError("sale_ledger_value_mismatch")

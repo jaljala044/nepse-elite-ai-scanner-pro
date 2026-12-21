@@ -644,6 +644,35 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 )
         self.assertEqual(self.config.read_bytes(), original_config)
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+    def test_rotation_lock_is_stable_across_ledger_path_generations(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-stable-config-lock"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"stable-config-lock-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="stable-config-lock", signing_key=key,
+        )
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(lock_path.is_file())
+        first_ledger_lock = rotation_root / (Path(first["checkpoint_path"]).name + ".rotation.lock")
+        self.assertFalse(first_ledger_lock.exists())
+
+        second = append_promotion_event(
+            Path(first["checkpoint_path"]), {
+                "decision_id": "stable-config-lock-second-generation",
+                "action": "revoke", "record_id": None, "accepted": False,
+            },
+            rotation_config_path=self.config, rotation_root=rotation_root,
+            rotation_signer_id="stable-config-lock", rotation_signing_key=key,
+        )
+        self.assertEqual(second["generation"], 2)
+        self.assertTrue(lock_path.is_file())
+        second_ledger_lock = rotation_root / (Path(second["checkpoint_path"]).name + ".rotation.lock")
+        self.assertFalse(second_ledger_lock.exists())
+
     def test_history_byte_budget_is_checked_before_next_generation_publication(self):
         from unittest.mock import patch
         from app.promotion_ledger_rotation import rotate_promotion_ledger
@@ -673,15 +702,11 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         # A refused append may still leave the zero-byte flock sidecar created
         # before the budget check; it is coordination metadata, not a
         # generation payload, and is excluded from byte accounting above.
-        lock_name = Path(first["checkpoint_path"]).name + ".rotation.lock"
-        lock_path = rotation_root / lock_name
-        if lock_path.exists():
-            self.assertEqual(lock_path.stat().st_size, 0)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(lock_path.is_file())
+        self.assertEqual(lock_path.stat().st_size, 0)
         current_names = {item.name for item in rotation_root.iterdir()}
-        self.assertEqual(
-            {name for name in current_names if name != lock_name},
-            {name for name in before_names if name != lock_name},
-        )
+        self.assertEqual(current_names, before_names)
         self.assertEqual(self.config.read_bytes(), before_config)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"

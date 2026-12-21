@@ -59,7 +59,8 @@ def connect():
             rolled_back_at TIMESTAMPTZ,
             symbol_count BIGINT,
             record_count BIGINT,
-            created_at TIMESTAMPTZ NOT NULL
+            created_at TIMESTAMPTZ NOT NULL,
+            decision_cutoff_utc TIMESTAMPTZ
         )
     """)
     return con

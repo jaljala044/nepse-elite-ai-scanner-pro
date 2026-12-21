@@ -253,5 +253,46 @@ class TestReleaseStatusBlockers(unittest.TestCase):
         self.assertEqual(r["owner_decisions"]["pending_defer"], 1)
 
 
+
+class ActiveGenerationSelectionTests(unittest.TestCase):
+    def test_multiple_legacy_activated_generations_fail_closed(self):
+        import duckdb
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "ambiguous.duckdb"
+            con = duckdb.connect(str(db))
+            con.execute("""
+                CREATE TABLE generation_state (
+                    generation_id VARCHAR, release_id VARCHAR,
+                    status VARCHAR, symbol_count BIGINT,
+                    record_count BIGINT, created_at TIMESTAMPTZ)
+            """)
+            con.execute("""
+                INSERT INTO generation_state VALUES
+                ('gen-old','rel-old','activated',10,100,'2026-12-01'),
+                ('gen-new','rel-new','activated',11,110,'2026-12-02')
+            """)
+            con.close()
+            old = {k: os.environ.get(k) for k in
+                   ("NEPSE_STAGING_DB", "NEPSE_API_DATABASE")}
+            try:
+                os.environ["NEPSE_STAGING_DB"] = str(db)
+                os.environ.pop("NEPSE_API_DATABASE", None)
+                from app.main import _staging_db_counts
+                result = _staging_db_counts()
+                self.assertEqual(result["status"], "UNAVAILABLE")
+                self.assertEqual(
+                    result["reason"], "multiple_activated_generations")
+                self.assertEqual(
+                    result["active_generation_status"],
+                    "ambiguous_multiple_activated_generations")
+                self.assertIsNone(result["active_generation"])
+            finally:
+                for key, value in old.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
+
+
 if __name__ == "__main__":
     unittest.main()

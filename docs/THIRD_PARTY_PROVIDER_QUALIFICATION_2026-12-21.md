@@ -29,6 +29,17 @@ The collector is designed to preserve raw bytes, retrieval timestamps, source UR
 | Urek Hugging Face dataset | Public daily floorsheet/index archive; dataset card declares MIT, schema and 2024-01-02 through 2026-08-26 coverage. | The project's existing provenance review says this is a publisher-level licence claim only: the card does not identify the exact upstream endpoint/acquisition code or prove upstream rights or independent lineage. The public viewer currently fails on a quoted contract-number value declared as int64. | Bounded parser/reconciliation research only, with exact string contract IDs and source separation. No canonical promotion or independent-lineage credit until provenance and rights are resolved. |
 | Other public datasets / archives | Existing project register includes additional public Parquet and GitHub archives. | Check each dataset card, repository licence, upstream lineage, data rights, immutable revision and provenance independently. A code licence does not automatically license underlying data. | Research-only until each source's rights and lineage are established; prefer bounded read-only tests and preserve source separation. |
 
+## Collector retirement applied in PR #814
+
+The following five direct official-NEPSE workflows are replaced by inert manual-dispatch stubs whose sole job is guarded by `if: ${{ false }}`, with no schedule or push trigger:
+- `.github/workflows/capture-nepse-market-summary-history.yml`
+- `.github/workflows/capture-nepse-price-volume-daily.yml`
+- `.github/workflows/capture-nepse-daily-security-prices.yml`
+- `.github/workflows/capture-nepse-conflict-ohlcv.yml`
+- `.github/workflows/capture-nepse-security-history.yml`
+
+The former mixed primary-reference workflow is reduced to a manual CDSC clearing-member capture only. Its NEPSE holiday listing/API requests and push trigger have been removed. The CDSC source is a separate clearing corporation, not an NEPSE endpoint. A regression test checks all five retired workflows and verifies the retained workflow contains no NEPSE host/client reference.
+
 ## Qualification gates
 
 Before enabling any provider collector, record:

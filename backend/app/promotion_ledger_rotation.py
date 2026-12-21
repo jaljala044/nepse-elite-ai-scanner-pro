@@ -526,9 +526,10 @@ def rotate_promotion_ledger(
     if not ledger_path.is_absolute() or ledger_path.is_symlink():
         raise ValueError("rotation_ledger_path_invalid")
 
-    # Stable sidecar lock is shared with append_promotion_event. Locking only
-    # the replaceable ledger inode would allow stale-descriptor writer races.
-    lock_path = ledger_path.with_name(ledger_path.name + ".rotation.lock")
+    # The provider-config path is stable across ledger generations. A lock
+    # derived from ledger_path would change after every atomic pin replacement
+    # and allow a continuation writer to race a later rotation.
+    lock_path = config.with_name(config.name + ".rotation.lock")
     lock_fd = os.open(
         str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
         0o600,
@@ -560,8 +561,8 @@ def rotate_promotion_ledger(
             object_pairs_hook=_unique_json_object,
         )
         ledger_path = Path(current["ledger_path"])
-        if ledger_path.with_name(ledger_path.name + ".rotation.lock") != lock_path:
-            raise ValueError("rotation_ledger_path_changed")
+        if config.with_name(config.name + ".rotation.lock") != lock_path:
+            raise ValueError("rotation_config_lock_path_changed")
         source_bytes = _read_regular_file(
             str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
         )

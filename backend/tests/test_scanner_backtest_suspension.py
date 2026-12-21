@@ -66,6 +66,16 @@ class SuspensionReplayTests(unittest.TestCase):
         self.assertEqual(result["trades"][0]["exit_date"], "2026-01-09")
         self.assertEqual(result["trades"][0]["exit_reason"], "time_exit_close")
 
+    def test_malformed_or_reversed_suspension_input_is_rejected(self):
+        for item in (
+            {"symbol": "AAA", "start_date": "bad", "end_date": "2026-01-09"},
+            {"symbol": "AAA", "start_date": "2026-01-09",
+             "end_date": "2026-01-08"},
+        ):
+            with self.subTest(item=item):
+                with self.assertRaises(ValueError):
+                    self.run_case([item])
+
     def test_suspension_covering_all_exits_leaves_trade_pending(self):
         result = self.run_case([{"symbol": "AAA", "start_date": "2026-01-08",
                                  "end_date": "2026-01-09"}])

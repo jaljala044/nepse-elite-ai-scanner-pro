@@ -58,7 +58,8 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import datetime
+from datetime import datetime, date
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
@@ -349,7 +350,10 @@ def inspect_release_bundle(bundle_json: str | Path,
     for k in REQUIRED_TOP:
         if k not in env:
             reasons.append(f"missing_field:{k}")
-    if env.get("schema") not in ACCEPTED_SCHEMAS:
+    schema = env.get("schema")
+    if not isinstance(schema, str):
+        reasons.append("schema_not_string")
+    elif schema not in ACCEPTED_SCHEMAS:
         reasons.append("unsupported_schema")
     if env.get("kind") != "staging_release_bundle":
         reasons.append("unexpected_kind")
@@ -450,8 +454,13 @@ def inspect_release_bundle(bundle_json: str | Path,
     summary_rel = elig.get("certification_summary")
     summary_sha = elig.get("certification_summary_sha256")
     if summary_rel:
-        sf = _resolve_payload_root(bundle_dir, str(summary_rel),
-                                   payload_roots, root)
+        declared_summary_sha = payload_sha256.get(str(summary_rel))
+        if not declared_summary_sha or str(declared_summary_sha).lower() != str(summary_sha or "").lower():
+            reasons.append("certification_summary_not_bound_to_payload")
+            sf = None
+        else:
+            sf = _resolve_payload_root(bundle_dir, str(summary_rel),
+                                       payload_roots, root)
         if sf is not None and sf.is_file():
             if not summary_sha or _sha256_file(sf) != str(summary_sha):
                 reasons.append("certification_summary_sha256_mismatch")
@@ -535,8 +544,11 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     if lf is None or not lf.is_file():
         return set(), ["certification_ledger_missing"]
     ledger_sha = elig.get("certification_ledger_sha256")
-    if not ledger_sha or _sha256_file(lf) != str(ledger_sha):
-        return set(), ["certification_ledger_sha256_mismatch"]
+    declared_ledger_sha = payload_sha256.get(str(ledger_rel))
+    if (not ledger_sha or not declared_ledger_sha
+            or str(declared_ledger_sha).lower() != str(ledger_sha).lower()
+            or _sha256_file(lf) != str(ledger_sha).lower()):
+        return set(), ["certification_ledger_not_bound_to_payload"]
     keys: set[tuple[str, str, str]] = set()
     seen: set[tuple[str, str]] = set()
     eligible_count = 0
@@ -639,10 +651,6 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                         "reasons": [f"ohlcv_missing_columns:{rel}:{missing}"],
                         "verdict": verdict}
             for rec in reader:
-                if len(bars) >= max_rows:
-                    return {"status": "BLOCKED", "bars": [],
-                            "reasons": ["row_cap_exceeded"],
-                            "verdict": verdict}
                 sym = str(rec.get("symbol", "")).strip().upper()
                 sid = str(rec.get("security_id", "")).strip()
                 sdate = str(rec.get("session_date", "")).strip()
@@ -668,6 +676,16 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                     quarantined += 1
                     continue
                 try:
+                    session_day = date.fromisoformat(sdate)
+                except (TypeError, ValueError):
+                    quarantined += 1
+                    continue
+                market_cutoff_day = cutoff.astimezone(
+                    ZoneInfo("Asia/Kathmandu")).date()
+                if session_day > market_cutoff_day:
+                    quarantined += 1
+                    continue
+                try:
                     o, h, l, c = (_dec(rec["open"]), _dec(rec["high"]),
                                   _dec(rec["low"]), _dec(rec["close"]))
                     vol = _dec(rec.get("volume"))
@@ -685,6 +703,10 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                 if vol < 0 or vol != vol.to_integral_value():
                     quarantined += 1
                     continue
+                if len(bars) >= max_rows:
+                    return {"status": "BLOCKED", "bars": [],
+                            "reasons": ["row_cap_exceeded"],
+                            "verdict": verdict}
                 bars.append({
                     "symbol": sym, "security_id": sid, "date": sdate,
                     "open": str(o), "high": str(h), "low": str(l),

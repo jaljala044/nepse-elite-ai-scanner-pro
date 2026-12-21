@@ -942,6 +942,8 @@ def research_portfolio_adjust_plan(request: CorporateActionPlanRequest):
             for key in ("available_cash","reference","subscribed_quantity"):
                 args.pop(key)
             return rebase_trade_plan(**args)
+        if request.reference is None:
+            raise HTTPException(status_code=422, detail="reference_required")
         return rebase_cash_action_plan(**args)
     except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

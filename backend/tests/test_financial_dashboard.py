@@ -72,6 +72,13 @@ class FinancialDashboardTest(unittest.TestCase):
         self.assertEqual(d["review"]["status"], "UNAVAILABLE")
         self.assertFalse(d["production_eligible"])
 
+    def test_non_object_manifest_root_withholds_artifact(self):
+        with patch.object(fd.MANIFEST_JSON.__class__, "read_bytes",
+                          return_value=b"[]"):
+            result = fd._verified_artifact_bytes(
+                "reviews.jsonl", Path("/does/not/need/to/be/read"))
+        self.assertIsNone(result)
+
     def test_manifest_verification_present_and_verified(self):
         d = fd.financial_overview("EBL")
         mv = d["manifest_verification"]

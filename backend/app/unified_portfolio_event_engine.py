@@ -72,8 +72,9 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
     if not isinstance(portfolio_sessions, list) or len(portfolio_sessions) < 2:
         raise ValueError("verified_portfolio_sessions_required")
     days = [_day(x, "portfolio_session") for x in portfolio_sessions]
-    if days != sorted(days) or len(days) != len(set(days)) or days[-1] != as_of:
-        raise ValueError("portfolio_sessions_must_be_sorted_unique_and_end_on_as_of")
+    if days != sorted(days) or len(days) != len(set(days)) or as_of not in days:
+        raise ValueError("portfolio_sessions_must_be_sorted_unique_and_include_as_of")
+    valuation_days = [day for day in days if day <= as_of]
     if not isinstance(initial_holdings, dict):
         raise ValueError("initial_holdings_invalid")
     positions = {}
@@ -180,7 +181,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
     executed_trades = []
     linked_entries = {}
     pending_buys = defaultdict(float)
-    for day in days:
+    for day in valuation_days:
         # Settlement of purchases adds shares; sale proceeds become spendable cash.
         for trade in trades_by_day.get(day, []):
             if trade["side"] == "BUY" and trade["_settle"] == day:

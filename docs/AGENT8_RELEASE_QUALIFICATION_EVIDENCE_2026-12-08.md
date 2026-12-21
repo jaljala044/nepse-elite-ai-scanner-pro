@@ -61,8 +61,10 @@ PR #717 was merged into `agent9/final-application-integration` at
 `de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. PR #623 has been retargeted
 to that accepted integration branch; it no longer depends on the temporary
 PR #717 base. Current PR #623 head is
-`64b879bda1464a15f59952a143977e83f3e3d49a`, with 5/5 hosted workflow
-groups successful on that exact head. Fresh CodeRabbit review and Agent 7's
+`2073ac5f43ddcc85efdd2e0eb4c20b6d447ee6bb`. Its parent head
+`64b879bda1464a15f59952a143977e83f3e3d49a` had 5/5 hosted workflow groups
+successful; this documentation-only head still requires exact-head CI.
+Fresh CodeRabbit review and Agent 7's
 original 40-item independent acceptance remain outstanding.
 
 ## Record-level admission blockers (canonical ledger rel-2026-12-05a)

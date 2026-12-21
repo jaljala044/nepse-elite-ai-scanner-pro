@@ -51,6 +51,19 @@ class HistoricalTradeSimulationTests(unittest.TestCase):
         self.rows[-1].update(low=94,high=109)
         t=self.run_case()["trades"][0]
         self.assertEqual((t["exit_reason"],t["exit_price"]),("ambiguous_stop_first",95))
+    def test_typed_quarantined_entry_bar_cannot_fill(self):
+        self.rows[1]["eligibility_status"] = "QUARANTINED"
+        r = self.run_case()
+        self.assertFalse(r["trades"])
+        self.assertEqual(r["excluded"][0]["reason"],
+                         "entry_liquidity_or_band_unverified")
+
+    def test_typed_restricted_exit_bar_keeps_position_unresolved(self):
+        self.rows[-1]["restriction_flags"] = ["corporate_action_unverified"]
+        r = self.run_case()
+        self.assertEqual(r["trades"][0]["status"], "open_unresolved")
+        self.assertFalse(r["production_approved"])
+
     def test_missing_exit_bar(self):
         self.rows.pop()
         self.assertEqual(self.run_case()["trades"][0]["status"],"open_unresolved")

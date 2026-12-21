@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.historical_scope import ARCHIVE_START, EXCHANGE_ZONE
+from app.recovered_session_review import build_recovered_session_review
 from app.scoped_history_api import (
     InvalidScopedCutoff,
     ScopedEvidenceUnavailable,
@@ -112,6 +113,7 @@ def build_manifest(
     available_as_of: str,
     years: int,
     evaluator: Callable = evaluate_scoped_history,
+    *, include_recovered_session_review: bool = False,
 ) -> dict:
     if years not in (3, 5):
         raise ValueError("years_must_be_3_or_5")
@@ -189,7 +191,7 @@ def build_manifest(
             })
 
     eligible = sum(row["review_candidate"] for row in records)
-    return {
+    manifest = {
         "schema_version": 1,
         "available_as_of": cutoff.isoformat(),
         "years": years,
@@ -220,6 +222,11 @@ def build_manifest(
         },
         "records": records,
     }
+    if include_recovered_session_review:
+        # Deliberately separate from the evaluator and per-security eligibility.
+        manifest["recovered_session_review"] = build_recovered_session_review(
+            ROOT / "data/reference/nepse_session_calendar.csv", available_as_of, years)
+    return manifest
 
 
 def main() -> int:
@@ -229,8 +236,12 @@ def main() -> int:
                         help="Timezone-aware ISO-8601 cutoff; never inferred from machine time.")
     parser.add_argument("--years", type=int, choices=(3, 5), default=3)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--include-recovered-session-review", action="store_true",
+                        help="Attach review-only recovery candidates; never counts toward eligibility.")
     args = parser.parse_args()
-    manifest = build_manifest(args.universe, args.available_as_of, args.years)
+    manifest = build_manifest(
+        args.universe, args.available_as_of, args.years,
+        include_recovered_session_review=args.include_recovered_session_review)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n",

@@ -227,6 +227,19 @@ class ScopedHistoryManifestTests(unittest.TestCase):
                            evaluator=lambda *args: called.append(args))
         self.assertEqual(called, [])
 
+    def test_recovered_review_does_not_change_security_eligibility(self):
+        def evaluator(symbol, cutoff, years):
+            return {"symbol": symbol, "security_id": "100" if symbol == "NABIL" else "200",
+                    "status": "blocked", "review_candidate": False, "blockers": ["missing"]}
+        cutoff = "2026-12-21T10:29:00Z"
+        base = build_manifest(self.universe, cutoff, 3, evaluator=evaluator)
+        attached = build_manifest(self.universe, cutoff, 3, evaluator=evaluator,
+                                  include_recovered_session_review=True)
+        overlay = attached.pop("recovered_session_review")
+        self.assertEqual(attached, base)
+        self.assertEqual(overlay["as_of_candidate_count"], 229)
+        self.assertFalse(overlay["counts_toward_eligibility"])
+
     def test_invalid_year_window_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "years_must_be_3_or_5"):
             build_manifest(self.universe, "2026-11-26T12:00:00Z", 4,

@@ -166,7 +166,15 @@ jobs:
           grep -q "backup destination already exists" /tmp/reuse.err
           cmp /tmp/manifest-before /tmp/bk-clean/MANIFEST.sha256
           (cd /tmp/bk-clean && sha256sum -c MANIFEST.sha256)
-          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
+          healthy=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8000/health; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" = "1" || { echo "service did not remain healthy after refusing reused backup destination"; exit 1; }
       - name: Restore clean backup via actual script
         run: RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-clean
       - name: Verify service healthy after restore

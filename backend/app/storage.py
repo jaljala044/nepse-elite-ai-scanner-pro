@@ -409,7 +409,9 @@ def persist_generation(result: dict) -> dict:
                 return {"status": "already_imported", "idempotent": True,
                         "batch_id": prior[0], "release_id": release_id,
                         "generation_id": generation_id, "bundle_id": bundle_id,
-                        "records_count": len(bars), **receipt}
+                        "records_count": len(bars),
+                        "quarantined_rows": int(result.get("quarantined_rows") or 0),
+                        **receipt}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
 
@@ -517,8 +519,8 @@ def generation_summary() -> dict:
     """Return summary of generation imports and typed table counts."""
     from .database import connect
     con = connect()
-    _ensure_generation_tables(con)
     try:
+        _ensure_generation_tables(con)
         # Check if generation_imports table exists
         table_exists = con.execute("""
             SELECT COUNT(*) FROM information_schema.tables
@@ -663,8 +665,8 @@ def activate_generation(release_id: str, generation_id: str,
     # Acquire activation lock to prevent concurrent activations
     with _GENERATION_ACTIVATION_LOCK:
         con = connect()
-        _ensure_generation_tables(con)
         try:
+            _ensure_generation_tables(con)
             # Check if generation exists in typed table
             count = con.execute("""
                 SELECT COUNT(*) FROM gen_historical_ohlcv WHERE generation_id = ?

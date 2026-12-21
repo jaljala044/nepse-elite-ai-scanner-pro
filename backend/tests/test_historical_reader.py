@@ -440,6 +440,27 @@ class RouteContractTests(unittest.TestCase):
             self.assertEqual(r.status_code, 404)
             self.assertEqual(r.json()["rows"], [])
 
+    def test_unknown_source_availability_is_not_replaced_by_import_time(self):
+        import tempfile, os, duckdb, json
+        with tempfile.TemporaryDirectory() as td:
+            db = os.path.join(td, "g.duckdb")
+            self._mkdb(db)
+            con = duckdb.connect(db)
+            con.execute("UPDATE gen_historical_ohlcv SET source_provenance=?",
+                        [json.dumps({"retrieved_at_utc": "2024-01-03T00:00:00Z"})])
+            con.close()
+            with patch.dict(os.environ, {"NEPSE_API_DATABASE": db}):
+                rows, err = hr._generation_rows(
+                    "NABIL", "100", "gen-a", "rel-2026-12-04a")
+            self.assertIsNone(err)
+            self.assertIsNone(rows[0]["available_at"])
+            out = hr.assemble(
+                "NABIL", "100", rows, CAL, MASTER,
+                cutoff="2024-01-10T23:59:00+00:00")
+            self.assertEqual(out["row_count"], 0)
+            self.assertGreater(out["withheld_by_reason"].get(
+                "unknown_availability", 0), 0)
+
     def test_same_generation_positive_route(self):
         import tempfile
         with tempfile.TemporaryDirectory() as td:

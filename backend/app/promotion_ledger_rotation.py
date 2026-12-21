@@ -531,9 +531,17 @@ def rotate_promotion_ledger(
     # and allow a continuation writer to race a later rotation.
     lock_path = config.with_name(config.name + ".rotation.lock")
     lock_fd = os.open(
-        str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+        str(lock_path),
+        os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0),
         0o600,
     )
+    lock_info = os.fstat(lock_fd)
+    if (not stat.S_ISREG(lock_info.st_mode)
+            or stat.S_IMODE(lock_info.st_mode) & 0o077
+            or lock_info.st_size != 0):
+        os.close(lock_fd)
+        raise ValueError("rotation_lock_must_be_private_empty_regular_file")
     ledger_fd = None
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)

@@ -1,5 +1,5 @@
 """Research-only adaptive reduction scenario; never an executable order."""
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, InvalidOperation, ROUND_CEILING
 from .corporate_action_risk import assess_post_action_risk
 from .corporate_action_trade_plan import _time, _number
 from .unified_portfolio_event_engine import _available
@@ -14,9 +14,13 @@ def adaptive_exit_review(*,snapshot,limits,holding,distribution,market,sector,
     if distribution["symbol"]!=symbol: raise ValueError("symbol_mismatch")
     position=next((p for p in snapshot["positions"] if p["symbol"]==symbol),None)
     if position is None or sector.get("sector")!=position["sector"]: raise ValueError("position_or_sector_mismatch")
-    qty,settled,cost,mark=map(_number,(position["quantity"],holding["settled_quantity"],holding["average_cost"],position["mark"]))
+    qty,cost,mark=map(_number,(position["quantity"],holding["average_cost"],position["mark"]))
+    try:
+        settled=Decimal(str(holding["settled_quantity"]))
+    except (InvalidOperation,TypeError,ValueError):
+        raise ValueError("invalid_settled_quantity") from None
     fraction=_number(reduction_fraction)
-    if not 0<=settled<=qty or settled!=int(settled) or cost<=0 or not 0<fraction<=1:
+    if not settled.is_finite() or settled<0 or not 0<=settled<=qty or settled!=settled.to_integral_value() or cost<=0 or not 0<fraction<=1:
         raise ValueError("invalid_holding_or_fraction")
     if not holding.get("basis_id") or holding["basis_id"]!=position.get("basis_id"):
         raise ValueError("price_basis_mismatch")

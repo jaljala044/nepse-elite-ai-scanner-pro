@@ -14,7 +14,7 @@ PINNED_COMMIT = "caeb9553938ebd617cff8246bcbc661928414810"
 
 
 class EMA955ColabRunnerContractTests(unittest.TestCase):
-    def test_notebook_is_pinned_to_existing_pr624_implementation(self):
+    def test_notebook_is_pinned_to_clean_stack_pr789_implementation(self):
         notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
         self.assertEqual(notebook["nbformat"], 4)
         self.assertEqual(notebook["metadata"]["kernelspec"]["name"], "python3")
@@ -29,7 +29,6 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
 
     def test_manifest_keeps_real_data_and_execution_gates_blocked(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["source_pr"], 624)
         self.assertEqual(manifest["source_branch"], SOURCE_BRANCH)
         self.assertEqual(manifest["source_commit"], PINNED_COMMIT)
         self.assertEqual(manifest["source_pr"], 789)

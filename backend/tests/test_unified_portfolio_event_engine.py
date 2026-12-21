@@ -107,7 +107,7 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
 
     def test_unlinked_sale_invalidates_linked_entry_before_reuse(self):
         days = DAYS + ["2025-01-12", "2025-01-13", "2025-01-14", "2025-01-15"]
-        rows = [{"date": d, "close": 100} for d in days]
+        rows = [{"date": d, "close": 100} for d in days[:7]]
         def make_trade(trade_id, side, start, settle, quantity):
             return dict(trade_id=trade_id, symbol="ABC", side=side, quantity=quantity,
                         price=100, fees=0, trade_date=days[start], settlement_date=days[settle],

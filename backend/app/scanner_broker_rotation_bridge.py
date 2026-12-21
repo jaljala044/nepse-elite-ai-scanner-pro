@@ -1,5 +1,6 @@
 """Research-only sector rotation from normalized cohort observations."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import hashlib,json
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _available
@@ -7,8 +8,10 @@ from .scanner_broker_memory_bridge import review_cohort
 
 def sector_rotation(*,records,memberships,previous_sessions,current_sessions,cohort,decision_time):
     cutoff=_time(decision_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
+    market_date=cutoff.astimezone(market_tz).date().isoformat()
     old,new=list(previous_sessions),list(current_sessions)
-    if not old or len(old)!=len(new) or old+new!=sorted(set(old+new)) or new[-1]>cutoff.date().isoformat(): raise ValueError("invalid_windows")
+    if not old or len(old)!=len(new) or old+new!=sorted(set(old+new)) or new[-1]>market_date: raise ValueError("invalid_windows")
     if (not isinstance(cohort,(list,tuple)) or not cohort
             or any(type(x) is not int or x<=0 for x in cohort)
             or len(set(cohort))!=len(cohort)):
@@ -16,7 +19,7 @@ def sector_rotation(*,records,memberships,previous_sessions,current_sessions,coh
     mapping={}
     for m in memberships:
         _available(m,cutoff,"membership")
-        if _time(m["available_at"]).date().isoformat()>=old[0] or m["symbol"] in mapping: raise ValueError("membership_not_frozen")
+        if _time(m["available_at"]).astimezone(market_tz).date().isoformat()>=old[0] or m["symbol"] in mapping: raise ValueError("membership_not_frozen")
         mapping[m["symbol"]]=m["sector"]
     if not mapping: raise ValueError("empty_universe")
     seen=set(); totals={}

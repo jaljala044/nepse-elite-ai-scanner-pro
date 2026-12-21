@@ -23,6 +23,11 @@ class BrokerOutcomeTests(unittest.TestCase):
         self.assertEqual(self.evaluate(rows=self.rows[:2]+self.rows[3:])["results"][0]["status"],"UNKNOWN")
     def test_basis_mismatch(self):
         self.assertEqual(self.evaluate(rows=self.rows[:3]+[dict(self.rows[3],basis_id="C")])["results"][0]["status"],"UNKNOWN")
+    def test_invalid_intermediate_close_withholds_outcome(self):
+        rows=[dict(r) for r in self.rows]
+        rows[2]["close"]=0
+        self.assertEqual(self.evaluate(rows=rows)["results"][0]["status"],"UNKNOWN")
+
     def test_duplicate(self):
         with self.assertRaisesRegex(ValueError,"duplicate_signal"):
             self.evaluate(signals=[self.signal,self.signal])

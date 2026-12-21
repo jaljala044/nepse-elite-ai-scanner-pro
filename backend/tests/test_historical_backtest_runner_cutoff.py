@@ -37,7 +37,7 @@ class HistoricalBacktestCutoffTests(unittest.TestCase):
             result = runner.run_certified_historical_backtest(
                 bundle_json="unused", signals=signals,
                 decision_cutoff="2026-01-07T23:59:00+05:45",
-                horizons=[HORIZONS[0]], partitions=["out_of_sample"])
+                horizons=[next(iter(HORIZONS))], partitions=["out_of_sample"])
         self.assertEqual(len(captured), 1)
         self.assertEqual(captured[0]["decision_date"], "2026-01-07")
         self.assertEqual(result["signals_excluded_after_cutoff"], 2)

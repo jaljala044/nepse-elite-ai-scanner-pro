@@ -38,3 +38,11 @@ class PortfolioBrokerAlertTests(unittest.TestCase):
     def test_future_evidence(self):
         with self.assertRaisesRegex(ValueError,"lookahead"):
             self.review([dict(self.records[0],available_at="2025-02-02T16:00:00+05:45")])
+
+    def test_equivalent_window_end_instants_are_comparable(self):
+        records=[dict(r) for r in self.records]
+        records[1]["end_at"]="2025-02-01T09:15:00Z"
+        records[2]["end_at"]="2025-02-01T14:15:00+05:00"
+        result=self.review(records)
+        self.assertTrue(result["comparable_short_windows"])
+        self.assertEqual(result["action"],"DISTRIBUTION_RISK_REVIEW")

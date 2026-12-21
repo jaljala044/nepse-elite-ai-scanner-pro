@@ -8,3 +8,33 @@ class RotationTests(unittest.TestCase):
         args=dict(memberships=[m],previous_sessions=["2026-11-17"],current_sessions=["2026-11-18"],cohort=[1],decision_time=t)
         self.assertEqual(sector_rotation(records=rows,**args)["sectors"][0]["current_net"],"80")
         self.assertEqual(sector_rotation(records=rows[:1],**args)["status"],"UNKNOWN")
+
+    def test_incomplete_normalized_record_is_missing_not_a_validation_error(self):
+        t="2026-11-19T17:00:00+05:45"
+        m=dict(symbol="API",sector="Hydro Power",status="verified",source_id="synthetic",
+               available_at="2026-11-16T17:00:00+05:45")
+        rows=[
+            dict(symbol="API",session="2026-11-17",broker_ids=[1],coverage_complete=True,
+                 status="verified",source_id="synthetic",available_at="2026-11-17T16:00:00+05:45",
+                 buy_turnover=20,sell_turnover=100),
+            dict(symbol="API",session="2026-11-18",broker_ids=[1],coverage_complete=False,
+                 status="unknown",source_id="synthetic",available_at="2026-11-18T16:00:00+05:45"),
+            dict(symbol="API",session="2026-11-18",broker_ids=[1],coverage_complete=True,
+                 status="verified",source_id="synthetic",available_at="2026-11-18T16:00:00+05:45",
+                 buy_turnover=100,sell_turnover=20),
+        ]
+        args=dict(memberships=[m],previous_sessions=["2026-11-17"],current_sessions=["2026-11-18"],
+                  cohort=[1],decision_time=t)
+        self.assertEqual(sector_rotation(records=rows,**args)["status"],"RESEARCH")
+
+    def test_boolean_broker_id_is_rejected(self):
+        t="2026-11-19T17:00:00+05:45"
+        m=dict(symbol="API",sector="Hydro Power",status="verified",source_id="synthetic",
+               available_at="2026-11-16T17:00:00+05:45")
+        row=dict(symbol="API",session="2026-11-17",broker_ids=[True],coverage_complete=True,
+                 status="verified",source_id="synthetic",available_at="2026-11-17T16:00:00+05:45",
+                 buy_turnover=20,sell_turnover=100)
+        args=dict(memberships=[m],previous_sessions=["2026-11-17"],current_sessions=["2026-11-18"],
+                  cohort=[True],decision_time=t)
+        with self.assertRaisesRegex(ValueError,"invalid_cohort"):
+            sector_rotation(records=[row],**args)

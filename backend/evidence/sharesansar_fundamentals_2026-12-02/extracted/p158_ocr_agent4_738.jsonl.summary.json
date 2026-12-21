@@ -1,14 +1,14 @@
 {
- "documents_processed": 370,
+ "documents_processed": 637,
  "status_counts": {
-  "extracted": 255,
-  "no_metrics_found": 101,
-  "ocr_empty": 14
+  "extracted": 420,
+  "no_metrics_found": 176,
+  "ocr_empty": 41
  },
- "with_metrics": 255,
+ "with_metrics": 420,
  "output_ephemeral": "/tmp/p158_ocr_738*.jsonl (5 batches)",
  "output_committed": "p158_ocr_agent4_738.jsonl",
- "output_sha256": "27923b534866987d7838949b7e811dc759ff50ee6c9803cc2cd3fa0aac267dab",
- "note": "Agent-4 Tesseract OCR consumed via adapted cache; 215 docs = all p158 done payloads in p_agent4_ocr_738_2026-12-03 at consumption time; remaining register docs pending on Agent 4 side.",
- "coverage_note": "All p158-prefixed done payloads in p_agent4_ocr_738_2026-12-03 consumed (324 capture_ids); register unique_payloads_completed=315 at last check; 3 p158 docs in p_agent4_ocr_agm_disputes_2026-12-03 are AGM/dispute notices, not financial statements \u2014 out of scope."
+ "output_sha256": "4417fd29aa545de23785cc813c5378b8617f927351d90f67009e5eb13405d4",
+ "note": "Counts and SHA-256 are computed from the committed 637-record JSONL artifact. The extraction remains research-only; no source certification, data admission, or production promotion is implied.",
+ "coverage_note": "This summary describes only the committed OCR output file. Capture-level coverage and primary-source verification remain separate acceptance requirements."
 }

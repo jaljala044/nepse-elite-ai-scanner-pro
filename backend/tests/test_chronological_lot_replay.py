@@ -79,6 +79,10 @@ class ChronologicalLotTests(unittest.TestCase):
         self.assertEqual(Decimal(result["sale_receivables"]), Decimal("9900"))
 
     def test_settlement_day_cash_not_available(self):
+        settled_day=replay_lot_events(events=self.history()[:2],sessions=self.days[:6],
+            assessment_time=self.days[5]+"T12:00:00+05:45",initial_cash=30000)
+        self.assertEqual(Decimal(settled_day["available_cash"]),Decimal("10000"))
+        self.assertEqual(Decimal(settled_day["sale_receivables"]),Decimal("9900"))
         events=self.history()[:2]+[self.event(5,"buy",quantity=1,total_cost=1,settlement_date=self.days[7])]
         with self.assertRaisesRegex(ValueError,"insufficient_purchase_cash"): self.run_events(events,20000)
 

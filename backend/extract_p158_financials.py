@@ -324,14 +324,18 @@ def extract_document(doc: dict) -> dict:
     q_end, q_end_fy, q_end_amb = quarter_from_period_end(full)
     q = q_end if q_end is not None else quarter_from_text(full)
     period_conflict = None
-    if content_fy and bs_fy and content_fy != bs_fy:
-        period_conflict = {"metadata_bs_fy": bs_fy,
-                           "content_bs_fy": content_fy}
-        bs_fy = content_fy  # content wins; conflict is recorded
-    if q_end_fy and bs_fy and q_end_fy != bs_fy:
-        period_conflict = dict(period_conflict or {},
-                               quarter_end_bs_fy=q_end_fy,
-                               adopted_bs_fy=bs_fy)
+    if content_fy:
+        if bs_fy and content_fy != bs_fy:
+            period_conflict = {"metadata_bs_fy": bs_fy,
+                               "content_bs_fy": content_fy}
+        bs_fy = content_fy  # adopt content when metadata is absent too
+    if q_end_fy:
+        if bs_fy and q_end_fy != bs_fy:
+            period_conflict = dict(period_conflict or {},
+                                   quarter_end_bs_fy=q_end_fy,
+                                   adopted_bs_fy=bs_fy)
+        elif not bs_fy:
+            bs_fy = q_end_fy
     rec["bs_fiscal_year"] = bs_fy
     rec["reporting_quarter"] = q
     rec["period_basis"] = ("content_quarter_end_date"

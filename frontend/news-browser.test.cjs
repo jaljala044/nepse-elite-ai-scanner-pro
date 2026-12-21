@@ -19,6 +19,11 @@ const item={
 const server=http.createServer((req,res)=>{
   const url=new URL(req.url,"http://127.0.0.1");
   if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
+  if(url.pathname==="/v1/universe"){
+    const payload={manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:1,symbols:["NABIL"]};
+    res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
+    return res.end(JSON.stringify(payload));
+  }
   if(url.pathname==="/v1/news"){
     const query=Object.fromEntries(url.searchParams.entries());calls.push(query);
     const rows=query.symbol&&query.symbol!=="NABIL"?[]:[item];
@@ -64,6 +69,16 @@ async function main(){
     assert.equal(await title.getAttribute("rel"),"noopener noreferrer");
     assert.match(await page.locator("#news-status").textContent(),/1 headlines/);
     assert.match(await page.locator("#news-status").textContent(),/next bounded refresh/);
+
+    const callsBeforeGlobalSelection=calls.length;
+    await page.locator("#phase1-symbol-search").fill("NABIL");
+    await page.locator(".phase1-search button[type=submit]").click();
+    await page.waitForFunction(()=>document.querySelector("#sd-news-status").textContent.includes("NABIL"));
+    assert.equal(await page.locator("#chart-symbol").inputValue(),"NABIL");
+    assert.equal(await page.locator("#news-symbol").inputValue(),"NABIL");
+    assert.match(await page.locator("#stock-detail-selection-status").textContent(),/NABIL/);
+    assert.equal(calls.length,callsBeforeGlobalSelection,"global symbol selection must not silently issue a company-news query");
+    assert.match(await page.locator("#sd-news-status").textContent(),/load when Company News is opened/);
 
     await page.locator("#news-symbol").fill("NABIL");
     await page.locator("#news-publisher").selectOption("artha_kendra");

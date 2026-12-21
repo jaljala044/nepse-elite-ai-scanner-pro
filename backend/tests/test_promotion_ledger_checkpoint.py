@@ -11,7 +11,9 @@ from tempfile import TemporaryDirectory
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
 )
-from app.promotion_ledger_rotation import _write_immutable_at
+from app.promotion_ledger_rotation import (
+    _find_historical_decision, _write_immutable_at,
+)
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     verify_rollback_compatible_checkpoint,

@@ -30,8 +30,11 @@ def portfolio_dashboard_review(*,holding,quote,snapshot,limits,distribution,mark
             raise ValueError("trailing_evidence_basis_or_session_mismatch")
         if personal["effective_stop"] is None or _number(trailing_inputs["previous_stop"])!=_number(personal["effective_stop"]):
             raise ValueError("trailing_stop_mismatch")
+        if trailing_inputs.get("horizon", holding["horizon"]) != holding["horizon"]:
+            raise ValueError("trailing_horizon_mismatch")
+        trail_args = {key: value for key, value in trailing_inputs.items() if key != "horizon"}
         trail=dynamic_exit_plan(symbol=holding["symbol"],horizon=holding["horizon"],
-                               assessment_time=assessment_time,**trailing_inputs)
+                               assessment_time=assessment_time,**trail_args)
     actions=[personal["action"],adaptive["action"]]+([trail["action"]] if trail else [])
     action=next((a for a in ("EXIT_REVIEW","REDUCE_REVIEW","UNKNOWN","HOLD_WITH_CAUTION","PROFIT_BOOKING_REVIEW","TRAIL_REVIEW","HOLD_REVIEW") if a in actions),"UNKNOWN")
     # Never add independent reduction quantities: they refer to the same holding.

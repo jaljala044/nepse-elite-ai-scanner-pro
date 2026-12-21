@@ -241,6 +241,9 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
         os.mkdir(staging_name, 0o700, dir_fd=root_fd)
     except FileExistsError:
         pass
+    else:
+        # Persist the staging-directory entry before relying on it for recovery.
+        os.fsync(root_fd)
     staging_fd = os.open(
         staging_name, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
         | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
@@ -272,6 +275,9 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
                     temp_name, name, src_dir_fd=staging_fd, dst_dir_fd=root_fd,
                     follow_symlinks=False,
                 )
+                # The file data is fsynced above; persist the final directory
+                # entry before reporting successful immutable publication.
+                os.fsync(root_fd)
             except FileExistsError:
                 existing_fd = os.open(
                     name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
@@ -290,6 +296,9 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
                     if b"".join(chunks) != payload:
                         raise ValueError("rotation_existing_artifact_conflict")
                     os.fsync(existing_fd)
+                    # An identical retry may be recovering a publication whose
+                    # directory entry was not durable before a prior crash.
+                    os.fsync(root_fd)
                 finally:
                     os.close(existing_fd)
         finally:
@@ -303,6 +312,8 @@ def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
                     os.unlink(temp_name, dir_fd=staging_fd)
                 except FileNotFoundError:
                     pass
+                else:
+                    os.fsync(staging_fd)
     finally:
         os.close(staging_fd)
 

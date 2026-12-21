@@ -7,7 +7,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 import duckdb
-from app import main
+
+# main -> storage.load_state() opens the configured database at import time.
+# Isolate that one-time schema initialization from the caller/default DB.
+_IMPORT_DB_TMP = tempfile.TemporaryDirectory(prefix="nepse-agent1-import-")
+_IMPORT_DB_PATH = Path(_IMPORT_DB_TMP.name) / "import-init.duckdb"
+with patch.dict(os.environ, {
+    "NEPSE_API_DATABASE": str(_IMPORT_DB_PATH),
+    "NEPSE_STAGING_DB": str(_IMPORT_DB_PATH),
+}):
+    from app import main
 
 
 class PhysicalReadinessTests(unittest.TestCase):

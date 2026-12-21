@@ -77,7 +77,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
 
     @classmethod
     def _ekwargs(cls, *symbols):
-        return {"quarantine_keys": None,
+        return {"as_of": "2026-11-28", "quarantine_keys": None,
                 "security_master": cls._master(*(symbols or ("NABIL", "HAL", "OTHER")))}
 
     @staticmethod

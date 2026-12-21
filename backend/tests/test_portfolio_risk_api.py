@@ -49,3 +49,13 @@ class PortfolioRiskApiTests(unittest.TestCase):
         self.assertEqual(response.status_code,200)
         self.assertEqual(response.json()["theoretical_quantity"],125)
         self.assertFalse(response.json()["execution_eligible"])
+
+    def test_cash_action_requires_reference(self):
+        response=self.client.post("/v1/research/portfolio/adjust-plan",json={
+            "signal":dict(symbol="AAA",decision_time="2025-01-01T15:00:00+05:45",
+                details={"plan":{"entry":"400","stop":"360","targets":["480"]}}),
+            "action":dict(self.evidence,symbol="AAA",action_id="D",action_type="cash_dividend",
+                price_basis_effective_at="2025-01-02T10:00:00+05:45"),
+            "adjustment_time":"2025-01-02T15:00:00+05:45","quantity":100,"cost_basis":40000})
+        self.assertEqual(response.status_code,422)
+        self.assertEqual(response.json()["detail"],"reference_required")

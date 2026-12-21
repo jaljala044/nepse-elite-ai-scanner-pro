@@ -9,7 +9,11 @@ def evaluate_directions(cohort,paths,assessment_time):
     counts={m:dict(correct=0,incorrect=0,withheld=0) for m in METHODS}
     last_end={}
     seen=set()
-    for row in sorted(cohort["rows"],key=lambda r:r["key"][2]):
+    def interval_order(row):
+        key=tuple(row["key"])
+        path=paths.get(key)
+        return _time(path["start_time"]) if path else _time(row["key"][2])
+    for row in sorted(cohort["rows"],key=interval_order):
         symbol,horizon,decision=row["key"]; key=tuple(row["key"])
         if key in seen or _time(decision)>cutoff or set(row["reviews"])!=set(METHODS): raise ValueError("invalid_decision_cohort")
         seen.add(key)

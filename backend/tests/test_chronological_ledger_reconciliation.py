@@ -71,3 +71,26 @@ class CrossLedgerTests(unittest.TestCase):
         lots[0]["total_cost"]=500
         with self.assertRaisesRegex(ValueError,"invalid_opening_lot"):
             reconcile_chronological_ledger(ledger_inputs=inputs,events=events,opening_lots=lots*2)
+
+    def test_realized_sale_fields_reconcile_across_engines(self):
+        inputs, events = self.scenario()
+        inputs["corporate_actions"] = []
+        inputs["trades"].append(dict(
+            status="verified", source_id="synthetic",
+            available_at=inputs["evidence_cutoff"], trade_id="S",
+            symbol="ABC", side="SELL", quantity=4, price=150, fees=0,
+            trade_date=inputs["portfolio_sessions"][3],
+            settlement_date=inputs["portfolio_sessions"][5]))
+        events = [
+            events[0],
+            dict(status="verified", source_id="synthetic",
+                 available_at=inputs["evidence_cutoff"], event_id="S",
+                 type="sell", symbol="ABC", date=inputs["portfolio_sessions"][3],
+                 quantity=4, price=150, fees=0,
+                 settlement_date=inputs["portfolio_sessions"][5],
+                 allocations=[dict(lot_id="B", quantity=4)])
+        ]
+        result = reconcile_chronological_ledger(ledger_inputs=inputs, events=events)
+        self.assertTrue(result["balance_checks_passed"], result["differences"])
+        self.assertEqual(result["chronological"]["realized"][0]["cost"], "400")
+        self.assertEqual(result["chronological"]["realized"][0]["pnl"], "200")

@@ -40,25 +40,64 @@ function resetDashboardCards(){
 }
 function populateDashboardCards(marketData){
   if(!marketData||!marketData.indices||!marketData.breadth)return;
+  const make=(tag,className,text,host)=>{
+    const el=document.createElement(tag);
+    if(className)el.className=className;
+    el.textContent=String(text);
+    host.append(el);
+    return el;
+  };
   const indices=byId("overview-indices");
   if(indices&&Array.isArray(marketData.indices.data)){
-    indices.innerHTML=marketData.indices.data.slice(0,4).map(i=>`<div class="index-item"><strong>${i.index}</strong> <span class="${i.change>=0?"up":"down"}">${i.change>=0?"+":""}${i.change.toFixed(2)} (${i.perChange>=0?"+":""}${i.perChange.toFixed(2)}%)</span></div>`).join("");
+    indices.replaceChildren();
+    for(const item of marketData.indices.data.slice(0,4)){
+      const row=document.createElement("div");row.className="index-item";
+      make("strong","",item.index??"Unavailable",row);
+      const change=Number(item.change),pct=Number(item.perChange);
+      const label=(Number.isFinite(change)?(change>=0?"+":"")+change.toFixed(2):"—")
+        +" ("+(Number.isFinite(pct)?(pct>=0?"+":"")+pct.toFixed(2)+"%":"—")+")";
+      make("span",Number.isFinite(change)?(change>=0?"up":"down"):"",label,row);
+      indices.append(row);
+    }
   }
   const breadth=byId("overview-breadth");
   if(breadth&&marketData.breadth){
-    const b=marketData.breadth;
-    breadth.innerHTML=`<div class="breadth-item"><span class="up">▲ ${b.advancing}</span> <span class="down">▼ ${b.declining}</span> <span>— ${b.unchanged}</span></div>`;
+    breadth.replaceChildren();
+    const row=document.createElement("div");row.className="breadth-item";
+    make("span","up","▲ "+(marketData.breadth.advancing??"—"),row);
+    make("span","down","▼ "+(marketData.breadth.declining??"—"),row);
+    make("span","","— "+(marketData.breadth.unchanged??"—"),row);
+    breadth.append(row);
   }
   const tops=byId("overview-tops");
   if(tops&&marketData.top_stocks){
-    const t=marketData.top_stocks.data||{};
-    const gainers=(t.top_gainer||[]).slice(0,5).map(s=>`<div class="mover-item up"><strong>${s.symbol}</strong> +${s.percentageChange.toFixed(2)}%</div>`).join("");
-    const losers=(t.top_loser||[]).slice(0,5).map(s=>`<div class="mover-item down"><strong>${s.symbol}</strong> ${s.percentageChange.toFixed(2)}%</div>`).join("");
-    tops.innerHTML=`<div class="movers-grid">${gainers}${losers}</div>`;
+    tops.replaceChildren();
+    const grid=document.createElement("div");grid.className="movers-grid";
+    const data=marketData.top_stocks.data||{};
+    for(const [key,cls,sign] of [["top_gainer","up","+"],["top_loser","down",""]]){
+      for(const item of (Array.isArray(data[key])?data[key]:[]).slice(0,5)){
+        const row=document.createElement("div");row.className="mover-item "+cls;
+        make("strong","",item.symbol??"—",row);
+        const pct=Number(item.percentageChange);
+        make("span","",Number.isFinite(pct)?sign+pct.toFixed(2)+"%":"—",row);
+        grid.append(row);
+      }
+    }
+    tops.append(grid);
   }
   const sectors=byId("overview-sectors");
   if(sectors&&Array.isArray(marketData.sector_values)){
-    sectors.innerHTML=marketData.sector_values.slice(0,6).map(s=>{const chg=s.previous_value?((s.value-s.previous_value)/s.previous_value*100).toFixed(2):0;return`<div class="sector-item"><strong>${s.indexName}</strong> <span class="${chg>=0?"up":"down"}">${chg>=0?"+":""}${chg}%</span></div>`;}).join("");
+    sectors.replaceChildren();
+    for(const item of marketData.sector_values.slice(0,6)){
+      const row=document.createElement("div");row.className="sector-item";
+      make("strong","",item.indexName??"—",row);
+      const current=Number(item.value),previous=Number(item.previous_value);
+      const change=Number.isFinite(previous)&&previous!==0&&Number.isFinite(current)
+        ?(current-previous)/previous*100:null;
+      make("span",change===null?"":(change>=0?"up":"down"),
+        change===null?"—":(change>=0?"+":"")+change.toFixed(2)+"%",row);
+      sectors.append(row);
+    }
   }
 }
 function renderHealthGauge(score, label="Score"){

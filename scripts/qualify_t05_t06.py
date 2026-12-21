@@ -155,6 +155,7 @@ def main():
 
     # ---- activation with concurrent readers ------------------------------
     readers_ok = []
+    reader_completed = []
     worker_errors = []
     stop = threading.Event()
 
@@ -165,6 +166,7 @@ def main():
                 r = storage.get_generation_data(gen)
                 reads += 1
                 readers_ok.append(r.get("status") in ("ok", "not_activated"))
+            reader_completed.append(reads)
             if reads == 0:
                 worker_errors.append("reader_completed_without_observation")
         except BaseException as exc:
@@ -199,9 +201,11 @@ def main():
           and "activated" in statuses,
           f"results={len(a_results)}/{len(ats)} statuses={statuses} errors={worker_errors}")
     check("readers_never_crashed", not worker_errors
-          and len(readers_ok) == sum(1 for _ in readers_ok)
+          and len(reader_completed) == len(threads)
+          and all(n > 0 for n in reader_completed)
           and bool(readers_ok) and all(readers_ok),
-          f"reads={len(readers_ok)} errors={worker_errors}")
+          f"reads={len(readers_ok)} completed={len(reader_completed)}/{len(threads)} "
+          f"errors={worker_errors}")
 
     # activated readback
     d = storage.get_generation_data(gen, "AAA")

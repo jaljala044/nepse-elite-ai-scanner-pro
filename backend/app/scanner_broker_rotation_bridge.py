@@ -9,7 +9,10 @@ def sector_rotation(*,records,memberships,previous_sessions,current_sessions,coh
     cutoff=_time(decision_time)
     old,new=list(previous_sessions),list(current_sessions)
     if not old or len(old)!=len(new) or old+new!=sorted(set(old+new)) or new[-1]>cutoff.date().isoformat(): raise ValueError("invalid_windows")
-    if not cohort or len(set(cohort))!=len(cohort): raise ValueError("invalid_cohort")
+    if (not isinstance(cohort,(list,tuple)) or not cohort
+            or any(type(x) is not int or x<=0 for x in cohort)
+            or len(set(cohort))!=len(cohort)):
+        raise ValueError("invalid_cohort")
     mapping={}
     for m in memberships:
         _available(m,cutoff,"membership")
@@ -18,10 +21,19 @@ def sector_rotation(*,records,memberships,previous_sessions,current_sessions,coh
     if not mapping: raise ValueError("empty_universe")
     seen=set(); totals={}
     for r in records:
-        _available(r,cutoff,"flow")
         key=(r["symbol"],r["session"])
-        if key in seen or key[0] not in mapping or key[1] not in old+new or set(r["broker_ids"])!=set(cohort): raise ValueError("flow_identity")
-        if r.get("coverage_complete") is not True: continue
+        broker_ids=r.get("broker_ids")
+        if (key[0] not in mapping or key[1] not in old+new
+                or not isinstance(broker_ids,(list,tuple))
+                or any(type(x) is not int or x<=0 for x in broker_ids)
+                or len(set(broker_ids))!=len(broker_ids) or set(broker_ids)!=set(cohort)):
+            raise ValueError("flow_identity")
+        if r.get("coverage_complete") is not True or r.get("status")=="unknown":
+            if not r.get("available_at") or _time(r["available_at"])>cutoff:
+                raise ValueError("flow_lookahead")
+            continue
+        _available(r,cutoff,"flow")
+        if key in seen: raise ValueError("flow_identity")
         b,s=(Decimal(str(r[k])) for k in ("buy_turnover","sell_turnover"))
         if any(not x.is_finite() or x<0 for x in (b,s)): raise ValueError("invalid_flow")
         seen.add(key)

@@ -198,6 +198,52 @@ class TestBundleGate(unittest.TestCase):
         self.assertEqual(out["result_label"], "HISTORICAL_RESEARCH")
         self.assertFalse(out["production_promotion_allowed"])
 
+    def test_non_string_schema_is_rejected_without_exception(self):
+        def mutate(env):
+            env["schema"] = []
+        bp = build_bundle(self.root, mutate=mutate)
+        verdict = self._inspect(bp)
+        self.assertFalse(verdict["admission_allowed"])
+        self.assertIn("schema_not_string", verdict["reasons"])
+
+    def test_certification_ledger_reference_must_be_in_payload_digest_map(self):
+        def mutate(env):
+            env["record_eligibility"]["certification_ledger"] = "outside/ledger.csv"
+        bp = build_bundle(self.root, mutate=mutate)
+        out = self._load(bp)
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertIn("certification_ledger_missing", out["reasons"])
+
+    def test_max_rows_counts_only_matching_accepted_bars(self):
+        one_match = (
+            "symbol,security_id,session_date,open,high,low,close,volume,available_at\n"
+            "AAA,1,2026-01-05,100,105,99,104,1000,2026-01-05T18:00:00+05:45\n"
+            "BBB,2,2026-01-05,50,52,49,51,500,2026-01-05T18:00:00+05:45\n")
+        for data in (one_match, "\n".join(one_match.strip().splitlines()[0:1]
+                                          + list(reversed(one_match.strip().splitlines()[1:]))) + "\n"):
+            with self.subTest(data=data):
+                # Fresh roots avoid carrying staged payloads across builds.
+                sub = Path(tempfile.mkdtemp(dir=self.root))
+                bp = build_bundle(sub, ohlcv=data, keyring_dir=self.ext)
+                out = chc.load_certified_ohlcv_bars(
+                    bp, sub, keyring_path=self.kr,
+                    symbols={"AAA"}, decision_cutoff="2026-02-01T00:00:00+00:00",
+                    max_rows=1)
+                self.assertEqual(out["status"], "LOADED")
+                self.assertEqual(out["bar_count"], 1)
+
+    def test_future_session_not_admitted_by_earlier_availability_timestamp(self):
+        future_session = (
+            "symbol,security_id,session_date,open,high,low,close,volume,available_at\n"
+            "AAA,1,2026-01-06,104,110,103,109,1200,2026-01-05T18:00:00+05:45\n")
+        bp = build_bundle(self.root, ohlcv=future_session)
+        out = chc.load_certified_ohlcv_bars(
+            bp, self.root, keyring_path=self.kr, symbols={"AAA"},
+            decision_cutoff="2026-01-05T23:59:00+05:45")
+        self.assertEqual(out["status"], "LOADED")
+        self.assertEqual(out["bar_count"], 0)
+        self.assertEqual(out["quarantined_rows"], 1)
+
     # ---------- BT63 forged authenticated summary ----------
     def test_forged_authenticated_summary_rejected(self):
         # summary claims authenticated but NO valid approval attestation

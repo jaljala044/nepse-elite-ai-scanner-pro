@@ -554,13 +554,22 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     ledger_sha = elig.get("certification_ledger_sha256")
     declared_ledger_sha = payload_sha256.get(str(ledger_rel))
     if (not ledger_sha or not declared_ledger_sha
-            or str(declared_ledger_sha).lower() != str(ledger_sha).lower()
-            or _sha256_file(lf) != str(ledger_sha).lower()):
+            or str(declared_ledger_sha).lower() != str(ledger_sha).lower()):
         return set(), ["certification_ledger_not_bound_to_payload"]
+    try:
+        ledger_bytes = lf.read_bytes()
+    except OSError:
+        return set(), ["certification_ledger_unreadable"]
+    if hashlib.sha256(ledger_bytes).hexdigest() != str(ledger_sha).lower():
+        return set(), ["certification_ledger_sha256_mismatch"]
+    try:
+        ledger_text = ledger_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        return set(), ["certification_ledger_invalid_utf8"]
     keys: set[tuple[str, str, str]] = set()
     seen: set[tuple[str, str]] = set()
     eligible_count = 0
-    for rec in csv.DictReader(io.StringIO(ledger_bytes.decode("utf-8"), newline="")):
+    for rec in csv.DictReader(io.StringIO(ledger_text, newline="")):
             sym = str(rec.get("symbol", "")).strip().upper()
             sid = str(rec.get("security_id", "")).strip()
             tdate = str(rec.get("trade_date", "")).strip()

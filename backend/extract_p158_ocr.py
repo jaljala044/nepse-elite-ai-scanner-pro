@@ -406,7 +406,9 @@ def extract_ocr_document(doc: dict, work_root: Path) -> dict:
             # ambiguous; prior-building excludes it from growth
             # inputs.
             provenance[name]["ambiguous"] = True
-            provenance[name]["alternates"] = firsts[1:8]
+            selected = round(cands[0]["value"], 4)
+            provenance[name]["alternates"] = [
+                value for value in firsts if value != selected][:7]
             provenance[name]["status"] = "ocr_extracted_ambiguous"
     rec["canonical_metrics"] = metrics
     rec["metric_provenance"] = provenance

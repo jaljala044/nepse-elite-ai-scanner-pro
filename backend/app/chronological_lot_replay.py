@@ -8,8 +8,9 @@ from .unified_portfolio_event_engine import _available,_day
 def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,opening_lots=None):
     now=_time(assessment_time)
     market_tz=ZoneInfo("Asia/Kathmandu")
+    as_of_market_date=now.astimezone(market_tz).date()
     days=[_day(d,"session") for d in sessions]
-    if not days or days!=sorted(set(days)) or now.date() not in days: raise ValueError("invalid_calendar")
+    if not days or days!=sorted(set(days)) or as_of_market_date not in days: raise ValueError("invalid_calendar")
     lots={}
     for lot in opening_lots or []:
         _available(lot,now,"opening_lot")

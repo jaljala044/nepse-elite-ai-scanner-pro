@@ -333,47 +333,36 @@ def live_status() -> dict:
     }
 
 
-_freshness_memo: dict = {"rows": None, "value": None}
+_freshness_memo: dict = {"rows": None, "timestamps": None}
 
 
 def _feed_freshness(rows: list) -> dict:
-    """Per-symbol freshness across the live feed (not just newest).
-
-    Memoized on the rows object identity: the TTL cache hands every
-    caller the same list instance until the next successful fetch, so
-    the O(n) timestamp parse runs once per upstream payload instead of
-    once per HTTP request. The memo holds a strong reference, so the
-    identity comparison can never alias a recycled object. A shallow
-    copy is returned so callers can never mutate the memoized value.
-    """
+    """Per-symbol freshness with parsed timestamps cached, never cached ages."""
     if _freshness_memo["rows"] is rows:
-        return dict(_freshness_memo["value"])
-    now = _npt_now()
-    ages = []
-    for r in rows:
-        ts = r.get("last_updated") if isinstance(r, dict) else None
-        if not ts:
-            continue
-        try:
-            t = datetime.fromisoformat(str(ts))
-            if t.tzinfo is None:
-                t = t.replace(tzinfo=NPT)
-            ages.append(max(0, int((now - t.astimezone(NPT)).total_seconds())))
-        except ValueError:
-            continue
-    if not ages:
-        result = {"symbols_with_timestamp": 0, "status": "unavailable"}
+        timestamps = _freshness_memo["timestamps"] or []
     else:
-        ages.sort()
-        result = {"symbols_with_timestamp": len(ages),
-                  "newest_age_seconds": ages[0],
-                  "oldest_age_seconds": ages[-1],
-                  "median_age_seconds": ages[len(ages) // 2],
-                  "stale_symbols_gt_15min": sum(1 for a in ages if a > 900),
-                  "status": "computed"}
-    _freshness_memo["rows"] = rows
-    _freshness_memo["value"] = result
-    return dict(result)
+        timestamps = []
+        for row in rows:
+            stamp = _quote_timestamp(
+                row.get("last_updated") if isinstance(row, dict) else None)
+            if stamp is not None:
+                timestamps.append(stamp)
+        _freshness_memo["rows"] = rows
+        _freshness_memo["timestamps"] = tuple(timestamps)
+    now = _npt_now()
+    ages = [max(0, int((now - stamp).total_seconds()))
+            for stamp in timestamps]
+    if not ages:
+        return {"symbols_with_timestamp": 0, "status": "unavailable"}
+    ages.sort()
+    return {
+        "symbols_with_timestamp": len(ages),
+        "newest_age_seconds": ages[0],
+        "oldest_age_seconds": ages[-1],
+        "median_age_seconds": ages[len(ages) // 2],
+        "stale_symbols_gt_15min": sum(1 for age in ages if age > 900),
+        "status": "computed",
+    }
 
 
 def _index_arithmetic(row: dict) -> str:

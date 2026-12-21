@@ -22,6 +22,14 @@ class LiquidityTrapIntegrationTests(unittest.TestCase):
         self.assertEqual(result["action"],"DISTRIBUTION_RISK_REVIEW")
         self.assertTrue(result["flags"]["upthrust"])
         self.assertFalse(result["execution_eligible"])
+    def test_broker_only_rising_close_cannot_override_falling_chart(self):
+        records=[dict(r,basis_id="B") for r in self.brokers]
+        records[-2]["close"]=100
+        records[-1]["close"]=101
+        result=review_liquidity_trap(**self.args,broker_records=records,broker_numbers=[1])
+        self.assertFalse(result["flags"]["selling_into_strength"])
+        self.assertTrue(result["flags"]["persistent_broker_selling"])
+
     def test_missing_broker_history(self):
         result=review_liquidity_trap(**self.args,broker_records=self.brokers[:-1],broker_numbers=[1])
         self.assertEqual(result["action"],"STRUCTURAL_WARNING")

@@ -1,5 +1,6 @@
 """Research-only broker pattern memory from supplied daily observations."""
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from .corporate_action_risk import _amount
 from .corporate_action_trade_plan import _time
@@ -7,15 +8,16 @@ from .unified_portfolio_event_engine import _available, _day
 
 def replay_broker_patterns(*, records, sessions, assessment_time):
     now = _time(assessment_time)
+    market_tz = ZoneInfo("Asia/Kathmandu")
     days = [_day(x,"session") for x in sessions]
-    if not days or days != sorted(set(days)) or days[-1] > now.date():
+    if not days or days != sorted(set(days)) or days[-1] > now.astimezone(market_tz).date():
         raise ValueError("invalid_sessions")
     index = {d:i for i,d in enumerate(days)}
     groups = defaultdict(dict)
     for r in records:
         _available(r,now,"broker_observation")
         day = _day(r["date"],"observation_date")
-        if day not in index or _time(r["available_at"]).date() < day:
+        if day not in index or _time(r["available_at"]).astimezone(market_tz).date() < day:
             raise ValueError("invalid_observation_date")
         cohort = r["broker_numbers"]
         if not isinstance(cohort,list) or not cohort or any(type(b) is not int or b<=0 for b in cohort) or len(set(cohort))!=len(cohort):

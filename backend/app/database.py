@@ -54,7 +54,7 @@ def connect():
         CREATE TABLE IF NOT EXISTS generation_state (
             generation_id VARCHAR PRIMARY KEY,
             release_id VARCHAR NOT NULL,
-            status VARCHAR NOT NULL,  -- 'imported', 'activated', 'rolled_back'
+            status VARCHAR NOT NULL,  -- imported, activated, superseded, rolled_back
             activated_at TIMESTAMPTZ,
             rolled_back_at TIMESTAMPTZ,
             symbol_count BIGINT,

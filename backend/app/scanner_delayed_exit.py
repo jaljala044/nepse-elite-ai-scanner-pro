@@ -1,6 +1,7 @@
 """Hypothetical delayed exit references, not exchange fills."""
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+from .corporate_action_trade_plan import _time
 from .scanner_settlement_risk import review_locked_stop
 
 def delayed_exit_reference(*,entry_date,entry_price,stop,rows,sessions,assessment_time,price_bands):

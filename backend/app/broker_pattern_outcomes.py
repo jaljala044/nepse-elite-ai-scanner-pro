@@ -41,11 +41,19 @@ def evaluate_broker_patterns(*, signals, price_rows_by_symbol, sessions, assessm
         if len(future)>horizon:
             window=future[:horizon+1]
             if all(d in lookup and lookup[d].get("price_basis")=="corporate_action_reviewed" for d in window):
-                first,last=lookup[window[0]],lookup[window[-1]]
+                first=lookup[window[0]]
                 if first.get("basis_id") and all(lookup[d].get("basis_id")==first["basis_id"] for d in window):
-                    ret=float(_number(last["close"])/_number(first["close"])-1)
-                    result.update(status="EVALUATED",forward_return=ret,
-                                  direction_hit=ret>0 if kind=="ACCUMULATION_PATTERN" else ret<0)
+                    prices=[]
+                    for d in window:
+                        try:
+                            prices.append(_number(lookup[d]["close"]))
+                        except (TypeError,ValueError):
+                            prices=[]
+                            break
+                    if prices:
+                        ret=float(prices[-1]/prices[0]-1)
+                        result.update(status="EVALUATED",forward_return=ret,
+                                      direction_hit=ret>0 if kind=="ACCUMULATION_PATTERN" else ret<0)
         results.append(result)
         groups[kind].append(result)
     metrics={}

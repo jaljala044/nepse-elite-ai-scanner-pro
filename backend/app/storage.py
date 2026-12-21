@@ -877,7 +877,8 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
         _ensure_generation_tables(con)
         try:
             state = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, decision_cutoff_utc FROM generation_state
+                WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not state:
@@ -895,7 +896,7 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
         # Load from cache or DB
         if generation_id not in GENERATION_DATA:
             GENERATION_DATA[generation_id] = _load_generation_from_db(
-                generation_id)["data"]
+                generation_id, cutoff_utc=state[1])["data"]
 
         gen_data = GENERATION_DATA[generation_id]
         if symbol:

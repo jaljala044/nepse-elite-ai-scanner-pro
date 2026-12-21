@@ -153,12 +153,14 @@ def _component_turnover(con) -> dict[str, Any]:
     if not rows:
         return _unavail("no_turnover_rows")
     latest_date, latest = rows[0]
+    latest_f = float(latest) if latest is not None else None
     prior = [float(r[1]) for r in rows[1:] if r[1] is not None]
     avg20 = sum(prior) / len(prior) if prior else None
-    vs_avg = (latest / avg20) if (avg20 and latest) else None
+    vs_avg = (latest_f / avg20) if (
+        avg20 is not None and avg20 != 0 and latest_f is not None) else None
     return _ok({
         "session": str(latest_date),
-        "turnover_npr_latest": float(latest) if latest is not None else None,
+        "turnover_npr_latest": latest_f,
         "turnover_vs_prior_sessions_avg": round(vs_avg, 3)
         if vs_avg is not None else None,
         "prior_sessions_used": len(prior),
@@ -305,6 +307,18 @@ def build_market_health() -> dict[str, Any]:
     finally:
         con.close()
 
+    observed_upload_session = session
+    # The legacy daily_ohlcv table is the interactive CSV-upload store.
+    # This service does not bind these rows to source receipts, a certified
+    # session calendar, or a release generation, so no component is allowed
+    # to claim verified staging evidence or contribute to a composite.
+    components = {
+        name: ({**component, "status": "PROVISIONAL",
+                "source_class": "unverified_staging_or_interactive_upload"}
+               if component.get("status") == "OK" else component)
+        for name, component in components.items()
+    }
+    session = None
     ok = [c for c in components.values() if c.get("status") == "OK"]
     coverage = (sum(c.get("coverage", 0.0) for c in components.values())
                 / len(components)) if components else 0.0
@@ -334,7 +348,8 @@ def build_market_health() -> dict[str, Any]:
         "research_only": True,
         "production_recommendations_enabled": False,
         "production_health_score": None,
-        "decision_session": session or UNKNOWN,
+        "decision_session": UNKNOWN,
+        "observed_upload_session_unverified": observed_upload_session,
         "data_timestamp": generated,
         "market_health_score": composite,
         "score_kind": "research_composite_descriptive_only",
@@ -353,18 +368,23 @@ def build_market_health() -> dict[str, Any]:
             "staging_db": "connected",
             "production_source_store_connected": False,
             "calculator_integrated": True,
-            "canonical_session_calendar":
-                "bundle_sessions_verified_research_only",
-            "data_sources": ["daily_ohlcv", "market_indices",
-                             "sector_indices"],
-            "verified_nepse_index_ohlcv": "equal_weight_proxy_only",
+            "canonical_session_calendar": "not_connected",
+            "data_sources": {
+                "daily_ohlcv": "interactive_upload_unverified",
+                "market_indices": "unverified_staging_table",
+                "sector_indices": "unverified_staging_table",
+            },
+            "verified_nepse_index_ohlcv": "not_connected",
+            "verified_market_summary_turnover": "not_connected",
             "official_index": "not_connected",
-            "verified_sector_membership":
-                "not_authoritatively_verified",
+            "verified_sector_membership": "not_authoritatively_verified",
+            "verified_sector_price_evidence": "not_connected",
         },
         "probability": None,
         "action": "PRESERVE_CAPITAL",
-        "note": ("Descriptive research components computed from verified "
-                 "staging data. Not a certified market-health score; "
-                 "production recommendations remain DISABLED."),
+        "note": ("Descriptive values are provisional and sourced from "
+                 "unverified staging/interactive-upload tables. No verified "
+                 "session calendar or source receipts are connected; no "
+                 "certified market-health score or production recommendation "
+                 "is published."),
     }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 from datetime import date as date_type
 from decimal import Decimal, InvalidOperation
@@ -550,30 +551,58 @@ def build_overlay(
 
 
 def write_recovery_outputs(report: dict[str, Any], output_path: Path) -> None:
-    """Publish unresolved CSV first; JSON is the completion marker."""
+    """Publish a checksummed JSON/CSV pair; the manifest is the final commit marker."""
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     unresolved_path = output_path.with_name("ohlcv-recovery-unresolved.csv")
+    manifest_path = output_path.with_name(output_path.stem + ".manifest.json")
     csv_temp = unresolved_path.with_name(unresolved_path.name + ".tmp")
     json_temp = output_path.with_name(output_path.name + ".tmp")
+    manifest_temp = manifest_path.with_name(manifest_path.name + ".tmp")
     unresolved = [
         row for row in report["rows"]
         if row["research_candidate_ohlcv"] is None
         and row["disposition"] != "non_trading_session_excluded"
     ]
-    output_path.unlink(missing_ok=True)
     try:
         with csv_temp.open("w", newline="", encoding="utf-8") as stream:
             writer = csv.DictWriter(stream, fieldnames=["symbol", "trade_date", "disposition"])
             writer.writeheader()
             writer.writerows({key: row[key] for key in writer.fieldnames} for row in unresolved)
             stream.flush()
-        csv_temp.replace(unresolved_path)
         json_temp.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        if csv_temp.stat().st_size <= 0 or json_temp.stat().st_size <= 0:
+            raise ValueError("recovery artifact pair contains an empty file")
+        manifest = {
+            "schema": "nepse_ohlcv_recovery_artifact_manifest.v1",
+            "complete": True,
+            "row_count": len(report["rows"]),
+            "unresolved_row_count": len(unresolved),
+            "files": {
+                output_path.name: {
+                    "sha256": hashlib.sha256(json_temp.read_bytes()).hexdigest(),
+                    "size_bytes": json_temp.stat().st_size,
+                    "row_count": len(report["rows"]),
+                },
+                unresolved_path.name: {
+                    "sha256": hashlib.sha256(csv_temp.read_bytes()).hexdigest(),
+                    "size_bytes": csv_temp.stat().st_size,
+                    "row_count": len(unresolved),
+                },
+            },
+        }
+        manifest_temp.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        # Keep the previous checksummed pair intact until every replacement member
+        # has been staged and verified. From this point onward, the manifest is
+        # invalidated before either member changes and is republished last.
+        manifest_path.unlink(missing_ok=True)
+        csv_temp.replace(unresolved_path)
         json_temp.replace(output_path)
+        manifest_temp.replace(manifest_path)
     finally:
         csv_temp.unlink(missing_ok=True)
         json_temp.unlink(missing_ok=True)
+        manifest_temp.unlink(missing_ok=True)
 
 
 def main() -> int:

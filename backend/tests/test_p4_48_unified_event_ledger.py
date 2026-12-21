@@ -58,6 +58,11 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
         self.assertEqual(result["equity_curve"][2]["cash"], 1000)
         self.assertEqual(result["equity_curve"][3]["cash"], 1500)
 
+    def test_risk_limit_percentages_are_normalized_before_arithmetic(self):
+        result = self.run_ledger(risk_limits={"max_position_pct": "0.5", "max_sector_pct": "0.8"})
+        self.assertEqual(result["risk_limits"]["max_position_pct"], 0.5)
+        self.assertEqual(result["risk_limits"]["max_sector_pct"], 0.8)
+
     def test_unverified_and_lookahead_rejected(self):
         trade = self.trade("buy-1", "BUY", self.days[1], self.days[3], 1, 10)
         trade["status"] = "unverified"

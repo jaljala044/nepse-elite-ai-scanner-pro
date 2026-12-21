@@ -32,6 +32,7 @@ class EMA955ColabRunnerContractTests(unittest.TestCase):
         self.assertEqual(manifest["source_pr"], 624)
         self.assertEqual(manifest["source_branch"], SOURCE_BRANCH)
         self.assertEqual(manifest["source_commit"], PINNED_COMMIT)
+        self.assertEqual(manifest["source_pr"], 789)
         self.assertEqual(manifest["colab_execution_status"], "NOT_EXECUTED")
         self.assertEqual(manifest["real_data_status"], "BLOCKED_REAL_DATA")
         self.assertEqual(manifest["real_data_reviewed_rows"], 0)

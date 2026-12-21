@@ -1042,8 +1042,17 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
              "symbol_count": int(s[3]) if s[3] is not None else None,
              "record_count": int(s[4]) if s[4] is not None else None}
             for s in states]
-        active = next((s for s in states if s[2] == "activated"), None)
+        activated_rows = [s for s in states if s[2] == "activated"]
+        if len(activated_rows) > 1:
+            out["active_generation"] = None
+            out["active_generation_status"] = "ambiguous_multiple_activated_generations"
+            out["active_generation_candidates"] = [s[0] for s in activated_rows]
+            out["status"] = "UNAVAILABLE"
+            out["reason"] = "multiple_activated_generations"
+            return out
+        active = activated_rows[0] if activated_rows else None
         if active is not None:
+            out["active_generation_status"] = "single_current_generation"
             out["active_generation"] = active[0]
             gid = active[0]
             sym_expr = ("CASE WHEN security_id LIKE 'NEPSE:%' THEN "

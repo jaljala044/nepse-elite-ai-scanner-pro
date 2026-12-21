@@ -374,6 +374,14 @@ class TestM89Acceptance(StoreFixture):
         self.assertEqual(snap["freshness"]["status"], "STALE")
         self.assertFalse(snap["freshness"]["production_eligible"])
 
+    def test_producer_lag_is_stale_even_when_cutoff_is_latest_calendar_session(self):
+        snap = self.store.snapshot(decision_date="2026-12-01")
+        self.assertEqual(snap["freshness"]["expected_completed_session"],
+                         "2026-12-01")
+        self.assertEqual(snap["freshness"]["latest_producer_decision_date"],
+                         "2026-11-27")
+        self.assertEqual(snap["freshness"]["status"], "STALE")
+
     def test_g_historical_snapshot_labelled_historical(self):
         snap = self.store.snapshot(decision_date="2026-11-26")
         self.assertEqual(snap["freshness"]["status"], "HISTORICAL")

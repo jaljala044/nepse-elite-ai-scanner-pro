@@ -1,0 +1,14 @@
+{
+  "schema": "nepse_official_holiday_metadata.v1",
+  "source": "https://www.nepalstock.com.np/holiday-listing",
+  "request": "GET /api/nots/holiday/list?year=2026",
+  "captured_at_utc": "2026-12-21T19:19:46Z",
+  "http_status": 200,
+  "content_type": "application/json",
+  "record_count": 41,
+  "response_byte_length": 4932,
+  "response_sha256": "dd1777e3c61623048e00dc170d860659b14b8821ffabff8338002ccafdb2ea8f",
+  "raw_content_retained": false,
+  "reason": "NEPSE Terms of Use require prior written permission for electronic storage of site content.",
+  "permission_status": "not obtained"
+}

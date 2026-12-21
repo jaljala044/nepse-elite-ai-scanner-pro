@@ -10,3 +10,11 @@ class CohortTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["confluence"]["state"],"ALIGNED")
         self.assertEqual(audit_cohort(result)["complete_decisions"],1)
         with self.assertRaises(ValueError): run_common_cohort([d,d],adapters)
+
+    def test_unknown_direction_coverage_is_case_insensitive(self):
+        cohort={"rows":[{"reviews":{m:{"direction":"BULLISH"} for m in METHODS}}]}
+        cohort["rows"][0]["reviews"]["MASTER"]["direction"]="unknown"
+        result=audit_cohort(cohort)
+        self.assertEqual(result["coverage"]["master"]["unknown"],1)
+        self.assertEqual(result["complete_decisions"],0)
+        self.assertEqual(result["complete_fraction"],0)

@@ -8,6 +8,7 @@ from .unified_portfolio_event_engine import _available, _day
 def replay_lot_dividends(*,lots,sales,actions,sessions,assessment_time):
     now=_time(assessment_time)
     market_tz=ZoneInfo("Asia/Kathmandu")
+    market_date=now.astimezone(market_tz).date()
     as_of_market_date=now.astimezone(market_tz).date()
     days=[_day(d,"session") for d in sessions]
     if days!=sorted(set(days)) or not days or as_of_market_date not in days:
@@ -44,7 +45,7 @@ def replay_lot_dividends(*,lots,sales,actions,sessions,assessment_time):
                     remaining[allocation["lot_id"]]-=allocation["quantity"]
         amount=sum(remaining.values())*_amount(action["cash_per_share"])
         result.append(dict(action_id=aid,symbol=symbol,record_date=record.isoformat(),payment_date=payment.isoformat(),
-            lot_entitlements=remaining,gross_dividend=str(amount),status="PAYMENT_DUE_OR_PAST_UNCONFIRMED" if payment<=now.date() else "PENDING",
+            lot_entitlements=remaining,gross_dividend=str(amount),status="PAYMENT_DUE_OR_PAST_UNCONFIRMED" if payment<=market_date else "PENDING",
             spendable_cash_credit="0"))
     return dict(entitlements=result,production_eligible=False,limitations=[
         "Caller-attested complete lot and sale history, no intervening non-dividend corporate actions.",

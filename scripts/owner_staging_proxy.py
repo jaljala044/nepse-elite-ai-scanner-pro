@@ -5,7 +5,7 @@ Sits in front of the FastAPI app running with NEPSE_DEPLOYMENT_MODE=private.
 - HTTP Basic auth (PBKDF2-SHA256, credentials supplied via env).
 - Injects the trusted-proxy headers the app's private gate requires.
 - Enforces READ-ONLY for the staging subject: only GET/HEAD/OPTIONS plus
-  read-compute POST endpoints (/v1/scan, /v1/research/*) are forwarded.
+  an explicit allowlist of read-compute POST endpoints are forwarded.
   All other mutating methods/paths are rejected at the proxy, so owner
   review cannot modify portfolios, watchlists, imports or ingestion even
   though the app would otherwise accept authenticated writes.
@@ -34,8 +34,31 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-READ_COMPUTE_POST_PREFIXES = ("/v1/research/",)
-READ_COMPUTE_POST_EXACT = {"/v1/scan"}
+READ_COMPUTE_POST_EXACT = {
+    "/v1/scan",
+    "/v1/research/broker-context",
+    "/v1/research/broker-leaderboards",
+    "/v1/research/broker-mode",
+    "/v1/research/unified-broker-confluence",
+    "/v1/research/broker-concentration",
+    "/v1/research/broker-context-rotation",
+    "/v1/research/broker-ledger-profiles",
+    "/v1/research/market-health",
+    "/v1/research/broker-dashboard",
+    "/v1/research/backtest-dashboard",
+    "/v1/research/early-signals",
+    "/v1/research/trade-plan",
+    "/v1/research/risk-gates",
+    "/v1/research/horizon-screen",
+    "/v1/research/investment-review",
+    "/v1/research/idpat",
+    "/v1/research/idpat/gate-readiness",
+    "/v1/research/broker-patterns",
+    "/v1/research/index-intelligence",
+    "/v1/research/sector-rotation",
+    "/v1/research/sector-confluence",
+    "/v1/research/canonical-history/backtest",
+}
 HOP_BY_HOP = {
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailers", "transfer-encoding", "upgrade", "host", "content-length",
@@ -98,8 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         if method in ("GET", "HEAD", "OPTIONS"):
             return True
         if method == "POST":
-            return path in READ_COMPUTE_POST_EXACT or \
-                path.startswith(READ_COMPUTE_POST_PREFIXES)
+            return path in READ_COMPUTE_POST_EXACT
         return False
 
     # -- proxy -----------------------------------------------------------
@@ -118,7 +140,9 @@ class Handler(BaseHTTPRequestHandler):
         conn = http.client.HTTPConnection(host, int(port or 80), timeout=120)
         headers = {
             k: v for k, v in self.headers.items()
-            if k.lower() not in HOP_BY_HOP and k.lower() != "authorization"
+            if k.lower() not in HOP_BY_HOP
+            and k.lower() not in {"authorization", "x-nepse-subject",
+                                  "x-nepse-proxy-secret"}
         }
         headers["X-Nepse-Proxy-Secret"] = os.environ["NEPSE_PROXY_SECRET"]
         headers["X-Nepse-Subject"] = os.environ.get(

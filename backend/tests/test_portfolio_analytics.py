@@ -100,7 +100,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         })
         dash = analytics.portfolio_dashboard(self.owner, self.pid, marks=marks,
                                              record_provider=provider,
-                                             as_of="2026-11-30",
+                                             as_of="2026-11-28",
                                              **self._ekwargs())
         positions = {p["symbol"]: p for p in dash["positions"]}
         self.assertEqual(positions["NABIL"]["valuation_status"], "verified_mark_supplied")

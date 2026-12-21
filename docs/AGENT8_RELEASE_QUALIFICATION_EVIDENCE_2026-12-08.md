@@ -57,7 +57,13 @@ Three findings, all addressed within the three modified files:
 
 ## Temporary validation stack (2026-12-17)
 
-PR #623 is temporarily based on PR #717 head `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4` so its combined merge tree includes the Agent 3 portfolio fixture correction without copying those test changes into the Agent 8 branch. This is a validation dependency only: neither PR is merged. Once PR #717 is accepted and merged into `agent9/final-application-integration`, retarget PR #623 back to that integration branch and rerun exact-head CI. Do not treat the pre-retarget 15-failure runs as results for the stacked tree.
+PR #717 was merged into `agent9/final-application-integration` at
+`de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. PR #623 has been retargeted
+to that accepted integration branch; it no longer depends on the temporary
+PR #717 base. Current PR #623 head is
+`64b879bda1464a15f59952a143977e83f3e3d49a`, with 5/5 hosted workflow
+groups successful on that exact head. Fresh CodeRabbit review and Agent 7's
+original 40-item independent acceptance remain outstanding.
 
 ## Record-level admission blockers (canonical ledger rel-2026-12-05a)
 
@@ -132,8 +138,10 @@ identity master absent (92 codes, no master), market-index coverage
   `published_at` against its required explicit decision cutoff. Separate
   `authenticate_timestamp`, `check_lookahead` and `build_as_of_snapshot`
   helpers exist, but this report does not claim they form a single
-  end-to-end segment-eligibility gate. `point_in_time=UNVERIFIED` on all
-  ledger rows means no record can currently satisfy PIT-gated consumers.
+  end-to-end segment-eligibility gate. The `eligible_as_of` helper checks
+  `available_at` against the cutoff only; it does not enforce the ledger's
+  `point_in_time` label. `point_in_time=UNVERIFIED` on all ledger rows
+  means no record can currently satisfy PIT-gated consumers.
 - CA certification: `ca_clearance=UNVERIFIED` on all rows →
   `adjusted_series_eligible=UNVERIFIED`; adjusted series cannot feed
   scoring/backtesting.

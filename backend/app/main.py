@@ -1073,16 +1073,17 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                 out["loaded_price_bars"], out["latest_session"] = \
                     int(r[0]), str(r[4]) if r[4] is not None else None
                 out["symbols_with_price_history_all"] = int(r[1])
-                out["symbols_with_price_history"] = int(
-                    r[2] if cand_filter else r[1])
+                out["symbols_with_price_history"] = (
+                    int(r[2]) if cand_filter else None)
                 out["restricted_or_quarantined"] = int(r[3])
-            r = q("SELECT count(*), count(*) FILTER "
-                  "(WHERE eligibility_status = 'ELIGIBLE' OR "
-                  "certification_status = 'ADMITTED_FOR_RESEARCH') "
+            r = q("SELECT count(*), "
+                  "count(*) FILTER (WHERE eligibility_status = 'ELIGIBLE'), "
+                  "count(*) FILTER (WHERE certification_status = "
+                  "'ADMITTED_FOR_RESEARCH' AND eligibility_status <> 'ELIGIBLE') "
                   "FROM gen_certification WHERE generation_id = ?", [gid])
             if r:
-                out["certification_rows"], out["eligible_records"] = \
-                    int(r[0]), int(r[1])
+                out["certification_rows"], out["eligible_records"], \
+                    out["generation_audit_rows"] = int(r[0]), int(r[1]), int(r[2])
             r = q("SELECT count(*) FROM gen_turnover_extensions "
                   "WHERE generation_id = ?", [gid])
             if r:
@@ -1199,7 +1200,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                             out[key] = int(r[0])
             # Fallback: legacy interactive-upload table (only when no
             # generation store reported price history).
-            if out["symbols_with_price_history"] is None:
+            if (out["active_generation"] is None
+                    and out["symbols_with_price_history"] is None):
                 cand_filter = sym_in("upper(symbol)") if cands else None
                 r = q("SELECT count(*), count(distinct upper(symbol)), "
                       "count(distinct upper(symbol))"
@@ -1210,8 +1212,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                     out["loaded_price_bars"], out["latest_session"] = \
                         int(r[0]), str(r[3]) if r[3] is not None else None
                     out["symbols_with_price_history_all"] = int(r[1])
-                    out["symbols_with_price_history"] = int(
-                        r[2] if cand_filter else r[1])
+                    out["symbols_with_price_history"] = (
+                        int(r[2]) if cand_filter else None)
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(
@@ -1356,9 +1358,11 @@ def universe_symbols():
     import csv as _csv
     import os as _os
     from pathlib import Path as _P
-    loaded = set(DATA.keys())
+    # DATA is the interactive CSV-upload store, not the active
+    # certified/research generation. Report it only as upload evidence.
+    interactive_loaded = set(DATA.keys())
     if EQUITY_UNIVERSE:
-        loaded &= set(EQUITY_UNIVERSE["symbols"])
+        interactive_loaded &= set(EQUITY_UNIVERSE["symbols"])
     held_reasons: dict[str, list[str]] = {}
     try:
         import duckdb as _dd
@@ -1386,23 +1390,26 @@ def universe_symbols():
     entries = []
     for r in rows:
         sym = r["symbol"]
-        has = sym in loaded
+        has_upload = sym in interactive_loaded
         entries.append({
             "symbol": sym,
             "name": r.get("security_name"),
             "sector": r.get("sector"),
             "security_id": r.get("security_id"),
-            "price_history": "loaded" if has else "candidate_only",
+            "price_history": "unknown",
+            "active_generation_history": "UNKNOWN",
+            "interactive_upload_history": has_upload,
             "held_reasons": held_reasons.get(sym, []),
-            "note": None if has else
-                    "no_admitted_price_history_in_active_generation",
+            "note": "interactive_upload_history_is_not_active_generation_coverage",
         })
     for sym in sorted(set(DATA.keys()) - manifest_syms):
         entries.append({
             "symbol": sym, "name": None, "sector": None,
-            "security_id": None, "price_history": "loaded",
+            "security_id": None, "price_history": "unknown",
+            "active_generation_history": "UNKNOWN",
+            "interactive_upload_history": True,
             "held_reasons": held_reasons.get(sym, []),
-            "note": "loaded_but_not_in_candidate_manifest",
+            "note": "interactive_upload_outside_candidate_manifest",
         })
     entries.sort(key=lambda e: e["symbol"])
     return {
@@ -1410,10 +1417,9 @@ def universe_symbols():
         "research_only": True,
         "production_eligible": False,
         "count": len(entries),
-        "loaded_count": sum(1 for e in entries
-                            if e["price_history"] == "loaded"),
-        "candidate_only_count": sum(1 for e in entries
-                                    if e["price_history"] == "candidate_only"),
+        "interactive_upload_loaded_count": sum(
+            1 for e in entries if e["interactive_upload_history"]),
+        "active_generation_history_status": "UNKNOWN",
         "symbols": entries,
     }
 
@@ -1695,16 +1701,24 @@ def live_floorsheet(symbol: str, date: str | None = None):
 def live_history(symbol: str):
     """Certified bars + provisional floorsheet-derived bars, separate."""
     from . import live_market
-    rows = DATA.get(symbol.upper())
-    if rows is None:
-        # Candidate equities without admitted price history still get a
-        # profile: provisional floorsheet/intraday rows only, certified
-        # array stays empty. Unknown symbols remain 404.
+    uploaded_rows = DATA.get(symbol.upper())
+    if uploaded_rows is None:
         cand = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
         if symbol.upper() not in cand:
             raise HTTPException(404, "Symbol not found")
-        rows = []
-    return live_market.live_history(symbol, rows)
+        uploaded_rows = []
+    # CSV uploads in DATA have no certification producer receipt. Never
+    # forward them through the certified_rows parameter.
+    result = live_market.live_history(symbol, [])
+    result["uploaded_unverified_rows"] = [
+        {**row, "data_class": "interactive_upload_unverified"}
+        for row in uploaded_rows if isinstance(row, dict)]
+    result["uploaded_unverified_row_count"] = len(
+        result["uploaded_unverified_rows"])
+    result["certified_rows"] = []
+    result["latest_certified_session"] = None
+    result["certified"] = False
+    return result
 
 
 @app.get("/v1/data/{symbol}")

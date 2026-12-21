@@ -54,6 +54,19 @@ def simulate(symbol, rows, observations, *, reviewed, sessions, settlement_days,
         r=indexed.get(d)
         if r is None or is_quarantined(r):
             return None,None
+        typed_eligibility = str(r.get("eligibility_status") or "").strip().upper()
+        if typed_eligibility in {"QUARANTINED", "BLOCKED", "REJECTED",
+                                 "WITHHELD", "INELIGIBLE"}:
+            return None, None
+        raw_flags = r.get("restriction_flags")
+        if isinstance(raw_flags, str):
+            try:
+                import json
+                raw_flags = json.loads(raw_flags)
+            except (TypeError, ValueError):
+                return None, None
+        if raw_flags not in (None, [], ()):
+            return None, None
         if qkeys is not None and (symbol.strip().upper(), str(d)) in qkeys:
             return None,None
         cutoff=datetime.combine(d,time.max,ZoneInfo("Asia/Kathmandu")).isoformat()

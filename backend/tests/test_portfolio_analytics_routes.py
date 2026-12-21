@@ -197,7 +197,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
                          headers=self.headers,
                          json={"channel": "email", "destination": "a@example.com"})
         self.client.post(f"/v1/portfolios/{self.pid}/alerts", headers=self.headers,
-                         json={"alert_type": "price_above", "symbol": "NABIL",
+                         json={"alert_type": "price", "symbol": "NABIL",
                                "params": {"threshold": "100"}})
         rid = self._seed_admitted_mark("NABIL", "200")
         evaluated = self.client.post(

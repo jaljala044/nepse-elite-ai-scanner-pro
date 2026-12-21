@@ -576,12 +576,20 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_paths_must_be_absolute")
     if config.is_symlink() or not config.is_file():
         raise ValueError("rotation_config_must_be_regular_file")
+    if config.resolve(strict=True) != config:
+        raise ValueError("rotation_config_must_be_canonical_file")
     if stat.S_IMODE(config.stat().st_mode) & 0o077:
         raise ValueError("rotation_config_must_be_private")
     if root.resolve(strict=True) != root or not root.is_dir():
         raise ValueError("rotation_root_must_be_canonical_directory")
     if stat.S_IMODE(root.stat().st_mode) & 0o077:
         raise ValueError("rotation_root_must_be_private")
+    try:
+        config.resolve(strict=True).relative_to(root)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("rotation_config_must_be_outside_rotation_root")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
     if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:

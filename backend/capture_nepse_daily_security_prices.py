@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -18,6 +19,22 @@ ID_KEYS = ("securityId", "security_id", "id")
 VOLUME_KEYS = ("totalTradedQuantity", "total_traded_quantity", "volume")
 TURNOVER_KEYS = ("totalTradedValue", "total_traded_value", "turnover")
 TRADE_KEYS = ("totalTrades", "total_trades", "totalTransactions")
+OHLC_KEYS = {
+    "open": ("openPrice", "open", "openingPrice", "open_price"),
+    "high": ("highPrice", "high", "maxPrice", "high_price"),
+    "low": ("lowPrice", "low", "minPrice", "low_price"),
+    "close": ("closePrice", "close", "closingPrice", "close_price"),
+}
+
+
+def _decimal(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return parsed if parsed.is_finite() else None
 
 
 def _rows_from_payload(payload: object) -> tuple[list, dict]:
@@ -68,6 +85,28 @@ def analyze_daily_payload(payload: object, requested_date: str) -> dict:
         if symbol in symbols:
             duplicates.append(symbol)
         symbols.add(symbol)
+
+        ohlc_fields = {
+            field: next((key for key in aliases if key in row and row[key] is not None), None)
+            for field, aliases in OHLC_KEYS.items()
+        }
+        if any(ohlc_fields.values()):
+            values = {
+                field: _decimal(row.get(source)) if source else None
+                for field, source in ohlc_fields.items()
+            }
+            if any(value is None or value <= 0 for value in values.values()):
+                invalid.append({
+                    "row_index": index, "reason": "invalid_or_partial_ohlc_fields",
+                    "field_map": ohlc_fields,
+                })
+            elif (values["high"] < max(values["open"], values["low"], values["close"])
+                  or values["low"] > min(values["open"], values["high"], values["close"])
+                  or values["low"] > values["high"]):
+                invalid.append({
+                    "row_index": index, "reason": "invalid_ohlc_geometry",
+                    "ohlc": {field: str(value) for field, value in values.items()},
+                })
     total_pages = page.get("total_pages")
     total_elements = page.get("total_elements")
     pagination_incomplete = (

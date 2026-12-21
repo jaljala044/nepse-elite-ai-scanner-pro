@@ -1,12 +1,13 @@
 """Conservative cohort admission; never automatically shifts dates."""
 from .scanner_calendar_audit import candidate
 from .corporate_action_trade_plan import _time
-from .unified_portfolio_event_engine import _available
+from .unified_portfolio_event_engine import _available, _day
 from zoneinfo import ZoneInfo
 
 def reconcile_dates(rows,session_evidence,assessment_time):
     cutoff=_time(assessment_time)
     market_tz=ZoneInfo("Asia/Kathmandu")
+    cutoff_day=cutoff.astimezone(market_tz).date()
     accepted=[]; quarantined=[]; seen=set()
     for row in rows:
         key=(row["symbol"],row["date"])
@@ -22,8 +23,10 @@ def reconcile_dates(rows,session_evidence,assessment_time):
             elif row.get("status")!="verified" or not row.get("available_at") or not row.get("source_id"): reason="missing_row_provenance"
             else:
                 _available(row,cutoff,"bar")
-                row_day=_time(row["date"]+"T00:00:00+05:45").date()
-                if _time(row["available_at"]).astimezone(market_tz).date()<row_day:
+                row_day=_day(row["date"],"bar_date")
+                if row_day>cutoff_day:
+                    reason="future_bar_session"
+                elif _time(row["available_at"]).astimezone(market_tz).date()<row_day:
                     reason="bar_available_before_session"
         if reason: quarantined.append(dict(symbol=key[0],date=key[1],reason=reason,candidate_weekday=candidate(key[1])))
         else: accepted.append(row)

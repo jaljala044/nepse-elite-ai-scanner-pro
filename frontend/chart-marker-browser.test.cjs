@@ -16,6 +16,10 @@ function fixtureBucket(day,frame){if(frame==="monthly")return day.slice(0,7);con
 function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count);const grouped=new Map();for(const row of rows){const key=fixtureBucket(row.date,frame),old=grouped.get(key);if(old){old.high=Math.max(old.high,row.high);old.low=Math.min(old.low,row.low);old.close=row.close;old.volume+=row.volume;old.date=row.date;}else grouped.set(key,{...row});}return [...grouped.values()].slice(0,-1).slice(-count);}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
+ if(url.pathname==="/v1/universe"){
+  res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});
+  return res.end(JSON.stringify({manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:3,symbols:["NABIL","COLLISION","NEAR"]}));
+ }
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
  if(["NABIL","COLLISION","NEAR"].includes(url.pathname.split("/").at(-1))){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
@@ -32,6 +36,7 @@ async function main(){
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await page.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   const zoom=page.locator("#chart-count");
@@ -139,6 +144,7 @@ async function main(){
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const pageMobile=await mobile.newPage();pageMobile.on("pageerror",e=>errors.push(e.message));
   await pageMobile.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await pageMobile.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
   await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-load").click();
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   await verify(pageMobile,"daily",80);

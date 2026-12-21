@@ -155,12 +155,20 @@ def main():
 
     # ---- activation with concurrent readers ------------------------------
     readers_ok = []
+    worker_errors = []
     stop = threading.Event()
 
     def reader():
-        while not stop.is_set():
-            r = storage.get_generation_data(gen)
-            readers_ok.append(r.get("status") in ("ok", "not_activated"))
+        reads = 0
+        try:
+            while not stop.is_set():
+                r = storage.get_generation_data(gen)
+                reads += 1
+                readers_ok.append(r.get("status") in ("ok", "not_activated"))
+            if reads == 0:
+                worker_errors.append("reader_completed_without_observation")
+        except BaseException as exc:
+            worker_errors.append(f"reader:{type(exc).__name__}:{exc}")
 
     threads = [threading.Thread(target=reader, daemon=True)
                for _ in range(8)]
@@ -170,7 +178,10 @@ def main():
     a_results = []
 
     def activator():
-        a_results.append(storage.activate_generation(rel, gen))
+        try:
+            a_results.append(storage.activate_generation(rel, gen))
+        except BaseException as exc:
+            worker_errors.append(f"activator:{type(exc).__name__}:{exc}")
 
     ats = [threading.Thread(target=activator) for _ in range(4)]
     for t in ats:
@@ -183,11 +194,14 @@ def main():
 
     statuses = {r["status"] for r in a_results}
     check("concurrent_activate_safe",
-          statuses <= {"activated", "already_activated"}
+          len(a_results) == len(ats) and not worker_errors
+          and statuses <= {"activated", "already_activated"}
           and "activated" in statuses,
-          f"statuses={statuses}")
-    check("readers_never_crashed", all(readers_ok) and readers_ok,
-          f"reads={len(readers_ok)}")
+          f"results={len(a_results)}/{len(ats)} statuses={statuses} errors={worker_errors}")
+    check("readers_never_crashed", not worker_errors
+          and len(readers_ok) == sum(1 for _ in readers_ok)
+          and bool(readers_ok) and all(readers_ok),
+          f"reads={len(readers_ok)} errors={worker_errors}")
 
     # activated readback
     d = storage.get_generation_data(gen, "AAA")
@@ -220,6 +234,12 @@ def main():
     rb2 = storage.rollback_generation(rel, gen)
     check("rollback_idempotent", rb2["status"] == "already_rolled_back")
 
+    # Re-import after rollback must remain idempotent and must not silently
+    # reactivate the rolled-back generation.
+    p4 = storage.persist_generation(loaded)
+    check("reimport_after_rollback_idempotent",
+          p4.get("status") == "already_imported", p4.get("status"))
+
     # generation rows preserved for audit
     c = connect()
     n = c.execute("SELECT COUNT(*) FROM gen_historical_ohlcv "
@@ -235,18 +255,21 @@ def main():
     # ---- restart recovery (fresh interpreter) -----------------------------
     code = (
         "import os,sys;"
-        f"os.environ['NEPSE_API_DATABASE']={str(db_path)!r};"
-        "sys.path.insert(0,'" + str(REPO / "backend") + "');"
+        "backend,db_path,generation_id=sys.argv[1:4];"
+        "os.environ['NEPSE_API_DATABASE']=db_path;"
+        "sys.path.insert(0,backend);"
         "from app import storage;"
         "from app.database import connect;"
         "con=connect();"
-        f"row=con.execute(\"SELECT status FROM generation_state "
-        f"WHERE generation_id='{gen}'\").fetchone();"
+        "row=con.execute('SELECT status FROM generation_state "
+        "WHERE generation_id=?',[generation_id]).fetchone();"
         "con.close();"
-        "d=storage.get_generation_data('" + gen + "');"
+        "d=storage.get_generation_data(generation_id);"
         "print(row[0] if row else 'MISSING', d['status'])")
-    out = subprocess.run([sys.executable, "-c", code],
-                         capture_output=True, text=True, timeout=120)
+    out = subprocess.run(
+        [sys.executable, "-c", code, str(REPO / "backend"),
+         str(db_path), str(gen)],
+        capture_output=True, text=True, timeout=120)
     line = out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
     check("restart_recovery", line == "rolled_back not_activated",
           f"stdout={line!r} stderr={out.stderr[-200:]!r}")

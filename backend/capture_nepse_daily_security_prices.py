@@ -86,19 +86,38 @@ def analyze_daily_payload(payload: object, requested_date: str) -> dict:
             duplicates.append(symbol)
         symbols.add(symbol)
 
-        ohlc_fields = {
-            field: next((key for key in aliases if key in row and row[key] is not None), None)
+        # Distinguish an absent OHLC schema from explicitly published nulls.
+        # Validate every present alias; selecting only the first can conceal
+        # contradictory or malformed prices in the same source row.
+        present_aliases = {
+            field: [key for key in aliases if key in row]
             for field, aliases in OHLC_KEYS.items()
         }
-        if any(ohlc_fields.values()):
-            values = {
-                field: _decimal(row.get(source)) if source else None
-                for field, source in ohlc_fields.items()
+        if any(present_aliases.values()):
+            ohlc_fields = {
+                field: aliases[0] if aliases else None
+                for field, aliases in present_aliases.items()
             }
-            if any(value is None or value <= 0 for value in values.values()):
+            parsed_aliases = {
+                field: [_decimal(row[key]) for key in aliases]
+                for field, aliases in present_aliases.items()
+            }
+            values = {
+                field: prices[0] if prices else None
+                for field, prices in parsed_aliases.items()
+            }
+            if any(
+                not prices or any(price is None or price <= 0 for price in prices)
+                for prices in parsed_aliases.values()
+            ):
                 invalid.append({
                     "row_index": index, "reason": "invalid_or_partial_ohlc_fields",
                     "field_map": ohlc_fields,
+                })
+            elif any(len(set(prices)) != 1 for prices in parsed_aliases.values()):
+                invalid.append({
+                    "row_index": index, "reason": "conflicting_ohlc_aliases",
+                    "field_map": present_aliases,
                 })
             elif (values["high"] < max(values["open"], values["low"], values["close"])
                   or values["low"] > min(values["open"], values["high"], values["close"])

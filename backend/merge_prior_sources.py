@@ -247,7 +247,10 @@ def main() -> int:
             cm[mk] = (top.get("canonical_metrics") or {})[mk]
             tp = (top.get("metric_provenance") or {}).get(mk)
             if tp:
-                prov[mk] = tp
+                prov[mk] = dict(tp)
+                prov[mk]["available_at"] = donor_utc.isoformat()
+                prov[mk]["source_sha256"] = top.get("source_sha256")
+                prov[mk]["payload_path"] = top.get("payload_path")
             metric_sources[mk] = top.get("source")
             # Record the exact donor artifact and conservatively advance
             # record-level availability so downstream PIT consumers cannot

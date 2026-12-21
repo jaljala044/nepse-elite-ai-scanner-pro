@@ -46,6 +46,8 @@ assert.ok(
 
 assert.equal(html.split('href="phase1-shell.css"').length - 1, 1, "Phase 1 stylesheet must be loaded exactly once");
 assert.equal(html.split('src="phase1-shell.js"').length - 1, 1, "Phase 1 shell script must be loaded exactly once");
+for (const id of ["chart-zoom-in", "chart-zoom-out", "chart-zoom-reset", "chart-zoom-status"]) assert.ok(html.includes('id="' + id + '"'), "chart zoom control missing #" + id);
+assert.ok(chart.includes("function zoomBy") && chart.includes("function resetZoom"), "chart zoom handlers must exist");
 assert.equal(html.split('src="broker-layouts.js"').length - 1, 1, "Broker layout module must be loaded exactly once");
 for (const id of ["broker-layout-name", "broker-layout-save", "broker-layout-list", "broker-layout-load", "broker-layout-delete", "broker-layout-status"]) {
   assert.ok(html.includes('id="' + id + '"'), "broker research layout control is missing #" + id);

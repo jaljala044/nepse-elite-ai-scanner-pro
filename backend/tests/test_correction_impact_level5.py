@@ -446,11 +446,14 @@ class TestStagedOnlyMode(unittest.TestCase):
         self.assertEqual(out["admitted_records"], 0)
 
     def test_unreadable_correction_ledger_blocks_staged_mode(self):
+        import hashlib
+        excluded_path = self._excl()
+        expected = hashlib.sha256(
+            Path(excluded_path).read_bytes()).hexdigest()
         out = ci.load_staged_corrections(
             "/nonexistent/missing-ledger.csv",
-            excluded_keys_path=self._excl(),
-            expected_excluded_sha256=__import__("hashlib").sha256(
-                open(self._excl(), "rb").read()).hexdigest())
+            excluded_keys_path=excluded_path,
+            expected_excluded_sha256=expected)
         self.assertEqual(out["status"], "BLOCKED")
         self.assertEqual(out["records"], [])
 

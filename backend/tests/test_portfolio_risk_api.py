@@ -17,6 +17,24 @@ class PortfolioRiskApiTests(unittest.TestCase):
         self.assertEqual(result["alerts"][0]["action"],"HOLD_REVIEW")
         self.assertEqual(result["broker_intelligence_status"],"UNKNOWN")
         self.assertFalse(result["live_notifications_enabled"])
+    def test_event_ledger_route_accepts_risk_limits_on_both_aliases(self):
+        payload = {
+            "initial_cash": 1000,
+            "initial_holdings": {"AAA": {"quantity": 10, "average_cost": 10}},
+            "trades": [], "corporate_actions": [],
+            "price_rows_by_symbol": {"AAA": [{"date": "2025-01-01", "close": 10},
+                                             {"date": "2025-01-02", "close": 10}]},
+            "portfolio_sessions": ["2025-01-01", "2025-01-02"],
+            "as_of_date": "2025-01-02",
+            "evidence_cutoff": "2025-01-02T15:00:00+05:45",
+            "risk_limits": {"max_position_pct": "0.5"},
+        }
+        for path in ("/v1/research/portfolio/event-ledger",
+                     "/v1/research/portfolio/unified-event-ledger"):
+            response = self.client.post(path, json=payload)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["risk_limits"]["max_position_pct"], 0.5)
+
     def test_invalid_snapshot(self):
         response=self.client.post("/v1/research/portfolio/risk-review",json={
             "snapshot":{},"limits":{},"assessment_time":"2025-01-02T15:00:00+05:45"})

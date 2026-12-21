@@ -38,3 +38,12 @@ This recording is a separately identified screen-recording archive. This receipt
 ## Evidence source
 
 Project owner supplied the macOS Terminal output showing file paths, `rsync` completion, source and destination SHA-256 values, and the successful equality check on 2026-12-07.
+
+
+## Evidence traceability status
+
+- **Classification:** owner-reported local terminal evidence; not independently repository-verified.
+- **Retrievable transcript reference:** not currently available in this repository or connected evidence workspace.
+- **What is preserved here:** source and destination paths, reported transfer size, matching SHA-256, and the owner's stated verification result.
+- **What is not preserved:** the original terminal transcript bytes, command output file, timestamped screenshot, or an independently retrievable archive receipt.
+- **Disposition:** the checksum claim remains owner-reported. This PR does not claim independent re-verification. The CodeRabbit traceability finding remains open until the original terminal transcript (or an independently retrievable signed evidence artifact) is attached to the project evidence store and linked here. The external volume itself is not accessible to this GitHub-only execution context.

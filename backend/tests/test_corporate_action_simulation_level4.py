@@ -68,13 +68,14 @@ class TestCorporateActionSimulation(unittest.TestCase):
 
     def test_reverse_split_fractional_cash_in_lieu(self):
         # 10 sh @ cost 5000, 1-for-4 reverse -> 2.5 -> 2 sh + 0.5 CIL.
-        # mark 600 -> CIL 300; kept cost = 5000*2/10 = 1000.
+        # mark 600 -> CIL 300; 2 retained shares represent 8/10
+        # original shares, so retained cost basis is 4000.
         out = cal.apply_corporate_actions(
             positions=_pos(10, "5000"), cash="0",
             events=[_ev("ca3", "reverse_split", factor="4.0")],
             decision_time=DT, marks={"AAA": {EX: "600"}})
         self.assertEqual(out["positions"]["AAA"]["qty"], 2)
-        self.assertEqual(out["positions"]["AAA"]["cost"], 1000)
+        self.assertEqual(out["positions"]["AAA"]["cost"], 4000)
         self.assertEqual(out["cash"], "300")
         self.assertEqual(out["applied_events"][0]
                          ["price_adjustment_factor"], "4")

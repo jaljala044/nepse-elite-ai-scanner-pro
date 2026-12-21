@@ -280,7 +280,7 @@ class CorrectionImpactTests(unittest.TestCase):
             events=[_ev()], decision_time=CUT)
         self.assertEqual(r["status"], "NOT_COMPUTABLE")
         self.assertEqual(r["reason"],
-                         "no_bound_verified_corrections")
+                         "inline_corrections_unbound_to_verified_ledger")
         self.assertEqual(r["corrections_rejected"], 1)
 
     def test_inline_values_never_authorize_correction_delta(self):

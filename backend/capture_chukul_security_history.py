@@ -39,24 +39,30 @@ def _first_last_bar(payload: object) -> tuple[str | None, str | None, int]:
     if not isinstance(payload, dict):
         return None, None, 0
     times = payload.get("t")
-    if not isinstance(times, list) or not times:
+    volumes = payload.get("vol")
+    if (not isinstance(times, list) or not times
+            or not isinstance(volumes, list) or len(volumes) != len(times)):
         return None, None, 0
+    # Lifecycle first-trade evidence must use the first positive-volume bar,
+    # not merely the earliest timestamp (which may be a zero-volume placeholder).
     # Chukul timestamps are epoch seconds at ~18:15 UTC, i.e. NPT midnight of
     # the following calendar day; convert to NPT (UTC+5:45) before taking date.
     import math
     from datetime import timedelta
     npt = timezone(timedelta(hours=5, minutes=45))
     dates = []
-    for ts in times:
+    for ts, volume in zip(times, volumes):
         if (not isinstance(ts, (int, float)) or isinstance(ts, bool)
-                or not math.isfinite(ts)):
+                or not math.isfinite(ts)
+                or not isinstance(volume, (int, float)) or isinstance(volume, bool)
+                or not math.isfinite(volume) or volume <= 0):
             continue
         try:
             dates.append(datetime.fromtimestamp(ts, tz=npt).date().isoformat())
         except (OverflowError, OSError, ValueError):
             continue
     if not dates:
-        return None, None, 0
+        return None, None, len(times)
     return min(dates), max(dates), len(times)
 
 

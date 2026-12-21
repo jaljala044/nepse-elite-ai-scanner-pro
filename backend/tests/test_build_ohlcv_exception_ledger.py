@@ -168,7 +168,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(context["nepse_response_sha256"],
                          "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
         self.assertEqual(context["owner_decision"]["option"], "A")
-        self.assertEqual(context["owner_decision"]["independent_review"], "pending")
+        self.assertEqual(context["owner_decision"]["independent_review"], "approved")
         self.assertFalse(context["canonical_promotion_allowed"])
     def test_rhgcl_nepse_evidence_is_field_scoped_and_omits_open(self):
         report = report_fixture()

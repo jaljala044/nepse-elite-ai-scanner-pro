@@ -157,6 +157,16 @@ jobs:
           sudo sh -c 'echo tampered >> /tmp/bk-tampered/private/market.duckdb'
           (cd /tmp/bk-tampered && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1) \
             && { echo "ERROR: tampered backup passed"; exit 1; } || echo "tamper detection OK"
+      - name: Refuse reused backup destination without modifying valid snapshot
+        run: |
+          cp /tmp/bk-clean/MANIFEST.sha256 /tmp/manifest-before
+          if ./scripts/staging_backup.sh /tmp/bk-clean 2>/tmp/reuse.err; then
+            echo "ERROR: reused backup destination accepted"; exit 1
+          fi
+          grep -q "backup destination already exists" /tmp/reuse.err
+          cmp /tmp/manifest-before /tmp/bk-clean/MANIFEST.sha256
+          (cd /tmp/bk-clean && sha256sum -c MANIFEST.sha256)
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/health
       - name: Restore clean backup via actual script
         run: RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-clean
       - name: Verify service healthy after restore

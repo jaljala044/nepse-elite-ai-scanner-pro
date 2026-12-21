@@ -108,9 +108,14 @@ PY
 fi
 
 # ---------- BACKUP ----------
+# A backup is a new snapshot, never an in-place update. An old manifest or
+# extra payload must not survive a failed retry. Reserve the destination
+# atomically before stopping the service.
+mkdir -p -- "$(dirname -- "$BACKUP_DIR")"
+mkdir -m 0700 -- "$BACKUP_DIR" || die "backup destination already exists or cannot be created; use a fresh path"
+mkdir -m 0700 -- "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 log "stopping stack"
 "${COMPOSE[@]}" stop
-mkdir -p "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 
 # The live volume is 0700 and belongs to the app UID, not the operator.
 # Read it as the app UID and stream to an operator-owned backup directory.

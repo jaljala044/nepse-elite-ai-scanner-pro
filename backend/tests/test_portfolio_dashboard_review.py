@@ -2,6 +2,7 @@ import unittest
 from datetime import date,timedelta
 from copy import deepcopy
 from app.portfolio_dashboard_review import portfolio_dashboard_review
+from app.personalized_exit_review import review_personalized_exit
 
 class PortfolioDashboardTests(unittest.TestCase):
     def setUp(self):
@@ -101,3 +102,13 @@ class PortfolioDashboardTests(unittest.TestCase):
         args=deepcopy(self.args)
         del args["holding"]
         self.assertEqual(TestClient(app).post("/v1/research/portfolio/dashboard",json=args).status_code,422)
+
+    def test_personalized_exit_freshness_uses_nepal_local_date(self):
+        args=deepcopy(self.args)
+        args["assessment_time"]="2024-05-02T20:00:00Z"
+        args["quote"]["observed_at"]="2024-05-02T15:00:00Z"
+        args["quote"]["available_at"]="2024-05-02T15:30:00Z"
+        result=review_personalized_exit(holding=args["holding"],quote=args["quote"],
+                                        assessment_time=args["assessment_time"])
+        self.assertEqual(result["action"],"UNKNOWN")
+        self.assertIn("quote_not_same_day",result["reasons"])

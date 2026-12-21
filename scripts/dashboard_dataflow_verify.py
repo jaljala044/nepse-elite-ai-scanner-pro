@@ -168,8 +168,10 @@ def main() -> int:
 
         results = {}
 
-        def probe(name, method, path, body=None, headers=None, expect=None):
-            s, raw = req(base, method, path, body, {**AUTH, **(headers or {})})
+        def probe(name, method, path, body=None, headers=None, expect=None,
+                  *, authenticated=True, expect_http=None):
+            request_headers = {**(AUTH if authenticated else {}), **(headers or {})}
+            s, raw = req(base, method, path, body, request_headers)
             c = classify(s, raw)
             c["http"] = s
             try:
@@ -185,6 +187,8 @@ def main() -> int:
             results[name] = c
             if expect and c["verdict"] != expect:
                 c["expectation_failed"] = f"expected {expect}"
+            if expect_http is not None and s != expect_http:
+                c["expectation_failed"] = f"expected HTTP {expect_http}, got {s}"
             return c
 
         # --- seed real data through the real ingest path (multipart upload) ---
@@ -224,7 +228,8 @@ def main() -> int:
         probe("backtest_dashboard", "POST", "/v1/research/backtest-dashboard", {})
         probe("signal_freeze", "POST", "/v1/research/signal-freeze", {})
         probe("portfolio_watchlist_auth", "GET", "/v1/account/watchlist", headers=AUTH)
-        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist")
+        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist",
+              authenticated=False, expect_http=401)
         probe("portfolio_list_auth", "GET", "/v1/portfolios", headers=AUTH)
         probe("portfolio_create_auth", "POST", "/v1/portfolios",
               {"name": "agent9-verify"}, headers=AUTH)

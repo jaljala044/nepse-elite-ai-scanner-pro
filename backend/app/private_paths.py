@@ -500,9 +500,9 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     opens B, the attacker renames A back, ``lstat`` sees the original inode).
     When the platform exposes a descriptor table, the connection must also
     hold a *newly opened* descriptor whose device/inode is the verified one;
-    a connection that opened B has no such descriptor and is refused. Without
-    a descriptor table the check degrades to the inode comparison and the
-    residual is documented rather than hidden.
+    a connection that opened B has no such descriptor and is refused. If a
+    descriptor snapshot was supplied, an unavailable second snapshot also
+    fails closed. Calls without a snapshot perform pathname-only checks.
     """
     absolute = _absolute_private_path(path)
     # A replaced *parent* can redirect the final path while the leaf inode
@@ -522,7 +522,9 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     _assert_database_stat(absolute, info)
     if fds_before is not None:
         observed = _regular_descriptor_identities()
-        if observed is not None:
+        if observed is None:
+            raise PrivatePathError("SQLite post-connect descriptor attribution unavailable")
+        else:
             expected = (identity.device, identity.inode)
             # Every application database connection takes ``_CONNECT_LOCK``
             # for snapshot -> connect -> this check, so a descriptor that

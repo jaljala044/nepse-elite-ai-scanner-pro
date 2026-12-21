@@ -2023,7 +2023,10 @@ class WatchlistRequest(BaseModel):
 
 @app.get("/v1/account/watchlist")
 def account_watchlist(owner: str = Depends(principal)):
-    return {"symbols":watchlist(owner)}
+    try:
+        return {"symbols":watchlist(owner)}
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private watchlist storage unavailable") from exc
 
 @app.put("/v1/account/watchlist")
 def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(principal)):

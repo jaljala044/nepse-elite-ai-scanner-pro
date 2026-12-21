@@ -555,18 +555,26 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
         # outbox upgrade. Finish them before opening the claim transaction.
         con.commit()
         con.execute("BEGIN IMMEDIATE")
-        # Soft-deleted portfolios must stop producing notifications.
+        # Soft-deleted portfolios and disabled destinations must stop ordinary
+        # sends. Provider-pending recovery remains eligible for reconciliation.
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
             WHERE status IN ('pending','processing')
               AND COALESCE(delivery_state,'') NOT IN
                   ('provider_pending','recovery_required')
-              AND NOT EXISTS (
+              AND (NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
-                  AND p.deleted_at IS NULL)""")
+                  AND p.deleted_at IS NULL)
+                OR NOT EXISTS (
+                SELECT 1 FROM notification_preferences n
+                WHERE n.owner = notification_outbox.owner
+                  AND n.portfolio_id = notification_outbox.portfolio_id
+                  AND n.channel = notification_outbox.channel
+                  AND n.destination = notification_outbox.destination
+                  AND n.enabled = 1))""")
         clauses = [_DUE_OUTBOX]
         params: list = [moment_iso, moment_iso]
         if owner is not None:
@@ -645,6 +653,8 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             # The attempt was committed before provider invocation, including
             # when a worker dies before it can record the provider result.
             attempts = row["attempts"]
+            # Serialize the preference check and outcome update against disable/archive.
+            con.execute("BEGIN IMMEDIATE")
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
                 fields = ("simulated", "simulated", attempts, None,
@@ -676,6 +686,17 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 else:
                     skipped += 1
                 continue
+            elif con.execute("""SELECT 1 FROM notification_preferences n
+                    JOIN portfolios p ON p.id=n.portfolio_id AND p.owner=n.owner
+                    WHERE n.owner=? AND n.portfolio_id=? AND n.channel=?
+                      AND n.destination=? AND n.enabled=1 AND p.deleted_at IS NULL""",
+                    (row["owner"], row["portfolio_id"], row["channel"],
+                     row["destination"])).fetchone() is None:
+                # Definite rejection ends ambiguity. Never turn a disabled
+                # destination (or archived portfolio) into an ordinary retry.
+                fields = ("cancelled", "cancelled", attempts, None,
+                          _sanitize_error(outcome.get("error"), notification), None, None)
+                status = "cancelled"
             elif attempts >= MAX_ATTEMPTS:
                 fields = ("dead", "dead_lettered", attempts, None,
                           _sanitize_error(outcome.get("error"), notification),

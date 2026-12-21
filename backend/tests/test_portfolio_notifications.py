@@ -472,6 +472,30 @@ class PortfolioNotificationTests(unittest.TestCase):
         dispatch = notifications.dispatch_pending(owner=self.owner)
         self.assertEqual(dispatch["processed"], 0)
 
+    def test_disable_during_definite_rejection_prevents_ordinary_retry(self):
+        self._enqueue_one()
+        owner, pid = self.owner, self.pid
+        sends = []
+
+        class RejectAfterDisable:
+            def send(self, notification):
+                sends.append(notification["id"])
+                notifications.set_notification_preference(
+                    owner, pid, channel="email", destination="a@example.com",
+                    enabled=False)
+                return {"ok": False, "definite_rejection": True, "error": "rejected"}
+
+        notifications.register_adapter("email", RejectAfterDisable())
+        result = notifications.dispatch_pending(owner=owner)
+        self.assertEqual(result["retry_scheduled"], 0)
+        self.assertEqual(result["results"][0]["status"], "cancelled")
+        with service._session() as con:
+            row = con.execute("SELECT status,delivery_state,attempts,next_retry_at FROM notification_outbox").fetchone()
+            self.assertEqual(tuple(row), ("cancelled", "cancelled", 1, None))
+        later = notifications.dispatch_pending(owner=owner, now=datetime.now(timezone.utc) + timedelta(hours=1))
+        self.assertEqual(later["processed"], 0)
+        self.assertEqual(len(sends), 1)
+
     def test_deleted_portfolio_cancels_pending_on_dispatch(self):
         notifications.register_adapter("email", _OkAdapter())
         self._enqueue_one()

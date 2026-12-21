@@ -1,5 +1,6 @@
 """Hypothetical delayed exit references, not exchange fills."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from .scanner_settlement_risk import review_locked_stop
 
 def delayed_exit_reference(*,entry_date,entry_price,stop,rows,sessions,assessment_time,price_bands):
@@ -7,8 +8,10 @@ def delayed_exit_reference(*,entry_date,entry_price,stop,rows,sessions,assessmen
     result=dict(risk,exit_reference=None,exit_reference_date=None,locked_sessions=[])
     if not risk.get("subsequent_session_breaches"):
         return dict(result,exit_status="CONFIRMED_SUBSEQUENT_BREACH_REQUIRED")
+    as_of_market_date=_time(assessment_time).astimezone(ZoneInfo("Asia/Kathmandu")).date().isoformat()
     by_day={r["date"]:r for r in rows}
     for day in sessions:
+        if day>as_of_market_date: break
         if day<risk["settlement_date"]: continue
         if day not in by_day or day not in price_bands: return dict(result,exit_status="MISSING_EVIDENCE")
         r=by_day[day]; band=price_bands[day]

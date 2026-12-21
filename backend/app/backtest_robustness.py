@@ -9,6 +9,7 @@ confidence scores.
 from __future__ import annotations
 
 import json
+import math
 import random
 import statistics
 
@@ -146,7 +147,13 @@ def simulate_returns(bars: list[dict], *, cost_bps: float = 20.0,
         # close-to-next-open interval. Exclude it from both returns and n.
         if prev.get("suspended") is True or cur.get("suspended") is True:
             continue
-        if float(prev.get("volume", 1)) <= 0 or float(cur.get("volume", 1)) <= 0:
+        try:
+            prev_volume = float(prev.get("volume", 0))
+            cur_volume = float(cur.get("volume", 0))
+        except (TypeError, ValueError):
+            continue
+        if (not math.isfinite(prev_volume) or not math.isfinite(cur_volume)
+                or prev_volume <= 0 or cur_volume <= 0):
             continue
         fill = cur["open"] * (1 + slippage_bps / 10_000)
         r = (cur["close"] - fill) / fill if fill else 0.0

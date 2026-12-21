@@ -573,22 +573,6 @@ def research_apply_portfolio_corporate_actions(request: CorporateActionPortfolio
         raise HTTPException(422, str(exc)) from exc
 
 
-@app.post("/v1/research/portfolio/event-ledger")
-@app.post("/v1/research/portfolio/unified-event-ledger")
-def research_unified_portfolio_event_ledger(request: UnifiedPortfolioEventLedgerRequest):
-    """Replay caller-attested trades and corporate actions chronologically; research only."""
-    try:
-        return run_unified_portfolio_event_ledger(
-            initial_cash=request.initial_cash, initial_holdings=request.initial_holdings,
-            trades=request.trades, corporate_actions=request.corporate_actions,
-            price_rows_by_symbol=request.price_rows_by_symbol,
-            portfolio_sessions=[d.isoformat() for d in request.portfolio_sessions],
-            as_of_date=request.as_of_date.isoformat(), evidence_cutoff=request.evidence_cutoff,
-            benchmark_rows=request.benchmark_rows, benchmark_symbol=request.benchmark_symbol,
-        )
-    except (ValueError, TypeError, KeyError) as exc:
-        raise HTTPException(422, str(exc)) from exc
-
 @app.post("/v1/research/backtest/corporate-action-benchmark")
 def research_corporate_action_benchmark(request: CorporateActionBenchmarkRequest):
     """Return point-in-time adjusted OHLCV plus exact-date benchmark comparison.
@@ -911,6 +895,7 @@ class UnifiedPortfolioEventRequest(BaseModel):
 
 
 @app.post("/v1/research/portfolio/event-ledger")
+@app.post("/v1/research/portfolio/unified-event-ledger")
 def research_unified_portfolio_event_ledger(request: UnifiedPortfolioEventRequest):
     """Replay caller-attested historical events; not an execution endpoint."""
     try:

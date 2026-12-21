@@ -88,6 +88,36 @@ class LifecycleGapJoinTests(unittest.TestCase):
                 join(gaps, lifecycle, calendar, output)
             self.assertFalse(output.exists())
 
+    def test_malformed_calendar_date_fails_even_when_not_joined(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gaps, lifecycle, calendar, output = [root / name for name in
+                ("gaps.csv", "lifecycle.csv", "calendar.csv", "joined.csv")]
+            self.write_csv(gaps, ["symbol", "trade_date"], [
+                {"symbol": "ABC", "trade_date": "2020-01-01"},
+            ])
+            self.write_csv(lifecycle, ["symbol", "valid_from", "valid_from_evidence_status"], [])
+            self.write_csv(calendar, ["date", "status"], [
+                {"date": "20200102", "status": "project_accepted_open"},
+            ])
+            with self.assertRaisesRegex(ValueError, "canonical YYYY-MM-DD"):
+                join(gaps, lifecycle, calendar, output)
+            self.assertFalse(output.exists())
+
+    def test_existing_derived_column_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gaps, lifecycle, calendar, output = [root / name for name in
+                ("gaps.csv", "lifecycle.csv", "calendar.csv", "joined.csv")]
+            self.write_csv(gaps, ["symbol", "trade_date", "session_status"], [
+                {"symbol": "ABC", "trade_date": "2020-01-01", "session_status": "source_value"},
+            ])
+            self.write_csv(lifecycle, ["symbol", "valid_from", "valid_from_evidence_status"], [])
+            self.write_csv(calendar, ["date", "status"], [])
+            with self.assertRaisesRegex(ValueError, "derived output columns"):
+                join(gaps, lifecycle, calendar, output)
+            self.assertFalse(output.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 """Descriptive rotation using existing append-only broker memory."""
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _day
@@ -8,9 +9,10 @@ from .corporate_action_risk import _amount
 def compare_stored_sector_flow(*, store, broker_entity_id, previous_sessions,
                                current_sessions, sector_by_security, assessment_time):
     now = _time(assessment_time)
+    market_tz = ZoneInfo("Asia/Kathmandu")
     old = [_day(d,"session") for d in previous_sessions]
     new = [_day(d,"session") for d in current_sessions]
-    if not old or not new or len(old)!=len(new) or old!=sorted(set(old)) or new!=sorted(set(new)) or old[-1]>=new[0] or new[-1]>now.date():
+    if not old or not new or len(old)!=len(new) or old!=sorted(set(old)) or new!=sorted(set(new)) or old[-1]>=new[0] or new[-1]>now.astimezone(market_tz).date():
         raise ValueError("invalid_comparison_windows")
     if not sector_by_security or not all(sector_by_security.values()):
         raise ValueError("security_sector_mapping_required")
@@ -26,6 +28,8 @@ def compare_stored_sector_flow(*, store, broker_entity_id, previous_sessions,
             if snap.get("window")!="daily": continue
             day=_day(snap["as_of_date"],"session")
             if day not in old+new: continue
+            if _day(snap.get("last_session", snap["as_of_date"]),"last_session") != day:
+                continue
             if day in daily: raise ValueError("ambiguous_daily_snapshot")
             daily[day]=snap
         for day,snap in daily.items():

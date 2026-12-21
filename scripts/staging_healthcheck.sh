@@ -4,6 +4,7 @@
 # UNKNOWN data freshness is not a service failure, but blocks data-release readiness.
 # Loopback/VPN only — never expose output publicly.
 set -uo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 BASE="${STAGING_BASE:-http://127.0.0.1:8000}"
 DOMAIN="${STAGING_DOMAIN:-}"
@@ -34,7 +35,7 @@ ck memory_headroom bash -c "
   else exit 0; fi"
 
 if [ -f "$DATA_DIR/market.duckdb" ]; then
-  ck db_integrity python3 scripts/duckdb_validate.py "$DATA_DIR/market.duckdb"
+  ck db_integrity python3 "$SCRIPT_DIR/duckdb_validate.py" "$DATA_DIR/market.duckdb"
 else
   echo "db_integrity=SKIP (no market.duckdb at $DATA_DIR)"
 fi
@@ -45,7 +46,7 @@ fi
 if resp=$(curl -fsS --max-time 10 --connect-timeout 5 \
   -H "x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET}" \
   -H "x-nepse-subject: monitor" "$BASE/v1/research/readiness" 2>/dev/null); then
-  freshness=$(printf '%s' "$resp" | python3 scripts/staging_data_freshness.py \
+  freshness=$(printf '%s' "$resp" | python3 "$SCRIPT_DIR/staging_data_freshness.py" \
     --max-age-days "$MAX_DATA_AGE_DAYS" 2>/dev/null || true)
 else
   freshness="INVALID"

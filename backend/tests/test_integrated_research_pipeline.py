@@ -32,6 +32,12 @@ class IntegratedResearchTests(unittest.TestCase):
         result=self.request(None).json()
         self.assertEqual(result["actions"]["swing"],"UNKNOWN")
         self.assertEqual(result["frozen_signals"],[])
+    def test_future_as_of_date_cannot_be_frozen_against_prior_timestamp(self):
+        response=self.client.post("/v1/research/integrated",json=dict(
+            snapshot=self.snapshot,as_of_date="2025-01-07",
+            as_of_timestamp=self.timestamp,confirmation=self.confirmation))
+        self.assertEqual(response.status_code,422,response.text)
+
     def test_future_confirmation(self):
         self.assertEqual(self.request(dict(self.confirmation,available_at="2025-01-07T17:00:00+05:45")).status_code,422)
     def test_weak_market(self):

@@ -25,6 +25,16 @@ class NabilProbeRouteTests(unittest.TestCase):
         self.assertEqual(query["generation_id"], ["generation-2026-12-16"])
         self.assertEqual(query["release_id"], ["release-2026-12-16"])
 
+    def test_empty_generation_and_release_values_use_fail_closed_defaults(self):
+        with patch.dict(os.environ, {
+            "NEPSE_STAGING_GENERATION_ID": "",
+            "NEPSE_STAGING_RELEASE_ID": "",
+        }):
+            query = parse_qs(urlsplit(
+                probe.route_paths("2026-12-16T00:00:00Z")["daily_chart"]).query)
+        self.assertEqual(query["generation_id"], ["probe-generation"])
+        self.assertEqual(query["release_id"], ["probe-release"])
+
     def test_daily_chart_uses_nonempty_fail_closed_identity_defaults(self):
         with patch.dict(os.environ, {}, clear=True):
             query = parse_qs(urlsplit(probe.route_paths("2026-12-16T00:00:00Z")["daily_chart"]).query)

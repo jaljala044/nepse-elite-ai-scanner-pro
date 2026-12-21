@@ -404,7 +404,7 @@ class RouteContractTests(unittest.TestCase):
             self.assertEqual(j["admitted_records"], 0)
 
     def test_requested_range_filters_returned_rows(self):
-        rows = self.rows(3)
+        rows = [bar(DATES[i]) for i in range(3)]
         out = hr.assemble(
             "TEST", "100", rows, CAL, MASTER,
             cutoff="2024-01-10T23:59:00+00:00",
@@ -444,7 +444,7 @@ class RouteContractTests(unittest.TestCase):
         import tempfile, os, duckdb, json
         with tempfile.TemporaryDirectory() as td:
             db = os.path.join(td, "g.duckdb")
-            self._mkdb(db)
+            GenerationPositiveReadbackTests()._mkdb(db)
             con = duckdb.connect(db)
             con.execute("UPDATE gen_historical_ohlcv SET source_provenance=?",
                         [json.dumps({"retrieved_at_utc": "2024-01-03T00:00:00Z"})])

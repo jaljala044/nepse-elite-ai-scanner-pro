@@ -403,6 +403,15 @@ class RouteContractTests(unittest.TestCase):
             self.assertEqual(j["decision_cutoff"], "2026-12-04")
             self.assertEqual(j["admitted_records"], 0)
 
+    def test_requested_range_filters_returned_rows(self):
+        rows = self.rows(3)
+        out = hr.assemble(
+            "TEST", "100", rows, CAL, MASTER,
+            cutoff="2024-01-10T23:59:00+00:00",
+            start=DATES[1].isoformat(), end=DATES[1].isoformat())
+        self.assertEqual(out["row_count"], 1)
+        self.assertEqual(out["rows"][0]["date"], DATES[1].isoformat())
+
     def test_cutoff_before_data_withholds_all(self):
         with patch.dict(os.environ, self.ENV):
             c = self._client()

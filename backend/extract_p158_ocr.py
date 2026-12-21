@@ -23,6 +23,7 @@ reported figures with conservative rules plus OCR-specific handling:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -110,21 +111,41 @@ OCR_UNIT_HINTS = [
 
 
 def run_ocr(pdf_path: Path, out_dir: Path) -> tuple[str | None, int]:
-    if (out_dir / "ocr_result.json").exists():
+    try:
+        source_sha256 = hashlib.sha256(pdf_path.read_bytes()).hexdigest()
+    except OSError as exc:
+        return f"source_pdf_unreadable:{type(exc).__name__}", 0
+    result_path = out_dir / "ocr_result.json"
+    if result_path.exists():
         try:
-            res = json.loads((out_dir / "ocr_result.json").read_text())
-            n = res.get("page_count") or len(
-                list(out_dir.glob("page_*.txt")))
-            return None, int(n)
-        except Exception:  # noqa: BLE001
+            res = json.loads(result_path.read_text())
+            pages = list(out_dir.glob("page_*.txt"))
+            n = int(res.get("page_count") or 0)
+            if (res.get("source_sha256") == source_sha256
+                    and n > 0 and len(pages) == n):
+                return None, n
+        except (OSError, ValueError, TypeError):
             pass
+        # Same capture-id directory but different PDF bytes (or incomplete
+        # cache) must never reuse the previous document's OCR pages.
+        result_path.unlink(missing_ok=True)
+        for page in out_dir.glob("page_*.txt"):
+            page.unlink(missing_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
         ["swift", OCR_SWIFT, str(pdf_path), str(out_dir), DPI],
         capture_output=True, text=True, timeout=1800)
     if proc.returncode != 0:
         return (proc.stderr or proc.stdout)[-400:], 0
-    return None, len(list(out_dir.glob("page_*.txt")))
+    pages = list(out_dir.glob("page_*.txt"))
+    if not pages:
+        return "ocr_completed_without_page_text", 0
+    metadata = {"source_sha256": source_sha256, "page_count": len(pages),
+                "dpi": DPI}
+    temp = result_path.with_suffix(".json.tmp")
+    temp.write_text(json.dumps(metadata, sort_keys=True))
+    temp.replace(result_path)
+    return None, len(pages)
 
 
 def ocr_pages_text(out_dir: Path) -> list[tuple[int, str]]:
@@ -253,7 +274,7 @@ def detect_unit(text: str) -> tuple[str | None, float | None,
     if not counts:
         return None, None, False
     ranked = sorted(counts.items(), key=lambda kv: -kv[1])
-    if len(ranked) > 1 and ranked[1][1] >= max(2, ranked[0][1] // 2):
+    if len(ranked) > 1 and ranked[1][1] * 2 >= ranked[0][1]:
         return None, None, True
     best_mult = ranked[0][0]
     best_pat = next(p.pattern for p, m in OCR_UNIT_HINTS if m == best_mult)
@@ -274,8 +295,8 @@ def first_value_candidates(text: str, patterns: list[str],
                 v = _parse_num(nm.group(0))
                 if v is None:
                     continue
-                if 1900 <= abs(v) <= 2100 and float(v).is_integer():
-                    continue
+                # Do not discard a valid amount by magnitude; if a
+                # year token competes, retain the candidates for quarantine.
                 if (abs(v) >= 100 or v == 0 or
                         (small_ok and 0 < abs(v) < 100)):
                     vals.append(v)

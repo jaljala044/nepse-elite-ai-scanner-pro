@@ -47,6 +47,16 @@ class EvidenceStoreTests(unittest.TestCase):
             storage_root=self.root, database_path=self.db,
         )
 
+    def test_default_catalog_is_not_financial_snapshot(self):
+        import os
+        from unittest.mock import patch
+        from app import evidence_store
+        with patch.dict(os.environ, {}, clear=True):
+            target = evidence_store._database_path(None)
+        self.assertEqual(target, Path(evidence_store.__file__).resolve().parents[1]
+                         / "data" / "evidence.duckdb")
+        self.assertNotIn("fundamentals_store", str(target))
+
     def test_round_trip_preserves_payload_hash_lineage_and_forces_provisional(self):
         result = self.persist()
         rows = load_evidence_records(database_path=self.db)

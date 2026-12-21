@@ -133,8 +133,8 @@ def _resolve_identity(raw: dict, security_master) -> tuple[str | None,
             if sid and sid != mapped:
                 return symbol, sid, "identity_conflict_security_master"
             sid = mapped
+            return symbol, sid, None
     if symbol and sid and symbol != sid.upper():
-        # both supplied and disagree -> conflict
         return symbol, sid, "identity_conflict_symbol_vs_security_id"
     return symbol, sid, None
 
@@ -172,8 +172,6 @@ def normalize_event(raw: dict, *, verified_store: Iterable | None = None,
                        or raw.get("announcement_date"))
     available = _aware(raw.get("available_at")
                        or raw.get("knowledge_date"))
-    if available is None and announced is not None:
-        available = announced
     status = str(raw.get("status") or "provisional").lower()
     if status not in {"confirmed", "provisional", "cancelled",
                       "disputed"}:
@@ -303,12 +301,13 @@ def event_history(symbol: str, *, events: Iterable[dict] | None = None,
                                   security_master=security_master)
     visible, future, unknown_avail = [], 0, 0
     for ev in normalized:
-        ident = ev.get("security_id") or ev.get("symbol")
-        if str(ident or "").upper() != sym:
+        ev_symbol = str(ev.get("symbol") or "").strip().upper()
+        ev_sid = str(ev.get("security_id") or "").strip()
+        requested_sid = (str(security_master.get(sym))
+                         if security_master and security_master.get(sym) else None)
+        if ev_symbol != sym and not (requested_sid and ev_sid == requested_sid):
             continue
-        if ev.get("status") == "QUARANTINED":
-            visible.append(ev)
-            continue
+        # PIT availability applies to quarantined diagnostics too.
         if not ev.get("available_at"):
             unknown_avail += 1
             continue
@@ -544,31 +543,17 @@ def correction_impact(*, ledger_path: str | None = None,
         records = list(loaded.get("records") or [])
         rejected = list(loaded.get("rejected") or [])
     elif corrections is not None:
-        trusted = {str(v).lower() for v in (trusted_source_sha256 or [])}
-        for i, c in enumerate(corrections):
-            if not isinstance(c, dict):
-                rejected.append({"row": i, "reason": "row_malformed"})
-                continue
-            src = str(c.get("source_sha256") or "").lower()
-            content = str(c.get("content_sha256") or "").lower()
-            if not src or src not in trusted or len(content) != 64:
-                rejected.append({"row": i, "symbol":
-                                 str(c.get("symbol") or "").upper(),
-                                 "reason": "untrusted_correction_source"})
-                continue
-            records.append({
-                "symbol": str(c.get("symbol") or "").upper(),
-                "security_id": c.get("security_id"),
-                "trade_date": str(c.get("trade_date")
-                                  or c.get("session_date") or ""),
-                "field": str(c.get("field") or "").lower(),
-                "original_value": c.get("original_value"),
-                "proposed_value": c.get("proposed_value"),
-                "replay_eligible": c.get("replay_eligible") is True,
-                "generation": c.get("generation"),
-                "source_sha256": src,
-                "content_sha256": content,
-            })
+        # Caller-supplied values are not cryptographically bound to a source
+        # payload. Only the immutable verified correction ledger can authorize
+        # a delta; a caller-provided digest label is not sufficient.
+        rejected.extend({"row": i,
+                         "symbol": (str(row.get("symbol") or "").upper()
+                                    if isinstance(row, dict) else None),
+                         "reason": "inline_correction_not_bound_to_verified_ledger"}
+                        for i, row in enumerate(corrections))
+        return {**base, "status": "NOT_COMPUTABLE",
+                "reason": "inline_corrections_unbound_to_verified_ledger",
+                "records_considered": 0, "rejected": rejected}
     else:
         return {**base, "status": "NOT_COMPUTABLE",
                 "reason": "no_corrections_supplied"}

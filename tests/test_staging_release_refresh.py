@@ -427,6 +427,47 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("IDEMPOTENT", r.stdout)
 
+    def test_TD2_idempotent_generation_reactivates_after_pointer_rollback(self):
+        import duckdb
+        db = self.root / "td2.duckdb"
+        original_bundle = self.manifest["bundle_id"]
+        original_release = self.manifest["release_id"]
+        first = self.run_cli("--import-db", str(db))
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.manifest["bundle_id"] = "staging_bundle_rel-2026-12-03a_2026-12-03a"
+        self.manifest["release_id"] = "rel-2026-12-03a"
+        self._resign()
+        self.write()
+        second = self.run_cli("--import-db", str(db))
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.manifest["bundle_id"] = original_bundle
+        self.manifest["release_id"] = original_release
+        self._resign()
+        self.write()
+        retry = self.run_cli("--import-db", str(db))
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        self.assertIn("REACTIVATED", retry.stdout)
+        con = duckdb.connect(str(db), read_only=True)
+        active = con.execute(
+            "SELECT active_bundle FROM staging_release_state WHERE id=1"
+        ).fetchone()[0]
+        con.close()
+        self.assertEqual(active, original_bundle)
+
+    def test_manifest_file_requires_a_valid_bound_digest(self):
+        (self.pdir / "manifest.json").write_text('{"schema":"generation"}')
+        self.manifest["release_manifest_sha256"] = ""
+        self.write()
+        bad = self.run_cli("--dry-run")
+        self.assertEqual(bad.returncode, 2)
+        self.assertIn("release_manifest_sha256 missing or malformed",
+                      bad.stderr)
+        self.manifest["release_manifest_sha256"] = sha(
+            (self.pdir / "manifest.json").read_bytes())
+        self.write()
+        good = self.run_cli("--dry-run")
+        self.assertEqual(good.returncode, 0, good.stderr)
+
     def test_TE_case_insensitive_collision_rejected(self):
         self._add_csv("ABC.csv", b"x\n1\n")
         self._add_csv("abc.csv", b"x\n2\n")
@@ -622,15 +663,18 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("release-gate-evidence", r.stderr)
 
-    def test_UH3_eligible_with_bound_gate_evidence_accepted(self):
+    def test_UH3_truthy_structural_approval_cannot_authorize_eligible_rows(self):
         self._set_eligible(1)
         ev = self._gate_evidence()
         db = self.root / "uh3.duckdb"
-        r = self.run_cli("--import-db", str(db),
-                         "--allow-eligible-records",
-                         "--release-gate-evidence", str(ev))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("IMPORTED", r.stdout)
+        for extra in (("--dry-run",), ("--import-db", str(db),
+                                      "--allow-eligible-records",
+                                      "--release-gate-evidence", str(ev))):
+            r = self.run_cli(*extra)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("cryptographic release-gate verifier unavailable",
+                          r.stderr)
+        self.assertFalse(db.exists())
 
     def test_UH4_eligible_gate_evidence_wrong_bundle_rejected(self):
         self._set_eligible(1)

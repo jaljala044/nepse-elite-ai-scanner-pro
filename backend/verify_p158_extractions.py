@@ -64,10 +64,16 @@ def num_variants(v: float) -> list[str]:
         if d == 0:
             mags |= {"0.00", "0.0"}
     else:
-        for dec in (4, 2):
-            s = format(a, f",.{dec}f").rstrip("0").rstrip(".")
-            mags.add(s)
-        mags.add(format(a.normalize(), "f"))
+        # Only numerically equivalent representations are permitted. Never
+        # round a reported value to a different number for evidence matching.
+        exact = format(a.normalize(), "f")
+        if "." in exact:
+            whole, fraction = exact.split(".", 1)
+            grouped = f"{int(whole):,}" if whole else "0"
+            mags.add(f"{grouped}.{fraction}")
+            mags.add(f"{whole}.{fraction}")
+        else:
+            mags.add(exact)
     outs = set()
     for m in mags:
         if not m or m in ("-", "."):
@@ -89,7 +95,10 @@ def _token_re(variant: str) -> "re.Pattern[str]":
     point ('121,000,000.00') denotes the same value and is allowed;
     nonzero decimals ('1,234.56') are rejected."""
     esc = re.escape(variant)
-    return re.compile(rf"(?<![\d.,]){esc}(?:\.0+)?(?![\d.,])")
+    # A positive token cannot be taken from a negative or accounting-
+    # parenthesized amount, or from a trailing-minus amount. Explicit plus
+    # remains valid and is represented by its own variant.
+    return re.compile(rf"(?<![\d.,\-(]){esc}(?:\.0+)?(?![\d.,\-)])")
 
 
 def label_patterns_for(name: str) -> list[str]:

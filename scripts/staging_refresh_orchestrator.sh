@@ -309,7 +309,7 @@ if latest is not None:
         rec["expected_session"]=expected
         rec["latest_completed_session"]=expected
         rec["session_in_progress"]=bool(npt_in_session)
-        rec["stale"]=bool(expected and rec["data_as_of"]<expected)
+        rec["stale"]=(None if expected is None else rec["data_as_of"]<expected)
         rec["freshness_basis"]="certified_sessions"
     else:
         age_h=(now.date()-d).days*24.0

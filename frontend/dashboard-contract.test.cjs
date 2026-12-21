@@ -56,13 +56,13 @@ for (const id of ["broker-layout-name", "broker-layout-save", "broker-layout-lis
 assert.ok(build.includes('"broker-layouts.js"'), "production build must include broker layouts");
 
 const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
-assert.match(shellSource, /for \(const target of \[chartInput, brokerInput, scanInput\]\)/,
-  "dashboard symbol handoff must update every dependent panel");
-assert.match(shellSource, /target\.dispatchEvent\(new Event\("input", \{bubbles:true\}\)\)/,
-  "dashboard symbol handoff must use input invalidation paths");
-assert.ok(shellSource.indexOf('target.dispatchEvent(new Event("input"') <
-  shellSource.indexOf('const load = document.getElementById("chart-load")'),
-  "dependent panels must invalidate before chart history loads");
+const tabsSource = fs.readFileSync(path.join(root, "stock-detail-tabs.js"), "utf8");
+assert.equal(html.split('src="stock-detail-tabs.js"').length - 1, 1, "Selected-stock tabs must be loaded exactly once");
+for (const label of ["Overview", "Chart", "Fundamental", "Technical", "AI Analysis", "Broker", "News"]) assert.ok(html.includes(">" + label + "</button>"), "selected-stock tab missing " + label);
+assert.ok(shellSource.includes("function selectSymbol") && shellSource.includes("!symbols.has(symbol)"), "shared symbol selection must validate candidate membership");
+assert.ok(shellSource.includes('new CustomEvent("nepse:symbol-open"'), "shared selection must notify selected-stock views");
+assert.ok(tabsSource.includes("ArrowRight") && tabsSource.includes("ArrowLeft") && tabsSource.includes("Home") && tabsSource.includes("End"), "tabs must support keyboard navigation");
+assert.ok(tabsSource.includes("UNKNOWN — no verified, point-in-time issuer financial-report feed"), "fundamentals must fail closed without verified evidence");
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(
@@ -84,6 +84,7 @@ async function exerciseSearch(payload, expected, expectedMessage) {
   const document = {
     querySelector(s){return s==="header"?{append(){}}:{querySelectorAll(){return [];}};},
     body:{classList:{add(){}}},
+    getElementById(){return null;},
     createElement(tag){return tag==="form"?form:{};},
     createDocumentFragment(){return {children:[],append(o){this.children.push(o);}};}
   };

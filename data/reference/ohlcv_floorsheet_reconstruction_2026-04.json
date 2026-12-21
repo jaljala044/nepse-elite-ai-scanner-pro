@@ -1,0 +1,627 @@
+{
+  "schema_version": "1.0",
+  "title": "OHLCV field reconstruction candidates from matching daily floorsheet transaction records",
+  "generated_from_issue": 4,
+  "source_repositories": {
+    "smc": {
+      "repository": "jaljala044/nepse-smc-data",
+      "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063"
+    },
+    "socrateai": {
+      "repository": "socrateai-official/nepse-open-data",
+      "commit_sha": "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69",
+      "file_prefix": "floorsheet/floorsheet_"
+    },
+    "samir": {
+      "repository": "SamirWagle/Nepse-All-Scraper",
+      "commit_sha": "c20b9980baab0ab92dbba8c269d24d302188bc3f",
+      "file_prefix": "data/floorsheet/floorsheet_"
+    }
+  },
+  "floorsheet_files": [
+    {
+      "date": "2026-04-24",
+      "socrateai": {
+        "path": "floorsheet/floorsheet_2026-04-24.csv",
+        "git_blob_sha": "942888549b4ae2c1a23945d6e36e28ee8edb3f48"
+      },
+      "samir": {
+        "path": "data/floorsheet/floorsheet_2026-04-24.csv",
+        "git_blob_sha": "aab6fca0a8c5d10c089dd57eb5282a0892a69dc5"
+      }
+    },
+    {
+      "date": "2026-04-27",
+      "socrateai": {
+        "path": "floorsheet/floorsheet_2026-04-27.csv",
+        "git_blob_sha": "fafcefb281bfa0cafa14e9982e5e40e7f0d939c3"
+      },
+      "samir": {
+        "path": "data/floorsheet/floorsheet_2026-04-27.csv",
+        "git_blob_sha": "d9788e86499f2089d815a8c8d45ecd593a1eb918"
+      }
+    },
+    {
+      "date": "2026-04-28",
+      "socrateai": {
+        "path": "floorsheet/floorsheet_2026-04-28.csv",
+        "git_blob_sha": "00d71215a765fad19e4bea3e5d8f8ec89e0522bf"
+      },
+      "samir": {
+        "path": "data/floorsheet/floorsheet_2026-04-28.csv",
+        "git_blob_sha": "00224c954d743213ac18b4c14ac7f4c8962ee79c"
+      }
+    },
+    {
+      "date": "2026-04-29",
+      "socrateai": {
+        "path": "floorsheet/floorsheet_2026-04-29.csv",
+        "git_blob_sha": "a795fac9aec031a107256f276a4136d1a83749ac"
+      },
+      "samir": {
+        "path": "data/floorsheet/floorsheet_2026-04-29.csv",
+        "git_blob_sha": "f57c113c1301e797135c21c62cd82623948633ed"
+      }
+    }
+  ],
+  "summary": {
+    "invalid_rows_reviewed": 13,
+    "exact_transaction_records_matched": 13,
+    "transaction_count": 2463,
+    "all_ohlcv_fields_reconstructed": 13,
+    "all_source_rows_unchanged": true
+  },
+  "limitations": [
+    "The two floorsheet archives have exact transaction-level agreement but may share an upstream exchange feed; they are not treated as independent exchange-origin attestations.",
+    "The reconstruction is a field-level research correction candidate. It does not modify source CSVs, the canonical ledger, training data, or production data.",
+    "Contract-number ordering is used for open and close; the same contract IDs and transaction fields match between both archives."
+  ],
+  "records": [
+    {
+      "symbol": "MERO",
+      "date": "2026-04-24",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/MERO_OHLCV.csv",
+        "file_sha256": "a1dfc3551db104314944e32a546737325fd468c1551fad700f917498a390ed45",
+        "csv_line": 2080,
+        "raw_ohlcv": {
+          "Open": "731.1",
+          "High": "730.0",
+          "Low": "720.0",
+          "Close": "726.0",
+          "Volume": "1671.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "730",
+        "high": "730",
+        "low": "720",
+        "close": "726",
+        "volume": 1671,
+        "trades": 34
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 34,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "UAIL",
+      "date": "2026-04-24",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/UAIL_OHLCV.csv",
+        "file_sha256": "95acbde21da53dcb0c0fa347599d0387e0164e2d3e813ec5f69d4cba11ed4d6b",
+        "csv_line": 628,
+        "raw_ohlcv": {
+          "Open": "449.9",
+          "High": "449.8",
+          "Low": "440.5",
+          "Close": "445.1",
+          "Volume": "4553.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "445",
+        "high": "449.8",
+        "low": "440.5",
+        "close": "445.1",
+        "volume": 4553,
+        "trades": 52
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 52,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "API",
+      "date": "2026-04-27",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/API_OHLCV.csv",
+        "file_sha256": "2c2e861683ee92b45047337429e0e2f7b3a675402d298c651ea9c9756a1f0071",
+        "csv_line": 2391,
+        "raw_ohlcv": {
+          "Open": "339.9",
+          "High": "345.0",
+          "Low": "340.0",
+          "Close": "341.0",
+          "Volume": "206969.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "345",
+        "high": "345",
+        "low": "331.8",
+        "close": "341",
+        "volume": 206969,
+        "trades": 543
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 543,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "RAWA",
+      "date": "2026-04-27",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/RAWA_OHLCV.csv",
+        "file_sha256": "972f74bc2b9dfeab12192cb6588503e9da9dc42638e9affe13598a7ca757dd93",
+        "csv_line": 637,
+        "raw_ohlcv": {
+          "Open": "648.7",
+          "High": "645.0",
+          "Low": "625.0",
+          "Close": "630.0",
+          "Volume": "3747.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "640",
+        "high": "645",
+        "low": "625",
+        "close": "630",
+        "volume": 3747,
+        "trades": 42
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 42,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "KEF",
+      "date": "2026-04-28",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/KEF_OHLCV.csv",
+        "file_sha256": "607be99b2b920ca15634b289b5aeb1606adbdbae4bc68d8d39c382f9aecca9b2",
+        "csv_line": 1160,
+        "raw_ohlcv": {
+          "Open": "10.89",
+          "High": "10.8",
+          "Low": "10.7",
+          "Close": "10.79",
+          "Volume": "5400.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "10.7",
+        "high": "10.8",
+        "low": "10.7",
+        "close": "10.79",
+        "volume": 5400,
+        "trades": 20
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 20,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "SPDL",
+      "date": "2026-04-28",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/SPDL_OHLCV.csv",
+        "file_sha256": "4958983d59d44af022eacaa8b502e573d64d622170967a70182b2a21ba8fff43",
+        "csv_line": 2024,
+        "raw_ohlcv": {
+          "Open": "408.0",
+          "High": "406.3",
+          "Low": "396.0",
+          "Close": "399.0",
+          "Volume": "64356.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "404",
+        "high": "406.3",
+        "low": "389",
+        "close": "399",
+        "volume": 64356,
+        "trades": 212
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 212,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "BGWT",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/BGWT_OHLCV.csv",
+        "file_sha256": "f13bbf8d5614321800454e38293c3af59aaca8b41ecc1121cbf9c33948afdabe",
+        "csv_line": 573,
+        "raw_ohlcv": {
+          "Open": "740.0",
+          "High": "731.0",
+          "Low": "718.0",
+          "Close": "730.0",
+          "Volume": "1573.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "720",
+        "high": "731",
+        "low": "700.4",
+        "close": "730",
+        "volume": 1573,
+        "trades": 32
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 32,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "HRL",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/HRL_OHLCV.csv",
+        "file_sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+        "csv_line": 526,
+        "raw_ohlcv": {
+          "Open": "685.5",
+          "High": "685.0",
+          "Low": "676.1",
+          "Close": "679.2",
+          "Volume": "74867.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "685",
+        "high": "685",
+        "low": "659.4",
+        "close": "679.2",
+        "volume": 74867,
+        "trades": 900
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 900,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "KDBY",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/KDBY_OHLCV.csv",
+        "file_sha256": "1305a3cd7febc556306319911f4a8dd76fc5ba2a3f3dfeeb5b953a899327b4ce",
+        "csv_line": 854,
+        "raw_ohlcv": {
+          "Open": "11.54",
+          "High": "11.5",
+          "Low": "11.25",
+          "Close": "11.38",
+          "Volume": "23420.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "11.25",
+        "high": "11.5",
+        "low": "11.25",
+        "close": "11.38",
+        "volume": 23420,
+        "trades": 42
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 42,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "RADHI",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/RADHI_OHLCV.csv",
+        "file_sha256": "5f9e4801b215f064ad7d8bcd8eb98b59efc90c5a890a498ef7dacd310ee10f7e",
+        "csv_line": 1844,
+        "raw_ohlcv": {
+          "Open": "780.0",
+          "High": "775.0",
+          "Low": "755.0",
+          "Close": "764.8",
+          "Volume": "57510.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "775",
+        "high": "775",
+        "low": "749.9",
+        "close": "764.8",
+        "volume": 57510,
+        "trades": 276
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 276,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "RAWA",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/RAWA_OHLCV.csv",
+        "file_sha256": "972f74bc2b9dfeab12192cb6588503e9da9dc42638e9affe13598a7ca757dd93",
+        "csv_line": 639,
+        "raw_ohlcv": {
+          "Open": "615.0",
+          "High": "610.0",
+          "Low": "587.0",
+          "Close": "610.0",
+          "Volume": "2840.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "610",
+        "high": "610",
+        "low": "587",
+        "close": "610",
+        "volume": 2840,
+        "trades": 58
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 58,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "UAIL",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/UAIL_OHLCV.csv",
+        "file_sha256": "95acbde21da53dcb0c0fa347599d0387e0164e2d3e813ec5f69d4cba11ed4d6b",
+        "csv_line": 631,
+        "raw_ohlcv": {
+          "Open": "446.0",
+          "High": "444.9",
+          "Low": "438.0",
+          "Close": "438.0",
+          "Volume": "9360.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "442.6",
+        "high": "444.9",
+        "low": "424.9",
+        "close": "438",
+        "volume": 9360,
+        "trades": 102
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 102,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    },
+    {
+      "symbol": "UNHPL",
+      "date": "2026-04-29",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/UNHPL_OHLCV.csv",
+        "file_sha256": "bf70f8d86a207d2c5caa5cd92de0b2e833129541a684529b734e269faa1ec2f9",
+        "csv_line": 1523,
+        "raw_ohlcv": {
+          "Open": "487.9",
+          "High": "487.0",
+          "Low": "475.0",
+          "Close": "475.4",
+          "Volume": "46481.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "480.2",
+        "high": "487",
+        "low": "475",
+        "close": "475.4",
+        "volume": 46481,
+        "trades": 150
+      },
+      "verification": {
+        "source_a": "SocrateAI floorsheet",
+        "source_b": "SamirWagle floorsheet",
+        "exact_contract_id_match": true,
+        "matched_trade_count": 150,
+        "missing_contract_ids": 0,
+        "extra_contract_ids": 0,
+        "field_mismatches": 0,
+        "open_method": "rate at lowest contract number",
+        "close_method": "rate at highest contract number",
+        "high_low_method": "max/min transaction rate",
+        "volume_method": "sum transaction quantity"
+      },
+      "canonical_promotion_allowed": false,
+      "training_use_allowed": false,
+      "production_use_allowed": false
+    }
+  ]
+}

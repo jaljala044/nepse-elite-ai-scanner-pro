@@ -1,0 +1,556 @@
+{
+  "schema_version": "1.0",
+  "title": "Historical OHLCV reconstruction evidence from pinned NEPSE floorsheet transaction archive (2016–2020)",
+  "generated_from_issue": 4,
+  "source_repositories": {
+    "smc": {
+      "repository": "jaljala044/nepse-smc-data",
+      "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063"
+    },
+    "history": {
+      "repository": "rajeevpaudel/nepse-history",
+      "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+      "floorsheet_prefix": "data/floorsheet/",
+      "daily_ohlcv_prefix": "data/ohlcv/"
+    }
+  },
+  "floorsheet_files": [
+    {
+      "date": "2016-07-21",
+      "history": {
+        "path": "data/floorsheet/2016/2016-07-21.csv",
+        "git_blob_sha": "3804e1bb6d3ca8edfdeca147611ade2e704b5cc9"
+      }
+    },
+    {
+      "date": "2016-09-03",
+      "history": {
+        "path": "data/floorsheet/2016/2016-09-03.csv",
+        "git_blob_sha": "c75ce923e3f7b1d6288294b166e076ae6e6804d2",
+        "transaction_count": 0
+      },
+      "daily_ohlcv": {
+        "path": "data/ohlcv/2016/2016-09-03.csv",
+        "git_blob_sha": "0ad2cde2cf999532b5b9aefeb3e01340c5e0d366",
+        "record_count": 0
+      }
+    },
+    {
+      "date": "2016-09-12",
+      "history": {
+        "path": "data/floorsheet/2016/2016-09-12.csv",
+        "git_blob_sha": "d46a3fa54f6c066db2486771f22368cfadd0e728"
+      }
+    },
+    {
+      "date": "2016-11-13",
+      "history": {
+        "path": "data/floorsheet/2016/2016-11-13.csv",
+        "git_blob_sha": "1ec21386a99cc60105ec825fe0ac13d3331d9110"
+      }
+    },
+    {
+      "date": "2017-03-20",
+      "history": {
+        "path": "data/floorsheet/2017/2017-03-20.csv",
+        "git_blob_sha": "e9bf9f991c4cc1d2e95eec3e4386b7dcec813560"
+      }
+    },
+    {
+      "date": "2017-04-09",
+      "history": {
+        "path": "data/floorsheet/2017/2017-04-09.csv",
+        "git_blob_sha": "6f5f64b45c148f4aad94181646e61df7e14de600"
+      }
+    },
+    {
+      "date": "2017-06-18",
+      "history": {
+        "path": "data/floorsheet/2017/2017-06-18.csv",
+        "git_blob_sha": "3791c99625cbc1658bb89c0f05a466b6c5a06c73"
+      }
+    },
+    {
+      "date": "2018-11-06",
+      "history": {
+        "path": "data/floorsheet/2018/2018-11-06.csv",
+        "git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47"
+      }
+    }
+  ],
+  "non_trading_sessions": [
+    {
+      "symbol": "API",
+      "date": "2016-09-03",
+      "weekday": "Saturday",
+      "status": "no_trading_session_evidenced",
+      "history_source": {
+        "repository": "rajeevpaudel/nepse-history",
+        "commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "floorsheet_path": "data/floorsheet/2016/2016-09-03.csv",
+        "floorsheet_git_blob_sha": "c75ce923e3f7b1d6288294b166e076ae6e6804d2",
+        "floorsheet_transaction_count": 0,
+        "daily_ohlcv_path": "data/ohlcv/2016/2016-09-03.csv",
+        "daily_ohlcv_git_blob_sha": "0ad2cde2cf999532b5b9aefeb3e01340c5e0d366",
+        "daily_ohlcv_record_count": 0
+      },
+      "canonical_action": "exclude_from_trading_sessions"
+    }
+  ],
+  "summary": {
+    "invalid_rows_reviewed": 11,
+    "floorsheet_reconstructed_rows": 10,
+    "transaction_records_reconstructed": 606,
+    "duplicate_transaction_ids": 0,
+    "non_trading_session_exclusions": 1,
+    "all_original_source_rows_unchanged": true
+  },
+  "limitations": [
+    "The source is a single pinned third-party floorsheet archive, not an exchange-origin attestation.",
+    "Open and close are derived from the lowest and highest transaction numbers; high and low are maximum and minimum transaction rates; volume is the sum of transaction quantities.",
+    "Every reconstructed row is a research-only correction candidate. No raw OHLCV source, canonical ledger, training dataset, or production dataset is modified.",
+    "The 2016-09-03 API row is classified as a non-trading-session exclusion because the pinned Saturday floorsheet and daily OHLCV files are both empty."
+  ],
+  "records": [
+    {
+      "symbol": "AHPC",
+      "date": "2016-11-13",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/AHPC_OHLCV.csv",
+        "file_sha256": "23eb77f59a7be226c3a31aed33aca4521c4a5b3dab553cfe2d0b90c9d7ff1379",
+        "csv_line": 1491,
+        "raw_ohlcv": {
+          "Date": "2016-11-13",
+          "Open": "303.0",
+          "High": "302.0",
+          "Low": "295.0",
+          "Close": "301.0",
+          "Volume": "7990.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "297",
+        "high": "302",
+        "low": "295",
+        "close": "301",
+        "volume": 7990,
+        "trades": 27
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2016/2016-11-13.csv",
+        "source_git_blob_sha": "1ec21386a99cc60105ec825fe0ac13d3331d9110",
+        "matched_trade_count": 27,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201611134043886",
+        "last_transaction_no": "201611134047391",
+        "volume_sum": 7990,
+        "total_amount": 2398746,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "AHPC",
+      "date": "2018-11-06",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/AHPC_OHLCV.csv",
+        "file_sha256": "23eb77f59a7be226c3a31aed33aca4521c4a5b3dab553cfe2d0b90c9d7ff1379",
+        "csv_line": 1954,
+        "raw_ohlcv": {
+          "Date": "2018-11-06",
+          "Open": "128.0",
+          "High": "123.0",
+          "Low": "123.0",
+          "Close": "125.0",
+          "Volume": "136.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "125",
+        "high": "126",
+        "low": "124",
+        "close": "126",
+        "volume": 136,
+        "trades": 3
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2018/2018-11-06.csv",
+        "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
+        "matched_trade_count": 3,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "2018110601000390",
+        "last_transaction_no": "2018110601000475",
+        "volume_sum": 136,
+        "total_amount": 17004,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "API",
+      "date": "2016-09-12",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/API_OHLCV.csv",
+        "file_sha256": "2c2e861683ee92b45047337429e0e2f7b3a675402d298c651ea9c9756a1f0071",
+        "csv_line": 197,
+        "raw_ohlcv": {
+          "Date": "2016-09-12",
+          "Open": "620.0",
+          "High": "653.0",
+          "Low": "621.0",
+          "Close": "623.0",
+          "Volume": "2679.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "630",
+        "high": "653",
+        "low": "621",
+        "close": "623",
+        "volume": 2679,
+        "trades": 42
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2016/2016-09-12.csv",
+        "source_git_blob_sha": "d46a3fa54f6c066db2486771f22368cfadd0e728",
+        "matched_trade_count": 42,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201609123895618",
+        "last_transaction_no": "201609123901109",
+        "volume_sum": 2679,
+        "total_amount": 1675669,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "API",
+      "date": "2018-11-06",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/API_OHLCV.csv",
+        "file_sha256": "2c2e861683ee92b45047337429e0e2f7b3a675402d298c651ea9c9756a1f0071",
+        "csv_line": 693,
+        "raw_ohlcv": {
+          "Date": "2018-11-06",
+          "Open": "176.0",
+          "High": "179.0",
+          "Low": "176.0",
+          "Close": "181.0",
+          "Volume": "699.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "179",
+        "high": "182",
+        "low": "179",
+        "close": "180",
+        "volume": 699,
+        "trades": 5
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2018/2018-11-06.csv",
+        "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
+        "matched_trade_count": 5,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "2018110601000381",
+        "last_transaction_no": "2018110601000551",
+        "volume_sum": 699,
+        "total_amount": 126806,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "HIDCL",
+      "date": "2016-07-21",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/HIDCL_OHLCV.csv",
+        "file_sha256": "3e159fba0e0bf7b7459f8d392f0b4a2226861a3376741f69878a7f9d4f52cad6",
+        "csv_line": 9,
+        "raw_ohlcv": {
+          "Date": "2016-07-21",
+          "Open": "400.0",
+          "High": "430.0",
+          "Low": "402.0",
+          "Close": "410.0",
+          "Volume": "49398.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "405",
+        "high": "430",
+        "low": "402",
+        "close": "410",
+        "volume": 49398,
+        "trades": 330
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2016/2016-07-21.csv",
+        "source_git_blob_sha": "3804e1bb6d3ca8edfdeca147611ade2e704b5cc9",
+        "matched_trade_count": 330,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201607213638666",
+        "last_transaction_no": "201607213646133",
+        "volume_sum": 49398,
+        "total_amount": 20279632,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "HIDCL",
+      "date": "2016-11-13",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/HIDCL_OHLCV.csv",
+        "file_sha256": "3e159fba0e0bf7b7459f8d392f0b4a2226861a3376741f69878a7f9d4f52cad6",
+        "csv_line": 75,
+        "raw_ohlcv": {
+          "Date": "2016-11-13",
+          "Open": "282.0",
+          "High": "281.0",
+          "Low": "270.0",
+          "Close": "277.0",
+          "Volume": "23973.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "280",
+        "high": "281",
+        "low": "270",
+        "close": "277",
+        "volume": 23973,
+        "trades": 140
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2016/2016-11-13.csv",
+        "source_git_blob_sha": "1ec21386a99cc60105ec825fe0ac13d3331d9110",
+        "matched_trade_count": 140,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201611134043786",
+        "last_transaction_no": "201611134047497",
+        "volume_sum": 23973,
+        "total_amount": 6656262,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "HIDCL",
+      "date": "2018-11-06",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/HIDCL_OHLCV.csv",
+        "file_sha256": "3e159fba0e0bf7b7459f8d392f0b4a2226861a3376741f69878a7f9d4f52cad6",
+        "csv_line": 540,
+        "raw_ohlcv": {
+          "Date": "2018-11-06",
+          "Open": "160.0",
+          "High": "158.0",
+          "Low": "158.0",
+          "Close": "161.0",
+          "Volume": "56.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "161",
+        "high": "161",
+        "low": "161",
+        "close": "161",
+        "volume": 56,
+        "trades": 1
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2018/2018-11-06.csv",
+        "source_git_blob_sha": "8d329cb7c86338b40d870542bf2746a5e3671b47",
+        "matched_trade_count": 1,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "2018110601000070",
+        "last_transaction_no": "2018110601000070",
+        "volume_sum": 56,
+        "total_amount": 9016,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "MERO",
+      "date": "2017-03-20",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/MERO_OHLCV.csv",
+        "file_sha256": "a1dfc3551db104314944e32a546737325fd468c1551fad700f917498a390ed45",
+        "csv_line": 21,
+        "raw_ohlcv": {
+          "Date": "2017-03-20",
+          "Open": "797.0",
+          "High": "812.0",
+          "Low": "812.0",
+          "Close": "812.0",
+          "Volume": "4.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "812",
+        "high": "812",
+        "low": "812",
+        "close": "812",
+        "volume": 4,
+        "trades": 1
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2017/2017-03-20.csv",
+        "source_git_blob_sha": "e9bf9f991c4cc1d2e95eec3e4386b7dcec813560",
+        "matched_trade_count": 1,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201703204445398",
+        "last_transaction_no": "201703204445398",
+        "volume_sum": 4,
+        "total_amount": 3248,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "MERO",
+      "date": "2017-04-09",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/MERO_OHLCV.csv",
+        "file_sha256": "a1dfc3551db104314944e32a546737325fd468c1551fad700f917498a390ed45",
+        "csv_line": 26,
+        "raw_ohlcv": {
+          "Date": "2017-04-09",
+          "Open": "975.0",
+          "High": "994.0",
+          "Low": "994.0",
+          "Close": "994.0",
+          "Volume": "10.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "994",
+        "high": "994",
+        "low": "994",
+        "close": "994",
+        "volume": 10,
+        "trades": 2
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2017/2017-04-09.csv",
+        "source_git_blob_sha": "6f5f64b45c148f4aad94181646e61df7e14de600",
+        "matched_trade_count": 2,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201704094579632",
+        "last_transaction_no": "201704094579635",
+        "volume_sum": 10,
+        "total_amount": 9940,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    },
+    {
+      "symbol": "SPDL",
+      "date": "2017-06-18",
+      "source_row": {
+        "repository": "jaljala044/nepse-smc-data",
+        "commit_sha": "ef9e217cd143f840ab22521b51293284d8e7a063",
+        "path": "03_stock_charts_ohlcv/SPDL_OHLCV.csv",
+        "file_sha256": "4958983d59d44af022eacaa8b502e573d64d622170967a70182b2a21ba8fff43",
+        "csv_line": 22,
+        "raw_ohlcv": {
+          "Date": "2017-06-18",
+          "Open": "266.0",
+          "High": "265.0",
+          "Low": "256.0",
+          "Close": "260.0",
+          "Volume": "2859.0"
+        }
+      },
+      "reconstructed_from_floorsheets": {
+        "open": "261",
+        "high": "265",
+        "low": "256",
+        "close": "260",
+        "volume": 2859,
+        "trades": 55
+      },
+      "verification": {
+        "source_repository": "rajeevpaudel/nepse-history",
+        "source_commit_sha": "c87b9d774fdd3ee46c3e96af9b72c810347ef47f",
+        "source_path": "data/floorsheet/2017/2017-06-18.csv",
+        "source_git_blob_sha": "3791c99625cbc1658bb89c0f05a466b6c5a06c73",
+        "matched_trade_count": 55,
+        "duplicate_transaction_ids": 0,
+        "first_transaction_no": "201706184891952",
+        "last_transaction_no": "201706184895725",
+        "volume_sum": 2859,
+        "total_amount": 744786,
+        "open_method": "rate at lowest transaction number",
+        "close_method": "rate at highest transaction number",
+        "high_low_method": "maximum/minimum transaction rate",
+        "volume_method": "sum transaction quantity",
+        "cross_archive_exact_match": false
+      }
+    }
+  ]
+}

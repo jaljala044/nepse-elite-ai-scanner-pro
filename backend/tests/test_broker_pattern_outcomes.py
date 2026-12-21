@@ -29,3 +29,37 @@ class BrokerOutcomeTests(unittest.TestCase):
     def test_lookahead(self):
         with self.assertRaisesRegex(ValueError,"pattern_lookahead"):
             self.evaluate(signals=[dict(self.signal,available_at=self.days[1]+"T16:00:00+05:45")])
+
+    def test_equivalent_utc_and_nepal_timestamps_have_same_forward_window(self):
+        local=dict(self.signal,decision_time="2025-01-05T00:30:00+05:45",
+                   available_at="2025-01-05T00:15:00+05:45")
+        utc=dict(self.signal,decision_time="2025-01-04T18:45:00Z",
+                 available_at="2025-01-04T18:30:00Z")
+        local_result=self.evaluate(signals=[local])
+        utc_result=self.evaluate(signals=[utc])
+        self.assertEqual(local_result["results"][0]["status"],"EVALUATED")
+        self.assertEqual(utc_result["results"][0]["status"],"EVALUATED")
+        self.assertEqual(local_result["results"][0]["forward_return"],
+                         utc_result["results"][0]["forward_return"])
+
+    def test_calibration_split_uses_nepal_market_date(self):
+        from app.broker_pattern_calibration import calibrate_broker_patterns
+        local=dict(self.signal,decision_time="2025-01-05T00:30:00+05:45",
+                   available_at="2025-01-05T00:15:00+05:45")
+        utc=dict(self.signal,decision_time="2025-01-04T18:45:00Z",
+                 available_at="2025-01-04T18:30:00Z")
+        sessions=["2025-01-04","2025-01-05","2025-01-06","2025-01-07","2025-01-08"]
+        rows=[dict(r) for r in self.rows]
+        rows.insert(0,dict(rows[0],date="2025-01-04"))
+        for r in rows:
+            r["available_at"]=r["date"]+"T16:00:00+05:45"
+        local_result=calibrate_broker_patterns(signals=[local],price_rows_by_symbol={"AAA":rows},
+            sessions=sessions,assessment_time="2025-01-08T17:00:00+05:45",
+            test_start="2025-01-05",horizon=1)
+        utc_result=calibrate_broker_patterns(signals=[utc],price_rows_by_symbol={"AAA":rows},
+            sessions=sessions,assessment_time="2025-01-08T17:00:00+05:45",
+            test_start="2025-01-05",horizon=1)
+        self.assertEqual(len(local_result["test"]["results"]),1)
+        self.assertEqual(len(utc_result["test"]["results"]),1)
+        self.assertEqual(local_result["purged_signal_ids"],[])
+        self.assertEqual(utc_result["purged_signal_ids"],[])

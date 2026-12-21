@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,31 @@ def _unavailable(reason: str) -> dict[str, Any]:
 
 def _store_available() -> bool:
     return STORE_DB.is_file()
+
+
+class FinancialDashboardIntegrityError(Exception):
+    pass
+
+
+def _read_verified_auxiliary(path: Path, relative_path: str) -> bytes:
+    """Return the exact auxiliary bytes only when the root manifest pins them."""
+    try:
+        manifest_bytes = MANIFEST_JSON.read_bytes()
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        expected = (manifest.get("artifact_sha256") or {}).get(relative_path)
+        if not isinstance(expected, str) or len(expected) != 64:
+            raise FinancialDashboardIntegrityError(
+                f"manifest_digest_missing:{relative_path}")
+        raw = path.read_bytes()
+    except FinancialDashboardIntegrityError:
+        raise
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError) as exc:
+        raise FinancialDashboardIntegrityError(
+            f"auxiliary_unavailable:{relative_path}:{type(exc).__name__}") from None
+    if hashlib.sha256(raw).hexdigest() != expected.lower():
+        raise FinancialDashboardIntegrityError(
+            f"auxiliary_digest_mismatch:{relative_path}")
+    return raw
 
 
 def _sha256_file(path: Path) -> str:
@@ -151,13 +177,32 @@ def _rec_symbol(rec: dict) -> str:
     return str(p.get("symbol") or rec.get("symbol") or "").upper()
 
 
+def _period_order(value: Any) -> tuple[int, int, int]:
+    """Parse fiscal year before quarter; never lexically rank Q4 over Q1."""
+    text = str(value or "").upper().strip()
+    match = re.search(r"Q([1-4])\\s*(20\\d{2})\\s*/\\s*(\\d{2,4})", text)
+    if match:
+        return (1, int(match.group(2)), int(match.group(1)))
+    match = re.search(r"(20\\d{2})\\s*/\\s*(\\d{2,4})\\s*Q([1-4])", text)
+    if match:
+        return (1, int(match.group(1)), int(match.group(3)))
+    match = re.search(r"(20\\d{2})\\s*[-/]\\s*Q([1-4])", text)
+    if match:
+        return (1, int(match.group(1)), int(match.group(2)))
+    match = re.search(r"(20\\d{2})\\s*/\\s*(\\d{2,4})", text)
+    if match:
+        return (1, int(match.group(1)), 0)
+    return (0, 0, 0)
+
+
 def _latest(records) -> dict | None:
     best = None
-    for d in records:
-        key = (str(d.get("reporting_period") or ""),
-               str(d.get("available_at") or ""))
+    for record in records:
+        period = _period_order(record.get("reporting_period"))
+        available = str(record.get("available_at") or "")
+        key = (period, available)
         if best is None or key > best[0]:
-            best = (key, d)
+            best = (key, record)
     return best[1] if best else None
 
 
@@ -232,74 +277,96 @@ def _valuation_view(rec: dict | None) -> dict[str, Any]:
     }
 
 
-def _load_reviews() -> dict[str, dict]:
-    if not REVIEWS_JSON.is_file():
-        return {}
-    try:
-        doc = json.loads(REVIEWS_JSON.read_text())
-    except (OSError, json.JSONDecodeError):
-        return {}
+def _load_reviews(as_of: str | None = None) -> dict[str, dict]:
+    raw = _read_verified_auxiliary(REVIEWS_JSON, "reviews.jsonl")
+    doc = json.loads(raw.decode("utf-8"))
+    if not isinstance(doc, dict) or not isinstance(doc.get("results"), list):
+        raise FinancialDashboardIntegrityError("reviews_schema_invalid")
+    if as_of:
+        try:
+            cutoff = datetime.fromisoformat(str(as_of).replace("Z", "+00:00"))
+            generated = datetime.fromisoformat(
+                str(doc.get("generated_at") or "").replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return {}
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None \\
+                or generated.tzinfo is None or generated.utcoffset() is None:
+            return {}
+        if generated > cutoff:
+            return {}
     out = {}
-    for r in doc.get("results") or []:
-        sym = str(r.get("symbol") or "").upper()
+    for record in doc["results"]:
+        if not isinstance(record, dict):
+            continue
+        sym = str(record.get("symbol") or "").upper()
         if sym:
             out[sym] = {
-                "status": r.get("status"),
-                "action": r.get("action"),
-                "reasons": r.get("reasons") or [],
-                "research_only": r.get("research_only"),
-                "production_eligible": r.get("production_eligible"),
-                "policy": r.get("policy"),
+                "status": record.get("status"),
+                "action": record.get("action"),
+                "reasons": record.get("reasons") or [],
+                "research_only": record.get("research_only"),
+                "production_eligible": record.get("production_eligible"),
+                "policy": record.get("policy"),
+                "generated_at": doc.get("generated_at"),
             }
     return out
 
 
 def _quarantine_counts() -> tuple[dict[str, int], dict[str, int], dict]:
-    """(quarantined_metrics per symbol, prior_conflicts per symbol,
-    summary)."""
+    """Count distinct quarantined metric identifiers across both stages.
+
+    A metric present in both extraction and verification quarantine maps is
+    counted once; distinct rejected metrics are counted independently.
+    """
     q: dict[str, int] = {}
-    if ACTIONABLE_JSONL.is_file():
+    raw = _read_verified_auxiliary(
+        ACTIONABLE_JSONL,
+        "extracted/p158_financial_extractions_actionable.jsonl")
+    for line in raw.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
         try:
-            with ACTIONABLE_JSONL.open() as fh:
-                for line in fh:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        d = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    qm = d.get("quarantined_metrics")
-                    n = len(qm) if isinstance(qm, dict) else \
-                        len(qm or [])
-                    if n:
-                        sym = str(d.get("symbol") or "").upper()
-                        q[sym] = q.get(sym, 0) + n
-        except OSError:
-            pass
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise FinancialDashboardIntegrityError(
+                "actionable_jsonl_malformed") from exc
+        if not isinstance(record, dict):
+            raise FinancialDashboardIntegrityError("actionable_row_malformed")
+        names = set()
+        for field in ("quarantined_metrics", "verification_quarantined_metrics"):
+            value = record.get(field)
+            if isinstance(value, dict):
+                names.update(str(key) for key in value)
+            elif isinstance(value, list):
+                names.update(str(item.get("metric") or item.get("field") or item)
+                             if isinstance(item, dict) else str(item)
+                             for item in value)
+        if names:
+            symbol = str(record.get("symbol") or "").upper()
+            q[symbol] = q.get(symbol, 0) + len(names)
     c: dict[str, int] = {}
-    if PRIOR_CONFLICTS_JSONL.is_file():
+    raw_conflicts = _read_verified_auxiliary(
+        PRIOR_CONFLICTS_JSONL,
+        "extracted/prior_conflicts_quarantine.jsonl")
+    for line in raw_conflicts.decode("utf-8").splitlines():
+        if not line.strip():
+            continue
         try:
-            with PRIOR_CONFLICTS_JSONL.open() as fh:
-                for line in fh:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        d = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    sym = str(d.get("symbol") or "").upper()
-                    c[sym] = c.get(sym, 0) + 1
-        except OSError:
-            pass
+            record = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise FinancialDashboardIntegrityError(
+                "prior_conflicts_jsonl_malformed") from exc
+        if not isinstance(record, dict):
+            raise FinancialDashboardIntegrityError("prior_conflict_row_malformed")
+        symbol = str(record.get("symbol") or "").upper()
+        c[symbol] = c.get(symbol, 0) + 1
     summary = {
         "quarantined_metric_symbols": len(q),
         "quarantined_metrics_total": sum(q.values()),
         "prior_conflict_symbols": len(c),
         "prior_conflicts_total": sum(c.values()),
-        "note": "quarantined/conflicted evidence is counted and labelled; "
-                "never presented as verified",
+        "counting_rule": "union_of_distinct_metric_keys_across_extraction_and_verification_quarantine_maps",
+        "note": "quarantined/conflicted evidence is counted and labelled; never presented as verified",
     }
     return q, c, summary
 

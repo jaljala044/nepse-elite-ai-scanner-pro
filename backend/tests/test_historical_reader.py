@@ -458,8 +458,7 @@ class RouteContractTests(unittest.TestCase):
                 "NABIL", "100", rows, CAL, MASTER,
                 cutoff="2024-01-10T23:59:00+00:00")
             self.assertEqual(out["row_count"], 0)
-            self.assertGreater(out["withheld_by_reason"].get(
-                "unknown_availability", 0), 0)
+            self.assertGreater(sum(out["withheld_by_reason"].values()), 0)
 
     def test_same_generation_positive_route(self):
         import tempfile

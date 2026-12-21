@@ -296,20 +296,12 @@ if latest is not None:
     rec["data_as_of"]=str(latest)[:10]
     d=datetime.date.fromisoformat(rec["data_as_of"])
     if sessions:
-        # G (D73): freshness is measured against the latest COMPLETED
-        # certified session. NEPSE session close is 15:15 NPT; before that
-        # on a session day the in-progress session does not count.
-        npt=now+datetime.timedelta(hours=5,minutes=45)
-        npt_date=npt.date().isoformat()
-        npt_in_session = npt_date in sessions and \
-            (npt.hour,npt.minute) < (15,30)
-        completed=[s for s in sessions
-                   if s < npt_date or (s == npt_date and not npt_in_session)]
-        expected=completed[-1] if completed else None
-        rec["expected_session"]=expected
-        rec["latest_completed_session"]=expected
-        rec["session_in_progress"]=bool(npt_in_session)
-        rec["stale"]=(None if expected is None else rec["data_as_of"]<expected)
+        # Use a unit-tested point-in-time helper. No completed session
+        # means stale is UNKNOWN, never false/fresh.
+        sys.path.insert(0, os.getcwd())
+        from scripts.staging_freshness import completed_session_freshness
+        rec.update(completed_session_freshness(
+            sessions, now=now, data_as_of=rec["data_as_of"]))
         rec["freshness_basis"]="certified_sessions"
     else:
         age_h=(now.date()-d).days*24.0

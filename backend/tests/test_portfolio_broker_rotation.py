@@ -27,11 +27,15 @@ class StoredRotationTests(unittest.TestCase):
             utc_result = compare_stored_sector_flow(**empty, assessment_time="2025-01-04T18:45:00Z")
             self.assertEqual(utc_result["status"], "UNKNOWN")
             # A carried-forward snapshot cannot satisfy the current session.
-            store.append(dict(as_of_date="2025-01-05",last_session="2025-01-04",security_id="A",
+            store.append(dict(as_of_date="2025-01-06",last_session="2025-01-05",security_id="C",
                 broker_entity_id="42",window="daily",buy_amount=80,sell_amount=20,net_amount=60,
                 source_ids=["synthetic"],evidence_ids=["synthetic"],payload_hashes=["synthetic"],
-                status="descriptive_only"),idempotency_key="A-carried",
-                available_at=datetime.fromisoformat("2025-01-05T16:00:00+05:45"))
+                status="descriptive_only"),idempotency_key="C-carried",
+                available_at=datetime.fromisoformat("2025-01-06T16:00:00+05:45"))
+            carried = compare_stored_sector_flow(**dict(args, sector_by_security={"C":"Hydro","D":"Finance"}),
+                assessment_time="2025-01-06T17:00:00+05:45")
+            self.assertEqual(carried["status"], "UNKNOWN")
+            self.assertEqual(carried["coverage"], 0)
             result=compare_stored_sector_flow(**args,assessment_time="2025-01-06T15:00:00+05:45")
             self.assertEqual(result["status"],"UNKNOWN")
             self.assertEqual(result["coverage"],.5)

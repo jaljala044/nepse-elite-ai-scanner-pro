@@ -23,7 +23,8 @@ For five-year floorsheet and chart collection across every equity, follow [Five-
 
 | Source | Data/use | Access status | Collector status |
 |---|---|---|---|
-| OmitNomis ShareSansarScraper | Historical daily OHLCV archive, latest session, symbols | Public JSON archive; unofficial ShareSansar-derived data | Verified JSON snapshot endpoints implemented |
+| OmitNomis ShareSansarScraper | Historical daily OHLCV archive, latest session, symbols | Public JSON archive; unofficial ShareSansar-derived data. Repository code is MIT, but its README explicitly excludes the market data from that licence and grants no data rights | Capture now fails closed pending written permission covering automated access, storage and processing; redistribution requires separate rights |
+| Nepalytix | Advertised open JSON API, indices, prices, floorsheets and historical data | Terms permit API use for personal/research purposes but prohibit automated bots/scripts without prior written consent and copying/redistribution without written permission | Not integrated; BLOCKED_RIGHTS pending written permission and exact API contract/schema |
 | Kaggle: qramkrishna/nepal-stock-exchange-data | Historical trade-level floorsheet, per-company CSVs | Public Kaggle dataset; description says data through 2019-10-10, 218 companies, noncommercial/educational use | Identified; local Kaggle-authenticated staging helper added; date field/schema validation required |
 | Hugging Face: urekmazino69/Nepse-floorsheet-and-indices | Daily trade-level floorsheet and sector indices | Public dataset; floorsheets 2024-01-02 to 2026-08-26; index files 1997-07-20 to 2026-08-26; MIT | Inventory measured 7,032 files / 728.024 MiB; gzip download, normalization and sample audit passed |
 | Hugging Face: AnkitSanjyal/nepse-market-data | Long daily OHLCV history, recent floorsheet, minute bars and derived broker flow | Public Parquet dataset; 306 files / ~29.3 MB; 1,139,853 rows across six tables | All files downloaded and inspected; source-separated DuckDB warehouse built in CI; quality report available; EOD history needs review |
@@ -36,6 +37,10 @@ For five-year floorsheet and chart collection across every equity, follow [Five-
 | Hamro Share | App advertises prices, floorsheet, charts and broker analysis | No public developer API contract verified | Requires provider-authorized API/export or manual file import |
 | NEPSE Alpha | Public market page displays market/floorsheet information | No stable public developer API contract verified | Manual exports or provider-authorized endpoint only |
 | nepse.link MCP | Pre-computed broker-flow summaries | User-identified MCP service; API schema, lag and coverage not independently verified | Configurable provider endpoint only after validating schema and terms |
+
+## Rights gate for ShareSansar and Nepalytix
+
+Do not collect the ShareSansar-derived archive until written permission from the relevant rights holder(s) explicitly covers automated access, local storage and processing. The collector requires `SHARESANSAR_DATA_RIGHTS_STATUS=approved`, `SHARESANSAR_STORAGE_ALLOWED=true`, `SHARESANSAR_PROCESSING_ALLOWED=true`, a permission evidence ID and an HTTPS evidence URI; missing any field returns `BLOCKED_RIGHTS` before a network request. These configuration values are attestations to a real permission artifact, not substitutes for that artifact. Redistribution is separately prohibited unless explicitly licensed. Nepalytix advertises a personal/research REST API, but its terms separately require prior written consent for automated bots/scripts and written permission for copying/redistribution; do not configure or call it until those permissions and the exact schema are documented.
 
 ## Run the collectors and normalizer
 

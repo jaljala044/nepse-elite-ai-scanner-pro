@@ -6,10 +6,21 @@ so the endpoint can be tested independently of an owner database.
 """
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from app import main
+# Importing main triggers storage.load_state(); isolate its import-time
+# schema initialization so focused tests never touch a caller/default DB.
+_IMPORT_DB_TMP = tempfile.TemporaryDirectory(prefix="nepse-l5-import-")
+_IMPORT_DB_PATH = Path(_IMPORT_DB_TMP.name) / "import-init.duckdb"
+with patch.dict(os.environ, {
+    "NEPSE_API_DATABASE": str(_IMPORT_DB_PATH),
+    "NEPSE_STAGING_DB": str(_IMPORT_DB_PATH),
+}):
+    from app import main
 
 
 class ResearchReadinessLevel5ContractTests(unittest.TestCase):

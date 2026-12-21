@@ -79,7 +79,9 @@ except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
     logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 
 from .scoped_history_api import router as scoped_history_router
+from .idpat_readiness_api import router as idpat_readiness_router
 app.include_router(scoped_history_router)
+app.include_router(idpat_readiness_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
@@ -881,7 +883,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status"}
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status", "/v1/research/idpat/gate-readiness"}
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

@@ -210,3 +210,31 @@ end-to-end production guarantees.
 
 Current-head hosted CI and independent acceptance must be evaluated
 against the final PR SHA, not inferred from any historical run.
+
+
+## Exact-head integration reconciliation — 2026-12-21
+
+- PR #717 was merged into `agent9/final-application-integration` at
+  `de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. Its three-file fixture
+  correction is already integrated; it must not be repeated.
+- PR #623 was retargeted from the temporary
+  `chatgpt/agent3-portfolio-fixture-fix` base to
+  `agent9/final-application-integration` at that accepted base commit.
+- Current PR #623 head remains
+  `40eda47a20f582bb8abe9c941770e2af1812f695`. Five PR-triggered workflow
+  groups previously succeeded on this exact head (backend tests, backend
+  contract tests, Docker persistence, integrated evidence audit, staging
+  deployment acceptance). Those runs predate the base retarget; the
+  repository does not automatically create new PR workflow runs for a
+  base-only retarget. Exact-head requalification after the base refresh is
+  therefore still required and must not be inferred from the prior 5/5.
+- CodeRabbit's last published review was on an earlier commit. Its two
+  equity-curve findings were addressed by the later dated-gap and invalid
+  observation regressions, but a fresh review of the current exact head
+  remains outstanding.
+- Agent 7's original 40-item independent acceptance remains outstanding;
+  retain the historical 14/40 baseline and do not self-approve. Agent 8/11
+  independent acceptance remains outstanding.
+- Research-only restrictions are unchanged: no real historical performance
+  claim, no data admission, no BUY authorization, no production deployment,
+  and no additional expenditure.

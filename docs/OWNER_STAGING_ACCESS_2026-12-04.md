@@ -17,11 +17,12 @@ admit records, or activate production recommendations.**
   forces the app's private-mode middleware: all non-`/health` API routes
   require the proxy identity headers, so the app is **unreachable
   except through the authenticated proxy**.
-- Admin-only routes (ingest/import) additionally require the subject to
-  be listed in `NEPSE_ADMIN_SUBJECTS`. For owner testing, leave the
-  owner subject **out** of `NEPSE_ADMIN_SUBJECTS` → effectively
-  read-only: the owner can browse all dashboards, scanner, charts,
-  portfolio views and release status, but cannot ingest or import.
+- Admin-only mutations (ingest/import, generation import/activation/
+  rollback, and research signal freeze/outcome writes) additionally
+  require the subject to be listed in `NEPSE_ADMIN_SUBJECTS`. The
+  owner proxy also forwards POST only for an explicit read-compute
+  allowlist; it does not use a broad `/v1/research/*` prefix. Keep the
+  owner subject **out** of `NEPSE_ADMIN_SUBJECTS` for read-only review.
 
 ## 2. Owner setup steps (one-time, ~15 min, $0)
 
@@ -33,8 +34,8 @@ can run Docker, and a domain or private hostname the owner controls.
 
 1. `cp deploy/staging/env.staging.example .env.staging` and fill:
    - `NEPSE_PROXY_SECRET` → `openssl rand -hex 32`
-   - `NEPSE_ADMIN_SUBJECTS` → leave empty or a different admin subject
-     (owner subject must NOT be listed → read-only).
+   - `NEPSE_ADMIN_SUBJECTS` → leave empty or list only a separate
+     trusted administrator; the owner subject must NOT be listed.
 2. `docker compose -f deploy/staging/compose.staging.yaml up -d --build`
 3. Serve via Caddy on the LAN/tailnet address:
    `NEPSE_STAGING_DOMAIN=<host> NEPSE_STAGING_USER=owner
@@ -63,8 +64,12 @@ domain is NOT required and NOT authorized.
 
 - `NEPSE_DEPLOYMENT_MODE=private` → app rejects requests lacking valid
   proxy headers.
-- Owner subject absent from `NEPSE_ADMIN_SUBJECTS` → ingest/import
-  routes return 403.
+- Owner subject absent from `NEPSE_ADMIN_SUBJECTS` → ingest/import,
+  generation import/activation/rollback, and signal freeze/outcome
+  writes return 403.
+- The proxy rejects all POST routes outside its explicit read-compute
+  allowlist and overwrites client-supplied subject/secret headers with
+  server-owned values.
 - `admitted_records=0`, `research_only=true`,
   `production_recommendations=DISABLED` on every payload.
 

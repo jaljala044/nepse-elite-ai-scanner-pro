@@ -202,9 +202,10 @@ def main() -> int:
                 if not isinstance(v, (int, float)) \
                         or isinstance(v, bool):
                     continue
-                if c.get("unit") != best.get("unit") or \
-                        c.get("unit_normalization_factor") != \
-                        best.get("unit_normalization_factor"):
+                # Values have already been normalized to the declared
+                # canonical unit. The original conversion factor is lineage,
+                # not a reason to reject otherwise comparable values.
+                if c.get("unit") != best.get("unit"):
                     continue  # unit-incomparable: cannot merge
                 providers.append((c, _dec(v)))
             if not providers:
@@ -221,11 +222,37 @@ def main() -> int:
             if mk in cm:
                 continue  # winner already carries the agreed value
             top = providers[0][0]
+            donor_available = (top.get("available_at") or top.get("fetched_at"))
+            if not donor_available:
+                dropped.append({"metric": mk,
+                                "reason": "donor_availability_unknown"})
+                cm.pop(mk, None)
+                prov.pop(mk, None)
+                metric_sources.pop(mk, None)
+                continue
             cm[mk] = (top.get("canonical_metrics") or {})[mk]
             tp = (top.get("metric_provenance") or {}).get(mk)
             if tp:
                 prov[mk] = tp
             metric_sources[mk] = top.get("source")
+            # Record the exact donor artifact and conservatively advance
+            # record-level availability so downstream PIT consumers cannot
+            # use this metric before its donor was fetched.
+            artifacts = best.setdefault("canonical_metrics_artifacts", {})
+            artifacts[mk] = {
+                "source": top.get("source"),
+                "source_sha256": top.get("source_sha256"),
+                "payload_path": top.get("payload_path"),
+                "capture_id": top.get("capture_id"),
+                "available_at": donor_available,
+            }
+            prior_available = best.get("available_at") or best.get("fetched_at")
+            if prior_available and str(donor_available) > str(prior_available):
+                best["available_at"] = donor_available
+                best["fetched_at"] = donor_available
+            elif not prior_available:
+                best["available_at"] = donor_available
+                best["fetched_at"] = donor_available
         if dropped:
             best["dropped_conflicting_metrics"] = dropped
         if metric_sources:

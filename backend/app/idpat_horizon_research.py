@@ -1,19 +1,24 @@
 """Experimental research only; no original IDPAT or executable recommendation."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from .corporate_action_trade_plan import _time
-from .unified_portfolio_event_engine import _available
+from .unified_portfolio_event_engine import _available, _day
 from .idpat_behavior_research import review_behavior
 
 def broker_persistence(records,sessions,symbol,assessment_time):
     now=_time(assessment_time)
-    expected=list(sessions)[-5:]
-    if len(expected)!=5 or expected!=sorted(set(expected)): raise ValueError("invalid_sessions")
+    market_tz=ZoneInfo("Asia/Kathmandu")
+    expected=[_day(d,"session") for d in list(sessions)[-5:]]
+    if len(expected)!=5 or expected!=sorted(set(expected)) or expected[-1]>now.astimezone(market_tz).date(): raise ValueError("invalid_sessions")
     by_day={}
     cohort=None
     for r in records:
         _available(r,now,"broker")
         if r["symbol"]!=symbol or _time(r["observed_at"])>_time(r["available_at"]): raise ValueError("invalid_broker")
-        day=r["session"]
+        day=_day(r["session"],"broker_session")
+        observed_day=_time(r["observed_at"]).astimezone(market_tz).date()
+        available_day=_time(r["available_at"]).astimezone(market_tz).date()
+        if observed_day<day or available_day<day: raise ValueError("broker_evidence_predates_session")
         if day not in expected or day in by_day: raise ValueError("invalid_broker_session")
         ids=tuple(sorted(set(r["broker_ids"])))
         if not ids or not r.get("coverage_complete") or (cohort is not None and ids!=cohort): return "UNKNOWN"

@@ -63,6 +63,17 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
         self.assertEqual(result["risk_limits"]["max_position_pct"], 0.5)
         self.assertEqual(result["risk_limits"]["max_sector_pct"], 0.8)
 
+    def test_unrelated_symbol_settlement_does_not_block_record_date(self):
+        self.prices["BBB"] = [{"date": d, "close": 10} for d in self.days]
+        sale = self.trade("bbb-sale", "SELL", self.days[1], self.days[3], 10, 10)
+        sale["symbol"] = "BBB"
+        dividend = self.action("aaa-dividend", "dividend", record_date=self.days[2],
+                               payment_date=self.days[3], cash_per_share=1)
+        result = self.run_ledger(trades=[sale], corporate_actions=[dividend],
+                                 initial_holdings={"AAA": {"quantity": 100, "average_cost": 10},
+                                                    "BBB": {"quantity": 100, "average_cost": 10}})
+        self.assertEqual(result["corporate_action_entitlements"][0]["symbol"], "AAA")
+
     def test_unverified_and_lookahead_rejected(self):
         trade = self.trade("buy-1", "BUY", self.days[1], self.days[3], 1, 10)
         trade["status"] = "unverified"

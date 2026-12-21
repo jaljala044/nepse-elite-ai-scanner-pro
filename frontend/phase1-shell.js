@@ -15,6 +15,8 @@
   const options = form.querySelector("datalist");
   const status = form.querySelector("#phase1-search-status");
   let symbols = new Set();
+  let selectedSymbol = "";
+  let synchronizingSymbol = false;
 
   function message(text) {
     status.textContent = text;
@@ -23,6 +25,33 @@
   function clearMessage() {
     status.textContent = "";
     status.hidden = true;
+  }
+
+  // A shared stock selection is accepted only from the structurally validated
+  // candidate universe. This is not authoritative security-master membership.
+  function selectSymbol(value, sourceId = "") {
+    const symbol = String(value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9._-]{1,20}$/.test(symbol) || !symbols.has(symbol)) return false;
+    selectedSymbol = symbol;
+    synchronizingSymbol = true;
+    try {
+      for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol", "scan-symbols"]) {
+        const field = document.getElementById(id);
+        if (!field || id === sourceId || field.value === symbol) continue;
+        field.value = symbol;
+        if (id === "broker-context-symbol") {
+          // This field's change handler invalidates stale broker output but does
+          // not execute a new evidence query.
+          field.dispatchEvent(new Event("change", {bubbles:true}));
+        } else if (id === "chart-symbol" || id === "broker-symbol" || id === "scan-symbols") {
+          field.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+      }
+    } finally {
+      synchronizingSymbol = false;
+    }
+    document.dispatchEvent(new CustomEvent("nepse:symbol-open", {detail:{symbol}}));
+    return true;
   }
 
   async function loadSymbols() {
@@ -67,15 +96,9 @@
       message("Symbol not found in the candidate equity universe. No price or chart has been assumed.");
       return;
     }
-    const chartInput = document.getElementById("chart-symbol");
-    const brokerInput = document.getElementById("broker-symbol");
-    const scanInput = document.getElementById("scan-symbols");
-    // Route programmatic changes through the same invalidation path as user edits.
-    // This clears prior-symbol output and advances each panel's request generation.
-    for (const target of [chartInput, brokerInput, scanInput]) {
-      if (!target) continue;
-      target.value = symbol;
-      target.dispatchEvent(new Event("input", {bubbles:true}));
+    if (!selectSymbol(symbol)) {
+      message("Symbol is not in the currently validated candidate equity universe.");
+      return;
     }
     const chart = document.getElementById("chart");
     if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
@@ -101,5 +124,25 @@
     sections.forEach(section => observer.observe(section));
   }
   links.forEach(link => link.addEventListener("click", () => activate(link.hash.slice(1))));
+  for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"]) {
+    const field = document.getElementById(id);
+    field?.addEventListener("change", event => {
+      if (synchronizingSymbol) return;
+      const value = event.currentTarget.value.trim().toUpperCase();
+      if (!value) {
+        event.currentTarget.value = selectedSymbol;
+        message("Select a symbol from the validated candidate universe.");
+        return;
+      }
+      if (!selectSymbol(value, id)) {
+        event.currentTarget.value = selectedSymbol;
+        message("Symbol not found in the validated candidate equity universe; the prior selection was retained.");
+        return;
+      }
+      clearMessage();
+      message(selectedSymbol + " selected across research views. Load history or run a new evidence query explicitly.");
+    });
+  }
+
   loadSymbols();
 })();

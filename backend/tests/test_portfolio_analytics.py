@@ -254,7 +254,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         # unresolved prior observation -> unavailable, never fires
         result = analytics.evaluate_alerts(
             self.owner, self.pid, marks={"NABIL": "ev-cur"},
-            as_of="2026-11-30", record_provider=provider, **self._ekwargs())
+            as_of="2026-11-28", record_provider=provider, **self._ekwargs())
         bo = next(r for r in result["results"] if r["alert_type"] == "breakout")
         self.assertEqual(bo["status"], "triggered")
         self.assertEqual(bo["payload"]["prior_price"], "150")
@@ -265,7 +265,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
             params={"reference_level": "200", "prior_evidence_id": "ev-high-prior"})
         result = analytics.evaluate_alerts(
             self.owner, self.pid, marks={"NABIL": "ev-cur"},
-            as_of="2026-11-30", record_provider=provider, **self._ekwargs())
+            as_of="2026-11-28", record_provider=provider, **self._ekwargs())
         bo2 = next(r for r in result["results"]
                    if r["alert_id"] == alert2["id"])
         self.assertEqual(bo2["status"], "clear")

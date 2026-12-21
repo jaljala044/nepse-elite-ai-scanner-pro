@@ -23,6 +23,18 @@ class PortfolioBrokerAlertTests(unittest.TestCase):
         self.assertEqual(self.review(self.records[:2])["action"],"UNKNOWN")
     def test_different_cohort(self):
         self.assertEqual(self.review(self.records[:2]+[dict(self.records[2],broker_numbers=[34])])["action"],"UNKNOWN")
+    def test_boolean_broker_number_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "invalid_broker_cohort"):
+            self.review([dict(self.records[0], broker_numbers=[True])])
+
+    def test_incomplete_duplicate_window_is_rejected_in_both_orders(self):
+        incomplete = dict(self.records[0], complete=False)
+        complete = dict(self.records[0], complete=True)
+        for records in ([incomplete, complete], [complete, incomplete]):
+            with self.subTest(records=records):
+                with self.assertRaisesRegex(ValueError, "invalid_or_duplicate_window"):
+                    self.review(records)
+
     def test_future_evidence(self):
         with self.assertRaisesRegex(ValueError,"lookahead"):
             self.review([dict(self.records[0],available_at="2025-02-02T16:00:00+05:45")])

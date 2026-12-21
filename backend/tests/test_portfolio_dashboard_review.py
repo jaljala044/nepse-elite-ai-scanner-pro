@@ -22,6 +22,14 @@ class PortfolioDashboardTests(unittest.TestCase):
         self.assertEqual(result["action"],"EXIT_REVIEW")
         self.assertEqual(result["adaptive_review"]["settled_share_capped_quantity"],60)
         self.assertFalse(result["execution_eligible"])
+    def test_zero_settled_quantity_returns_zero_sale_review(self):
+        args=deepcopy(self.args)
+        args["holding"]["settled_quantity"]=0
+        result=portfolio_dashboard_review(**args)
+        self.assertEqual(result["adaptive_review"]["settled_share_capped_quantity"],0)
+        self.assertEqual(result["adaptive_review"]["unavailable_quantity"],100)
+        self.assertIsNone(result["adaptive_review"]["cost_scenario"])
+
     def test_mismatch(self):
         args=deepcopy(self.args)
         args["quote"]["close"]=101

@@ -294,6 +294,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                         lot["quantity"] = round(lot["quantity"] * event["factor"])
                     else:
                         lot["quantity"] += event["quantity"]
+                        if event["type"] == "rights_shares":
+                            lot["cost_basis"] += event["quantity"] * event["price"]
                     lot["pending_actions"].discard(event["action_id"])
             if event["type"] != "dividend_cash":
                 pos["average_cost"] = pos["cost_basis"] / pos["quantity"] if pos["quantity"] else 0.0
@@ -308,6 +310,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             gross = qty * trade["_price"]
             if any(lot["symbol"] == symbol and lot["pending_actions"] for lot in linked_entries.values()):
                 raise ValueError("trade_during_pending_lot_corporate_action")
+            linked_allocated_cost = None
+            linked_exit_entry = None
             if trade["side"] == "BUY":
                 if trade.get("auto_size") is True:
                     if not all(k in limits for k in ("max_position_pct", "max_sector_pct", "risk_per_trade_pct", "max_positions", "max_drawdown_pct")):
@@ -370,7 +374,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                 cash -= debit
                 pending_buys[symbol] += qty
                 pending_buy_exposure[symbol] += gross
-                linked_entries[trade["trade_id"]] = {"symbol": symbol, "quantity": qty, "settlement": trade["_settle"], "closed": False, "unavailable": False, "pending_actions": set()}
+                linked_entries[trade["trade_id"]] = {"symbol": symbol, "quantity": qty, "cost_basis": debit, "settlement": trade["_settle"], "closed": False, "unavailable": False, "pending_actions": set()}
                 # Shares enter holdings only on settlement date.
             else:
                 if trade.get("exit_entry_id") is not None:
@@ -383,6 +387,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                         raise ValueError("linked_exit_corporate_action_requires_lot_reconciliation")
                     qty = entry["quantity"]
                     gross = qty * trade["_price"]
+                    linked_allocated_cost = entry["cost_basis"]
+                    linked_exit_entry = entry
                     entry["closed"] = True
                 pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
                 if qty > pos["quantity"] + 1e-8:
@@ -397,10 +403,21 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                     if qty > unlinked_qty + 1e-8:
                         for entry in active_entries:
                             entry["unavailable"] = True
+                    elif active_entries and unlinked_qty > 1e-8:
+                        linked_basis = sum(entry["cost_basis"] for entry in active_entries)
+                        unlinked_basis = pos["cost_basis"] - linked_basis
+                        if unlinked_basis < -1e-8:
+                            raise ValueError("unlinked_cost_basis_unreconciled")
+                        linked_allocated_cost = max(0.0, unlinked_basis) * qty / unlinked_qty
                 average_cost = pos["cost_basis"] / old_qty if old_qty else 0.0
-                allocated_cost = average_cost * qty
+                allocated_cost = linked_allocated_cost if linked_allocated_cost is not None else average_cost * qty
+                if allocated_cost > pos["cost_basis"] + 1e-8:
+                    raise ValueError("linked_exit_cost_basis_unreconciled")
                 pos["quantity"] -= qty
                 pos["cost_basis"] -= allocated_cost
+                if linked_exit_entry is not None:
+                    linked_exit_entry["cost_basis"] = 0.0
+                pos["average_cost"] = pos["cost_basis"] / pos["quantity"] if pos["quantity"] else 0.0
                 proceeds = gross - trade["_fees"]
                 realized_pnl = proceeds - allocated_cost
                 if proceeds < 0:

@@ -232,7 +232,7 @@ def run_portfolio_backtest(*, signals, rows_by_symbol, verified_sessions_by_symb
                 "signal_id": candidate["signal_id"], "symbol": symbol, "sector": sector,
                 "entry_date": scenario["entry_session"], "exit_date": scenario["exit_session"],
                 "quantity": int(scenario["scenario_quantity"]), "buy_cash": buy_cash,
-                "entry_price": float(scenario.get("buy_scenario_price", entry_price)),
+                "entry_price": (float(scenario["buy_scenario_price"]) if scenario.get("buy_scenario_price") is not None else None),
                 "exit_price": float(scenario["sell_scenario_price"]) if "sell_scenario_price" in scenario else None,
                 "sell_cash": sell_cash, "settlement_date": cash_settlement,
                 "net_pnl": float(scenario["net_pnl"]),
@@ -346,7 +346,7 @@ def reconcile_signal_portfolio(*, portfolio_inputs, evidence_cutoff, corporate_a
     trades = []
     for t in result["trades"]:
         symbol, sid, qty = t["symbol"], t["signal_id"], t["quantity"]
-        if t["exit_price"] is None:
+        if t["entry_price"] is None or t["exit_price"] is None:
             raise ValueError("execution_scenario_price_missing")
         sessions = portfolio_inputs["verified_sessions_by_symbol"][symbol]
         buy_settle = settlement_date(t["entry_date"], sessions)

@@ -199,6 +199,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
     linked_entries = {}
     pending_buys = defaultdict(float)
     pending_buy_exposure = defaultdict(float)
+    split_adjustments_by_day = {}
     for day in valuation_days:
         split_adjustments = defaultdict(lambda: 1.0)
         # Settlement lookup is indexed once by effective date; avoid rescanning every trade each session.
@@ -298,6 +299,9 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                 pos["average_cost"] = pos["cost_basis"] / pos["quantity"] if pos["quantity"] else 0.0
             event["effective_date"] = day.isoformat()
             audit.append({**event, "effective_date": day.isoformat()})
+        # Keep the effective-session factor so the next session can rebase that prior close
+        # when source OHLC rows are still on the pre-split price basis.
+        split_adjustments_by_day[day] = dict(split_adjustments)
         # Execute trades after record-date snapshots and corporate-action credits.
         for trade in trades_by_day.get(day, []):
             symbol, qty = trade["symbol"], trade["_qty"]
@@ -325,7 +329,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                             if held > 1e-8:
                                 if previous not in bars.get(sym, {}):
                                     raise ValueError("prior_risk_mark_missing:" + sym)
-                                exposure[sym] = held * (bars[sym][previous] / split_adjustments.get(sym, 1.0))
+                                previous_split_factor = split_adjustments_by_day.get(previous, {}).get(sym, 1.0)
+                                exposure[sym] = held * (bars[sym][previous] / previous_split_factor)
                     if trade.get("auto_size") is True:
                         if any(not sectors.get(sym) for sym in set(exposure) | {symbol}):
                             raise ValueError("sector_mapping_required")

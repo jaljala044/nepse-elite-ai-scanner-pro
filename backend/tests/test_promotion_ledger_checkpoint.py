@@ -1,13 +1,16 @@
 """Synthetic tests for bounded, rollback-compatible ledger checkpoint projection."""
 import hashlib
 import json
+import os
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
 )
+from app.promotion_ledger_rotation import _write_immutable_at
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     verify_rollback_compatible_checkpoint,
@@ -468,6 +471,33 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                     **pins, "signer_keys": {"untrusted": key},
                 },
             ))
+
+
+    def test_rotation_artifact_publication_is_atomic_and_create_only(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                _write_immutable_at(root_fd, "archive-g1.jsonl", b"complete-payload")
+                self.assertEqual((root / "archive-g1.jsonl").read_bytes(), b"complete-payload")
+                with self.assertRaisesRegex(ValueError, "rotation_existing_artifact_conflict"):
+                    _write_immutable_at(root_fd, "archive-g1.jsonl", b"different")
+            finally:
+                os.close(root_fd)
+            self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+    def test_rotation_artifact_temp_is_removed_when_write_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                with patch("app.promotion_ledger_rotation._write_all",
+                           side_effect=OSError("simulated disk full")):
+                    with self.assertRaisesRegex(OSError, "simulated disk full"):
+                        _write_immutable_at(root_fd, "archive-g1.jsonl", b"payload")
+            finally:
+                os.close(root_fd)
+            self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
 
 
 if __name__ == "__main__":

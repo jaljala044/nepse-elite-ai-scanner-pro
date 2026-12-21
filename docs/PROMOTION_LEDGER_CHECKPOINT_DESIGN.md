@@ -76,8 +76,10 @@ that ignores the lock. Operator config edits must take the same stable
 `<ledger_path>.rotation.lock` sidecar lock (or stop all continuation writers)
 before changing the file. Acquire the lock first, then read the current config and edit that copy; never write back bytes read before acquiring the lock. Alternatively, stop all continuation writers before editing. No existing archive is overwritten or deleted.
 
-A stable sidecar lock coordinates current appenders with rotation, and rotation
-also locks the current ledger inode for compatibility with older appenders.
+A stable config-sidecar lock coordinates current appenders with rotation,
+and rotation also locks the current ledger inode for compatibility with older
+appenders. The config-sidecar lock is derived from the canonical provider
+config path and must not alias the ledger inode.
 For the initial handoff from a legacy ledger, the caller must explicitly attest
 that all writer/provider processes are quiesced and restarted/reloaded. The API
 refuses a maintenance rotation without that attestation. This remains an
@@ -95,7 +97,13 @@ archives the currently pinned checkpoint, links to the previous manifest digest,
 and reprojects the active set. The provider pins the current generation and
 validates its archive/checkpoint pair. Idempotent decision lookup verifies the
 entire signed predecessor chain, including archives and checkpoints, using the
-configured signer-key history. Format-1 checkpoints retain their original
+configured signer-key history. Discovery is digest-based rather than suffix-
+based; private byte-identical predecessor-manifest copies represent one logical
+chain link, while every manifest and referenced archive/checkpoint must still
+be regular, non-symlink files with private permissions. Unrelated legacy flat
+files may be readable at mode 0644 but cannot be accepted as signed artifacts.
+The scanner applies cumulative byte and file-count limits to all inspected
+direct-child candidates and excludes the private staging directory. Format-1 checkpoints retain their original
 source-head marker derivation; new checkpoints use format 2 and a source-byte
 SHA-256 marker.
 

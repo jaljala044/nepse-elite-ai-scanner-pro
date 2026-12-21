@@ -1,13 +1,16 @@
 """Conservative chronological dividend entitlement research."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from .portfolio_lot_accounting import reconcile_lots, _amount
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _available, _day
 
 def replay_lot_dividends(*,lots,sales,actions,sessions,assessment_time):
     now=_time(assessment_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
+    as_of_market_date=now.astimezone(market_tz).date()
     days=[_day(d,"session") for d in sessions]
-    if days!=sorted(set(days)) or not days or now.date() not in days:
+    if days!=sorted(set(days)) or not days or as_of_market_date not in days:
         raise ValueError("invalid_session_calendar")
     # Validate complete lot disposal history before deriving any entitlement.
     reconcile_lots(lots=lots,sales=sales,marks={},assessment_time=assessment_time)

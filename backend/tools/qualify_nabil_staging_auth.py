@@ -105,7 +105,8 @@ def _route_contract(name: str, result: dict) -> bool:
                 and production_blocked
                 and payload.get("production_eligible") is not True)
     if name == "daily_chart":
-        return (code == 404 and payload.get("symbol") == "NABIL"\n                and payload.get("status") == "UNAVAILABLE") or (
+        return (code == 404 and payload.get("symbol") == "NABIL"
+                and payload.get("status") == "UNAVAILABLE") or (
             code == 200 and payload.get("symbol") == "NABIL" and "status" in payload)
     if name == "intraday_chart":
         return unavailable or (

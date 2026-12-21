@@ -3,6 +3,7 @@ from copy import deepcopy
 from decimal import Decimal
 from app.portfolio_lot_accounting import reconcile_lots
 from app.portfolio_lot_reconciliation import reconcile_ledger_lots
+from app.lot_dividend_replay import replay_lot_dividends
 
 class LotAccountingTests(unittest.TestCase):
     def setUp(self):
@@ -63,3 +64,21 @@ class LotLedgerReconciliationTests(unittest.TestCase):
         sales[0]["settlement_date"]="2025-01-09"
         with self.assertRaisesRegex(ValueError,"sale_settlement_mismatch"):
             reconcile_ledger_lots(ledger_inputs=inputs,lots=lots,sales=sales,marks=marks)
+
+class LotDividendReplayTests(unittest.TestCase):
+    def test_pending_sale_after_record_date_does_not_remove_entitlement(self):
+        days=["2025-01-05","2025-01-06","2025-01-07","2025-01-08","2025-01-09"]
+        now=days[2]+"T18:00:00+05:45"
+        evidence=dict(status="verified",source_id="synthetic",available_at=now)
+        lots=[dict(evidence,lot_id="L1",symbol="ABC",quantity=10,total_cost=1000,
+                   acquisition_date="2025-01-02",settlement_date="2025-01-03")]
+        sales=[dict(evidence,sale_id="S1",symbol="ABC",trade_date=days[1],
+                    settlement_date=days[3],quantity=5,price=120,fees=0,
+                    allocations=[dict(lot_id="L1",quantity=5)])]
+        actions=[dict(evidence,action_id="D1",symbol="ABC",action_type="dividend",
+                      record_date=days[0],payment_date=days[4],cash_per_share=2)]
+        result=replay_lot_dividends(lots=lots,sales=sales,actions=actions,
+                                    sessions=days,assessment_time=now)
+        self.assertEqual(result["entitlements"][0]["lot_entitlements"],{"L1":10})
+        self.assertEqual(result["entitlements"][0]["gross_dividend"],"20")
+        self.assertFalse(result["production_eligible"])

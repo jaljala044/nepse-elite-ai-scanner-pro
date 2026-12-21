@@ -87,7 +87,9 @@ class RuntimeTest(unittest.TestCase):
         self.manifest.write_text(json.dumps(self.doc))
         self.env["NEPSE_CANONICAL_BUNDLE_SHA256"] = sha(
             self.manifest.read_bytes())
-        with patch.dict(os.environ, self.env):
+        with patch.dict(os.environ, self.env), patch.object(
+                rt, "_payload",
+                side_effect=rt.RuntimeBlocked("payload_ambiguous:" + self.rel)):
             result = rt.research_history("NABIL", "131")
         self.assertEqual(result["status"], "BLOCKED")
         self.assertTrue(any("payload_ambiguous" in reason

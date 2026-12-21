@@ -123,6 +123,29 @@ def _write_evidence(root: Path) -> None:
              {"BLOCKED_MISSING_MANDATORY_EVIDENCE": 11743}}}))
 
 
+def _add_agent6_history(path: Path) -> None:
+    """Add the supported non-prefixed Agent 6 price-history manifest view."""
+    import duckdb
+    con = duckdb.connect(str(path))
+    row = con.execute(
+        "SELECT manifest_json FROM staging_release_generations "
+        "WHERE bundle_id='staging_bundle_rel-2026-01-05a_2026-01-05e'"
+    ).fetchone()
+    manifest = json.loads(row[0])
+    manifest["views"]["agent6_deduplicated_history"] = {
+        "table": "agent6_history",
+        "columns": {"trade_date": "DATE"},
+    }
+    con.execute(
+        "UPDATE staging_release_generations SET manifest_json=? "
+        "WHERE bundle_id='staging_bundle_rel-2026-01-05a_2026-01-05e'",
+        [json.dumps(manifest)])
+    con.execute("CREATE TABLE agent6_history (symbol VARCHAR, trade_date DATE)")
+    con.execute("INSERT INTO agent6_history VALUES "
+                "('NABIL','2026-12-05'),('NABIL','2026-12-06')")
+    con.close()
+
+
 class ReleaseStatusTest(unittest.TestCase):
     def setUp(self):
         self._old = {k: os.environ.pop(k, None) for k in ENV_KEYS}
@@ -204,6 +227,16 @@ class ReleaseStatusTest(unittest.TestCase):
             7574)
         self.assertEqual(d["admitted_records"], 0)
         self.assertEqual(d["authorized_records"], UNKNOWN)
+
+    def test_latest_loaded_session_includes_agent6_deduplicated_history(self):
+        with tempfile.TemporaryDirectory() as td:
+            db = Path(td) / "staging.duckdb"
+            _make_manifest_db(db)
+            _add_agent6_history(db)
+            os.environ["NEPSE_STAGING_DB"] = str(db)
+            data = build_release_status()
+        self.assertEqual(data["latest_loaded_session"], "2026-12-06")
+        self.assertEqual(data["latest_certified_session"], "2015-01-02")
 
     def test_evidence_dir_absent_is_unavailable_not_fabricated(self):
         with tempfile.TemporaryDirectory() as td:

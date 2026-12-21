@@ -52,6 +52,37 @@ class SecurityLifecycleEventLedgerTests(unittest.TestCase):
         self.assertTrue(any("secondary_source_cannot_claim_primary_notice_verified" in error
                             for error in report["errors"]))
 
+    def test_exchange_trading_start_reference_accepts_primary_reference_status(self):
+        report = self._mutated_report(lambda rows: rows[0].update(
+            event_type="exchange_reported_trading_start_reference",
+            evidence_tier="primary_nepse_notice",
+            review_status="primary_exchange_reference_verified",
+            source_url="https://nepalstock.com.np/api/nots/security/classification",
+        ))
+        self.assertFalse(any("exchange_reference_requires_primary_reference_evidence" in error
+                             for error in report["errors"]))
+        self.assertFalse(any("primary_event_source_is_not_official_nepse" in error
+                             for error in report["errors"]))
+
+    def test_primary_trading_start_reference_cannot_claim_first_execution(self):
+        report = self._mutated_report(lambda rows: rows[0].update(
+            event_type="first_executed_trade",
+            evidence_tier="primary_nepse_notice",
+            review_status="primary_notice_verified",
+            source_url="https://nepalstock.com.np/api/nots/security/classification",
+        ))
+        self.assertTrue(any("primary_trading_start_reference_cannot_certify_first_execution" in error
+                            for error in report["errors"]))
+
+    def test_exchange_trading_start_reference_rejects_secondary_source(self):
+        report = self._mutated_report(lambda rows: rows[0].update(
+            event_type="exchange_reported_trading_start_reference",
+            evidence_tier="secondary_notice",
+            review_status="corroborated_not_exchange_primary",
+        ))
+        self.assertTrue(any("exchange_reference_requires_primary_reference_evidence" in error
+                            for error in report["errors"]))
+
     def test_invalid_source_url_fails(self):
         report = self._mutated_report(lambda rows: rows[0].update(source_url="not-a-url"))
         self.assertTrue(any("invalid_source_url" in error for error in report["errors"]))

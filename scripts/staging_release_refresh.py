@@ -326,8 +326,9 @@ def main():
     # certification-eligible rows blocked on every path (dry-run, marker
     # rollback and DB import) until a trusted signature verifier is deployed.
     if elig:
-        fail("eligible_records>0 blocked: cryptographic release-gate verifier "
-             "unavailable; no admission or activation is authorized")
+        fail("eligible_records>0 blocked: release-gate-evidence cannot be authenticated; "
+             "cryptographic release-gate verifier unavailable; no admission "
+             "or activation is authorized")
 
     if args.dry_run:
         print(f"DRY-RUN OK: {bid} files={verified} rows={total_rows} "

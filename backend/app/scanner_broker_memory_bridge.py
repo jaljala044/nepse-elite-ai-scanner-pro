@@ -1,14 +1,16 @@
 """Point-in-time cohort review, not ownership attribution."""
 from .corporate_action_trade_plan import _time
+from zoneinfo import ZoneInfo
 from .unified_portfolio_event_engine import _available
 from .portfolio_broker_memory import replay_broker_patterns
 from .scanner_broker_normalization import normalize_broker_day
 
 def review_cohort(*,symbol,sessions,selection,daily_inputs,decision_time):
     cutoff=_time(decision_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
     _available(selection,cutoff,"cohort_selection")
     if selection["symbol"]!=symbol or not sessions or sessions!=sorted(set(sessions)): raise ValueError("invalid_selection")
-    if _time(selection["available_at"]).date().isoformat()>=sessions[0]: raise ValueError("cohort_not_frozen_before_window")
+    if _time(selection["available_at"]).astimezone(market_tz).date().isoformat()>=sessions[0]: raise ValueError("cohort_not_frozen_before_window")
     cohort=selection["broker_numbers"]
     if not cohort or any(type(x) is not int or x<=0 for x in cohort) or len(set(cohort))!=len(cohort): raise ValueError("invalid_cohort")
     records=[]

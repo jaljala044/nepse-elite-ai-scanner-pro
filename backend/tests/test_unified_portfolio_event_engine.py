@@ -29,6 +29,23 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "t_plus_two"):
             replay([trade("BUY", 0, 1)])
 
+    def test_post_asof_sale_settlement_remains_receivable(self):
+        days=DAYS+["2025-01-12","2025-01-13"]
+        sale=dict(trade_id="EXIT",symbol="ABC",side="SELL",quantity=5,price=100,fees=0,
+                  trade_date=days[4],settlement_date=days[6],status="verified",
+                  source_id="synthetic-test",available_at="2025-01-09T12:00:00+00:00")
+        result=run_unified_portfolio_event_ledger(
+            initial_cash=500,initial_holdings={"ABC":{"quantity":5,"average_cost":100}},
+            trades=[sale],corporate_actions=[],
+            price_rows_by_symbol={"ABC":[{"date":d,"close":100} for d in days]},
+            portfolio_sessions=days,as_of_date=days[4],
+            evidence_cutoff="2025-01-10T00:00:00+00:00")
+        self.assertEqual(len(result["equity_curve"]),5)
+        self.assertEqual(result["equity_curve"][-1]["cash"],500)
+        self.assertEqual(result["equity_curve"][-1]["sale_receivables"],500)
+        self.assertEqual(result["equity_curve"][-1]["holdings"],{})
+        self.assertEqual(result["ending_equity"],1000)
+
 
     def test_paid_rights_carried_until_listing(self):
         action = dict(action_id="R", symbol="ABC", action_type="rights",

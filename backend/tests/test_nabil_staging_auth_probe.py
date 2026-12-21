@@ -36,6 +36,12 @@ class NabilStagingAuthProbeTests(unittest.TestCase):
             "valid_json": True, "status": 404, "payload": payload
         }))
 
+    def test_daily_chart_unavailable_wrong_symbol_is_rejected(self):
+        payload = PROBE._safe_payload({"symbol": "OTHER", "status": "UNAVAILABLE"})
+        self.assertFalse(PROBE._route_contract("daily_chart", {
+            "valid_json": True, "status": 404, "payload": payload
+        }))
+
     def test_candidate_history_positive_requires_research_only(self):
         valid = PROBE._safe_payload({
             "symbol": "NABIL", "status": "ok",

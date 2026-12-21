@@ -15,6 +15,8 @@ Fail-closed contract:
 from __future__ import annotations
 
 from typing import Any, Mapping
+from datetime import datetime, timezone, date
+from zoneinfo import ZoneInfo
 
 from . import canonical_history_consumer as chc
 from . import scanner_backtest as sbt
@@ -50,6 +52,34 @@ def run_certified_historical_backtest(
     if not signals:
         out["reasons"] = ["verified_signals_required"]
         return out
+    cutoff = chc._aware(decision_cutoff)
+    if cutoff is None:
+        out["reasons"] = ["decision_cutoff_missing_or_invalid"]
+        return out
+    if cutoff > datetime.now(timezone.utc):
+        out["reasons"] = ["decision_cutoff_future"]
+        return out
+    market_cutoff_day = cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+    eligible_signals = []
+    excluded_future_signals = 0
+    for signal in signals:
+        if not isinstance(signal, dict):
+            eligible_signals.append(signal)  # engine reports malformed identity
+            continue
+        try:
+            signal_day = date.fromisoformat(str(signal.get("decision_date")))
+        except (TypeError, ValueError):
+            eligible_signals.append(signal)  # engine reports invalid decision date
+            continue
+        signal_time = chc._aware(signal.get("decision_time"))
+        if signal_day > market_cutoff_day or (signal_time and signal_time > cutoff):
+            excluded_future_signals += 1
+            continue
+        eligible_signals.append(signal)
+    if not eligible_signals:
+        out["reasons"] = ["no_in_sample_signals_after_cutoff"]
+        out["signals_excluded_after_cutoff"] = excluded_future_signals
+        return out
     loaded = chc.load_certified_ohlcv_bars(
         bundle_json, repo_root=repo_root, approval_path=approval_path,
         keyring_path=keyring_path, symbols=symbols,
@@ -70,7 +100,7 @@ def run_certified_historical_backtest(
         for part in partitions:
             res = sbt.replay_strategy_horizon(
                 strategy_id=strategy_id, horizon=horizon,
-                signals=list(signals), bars_by_symbol=bars_by,
+                signals=eligible_signals, bars_by_symbol=bars_by,
                 partition=part,
                 round_trip_cost_pct=round_trip_cost_pct,
                 round_trip_slippage_pct=round_trip_slippage_pct,
@@ -82,8 +112,10 @@ def run_certified_historical_backtest(
                 "bar_count": loaded.get("bar_count"),
                 "quarantined_rows": loaded.get("quarantined_rows"),
                 "result_label": loaded.get("result_label")}
+            res["signals_excluded_after_cutoff"] = excluded_future_signals
             results.append(res)
     out.update({
+        "signals_excluded_after_cutoff": excluded_future_signals,
         "status": "RESEARCH_COMPLETE",
         "horizon_results": results,
         "bars": {"bar_count": loaded.get("bar_count"),

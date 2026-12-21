@@ -16,6 +16,9 @@ def delayed_stop_costs(*,risk_inputs,quantity,cost_assumptions,tick_size,max_par
     day=result["exit_reference_date"]
     bar=bars[day]; band=risk_inputs["price_bands"][day]
     entry_day=risk_inputs["entry_date"]; entry_bar=bars[entry_day]; entry_band=risk_inputs["price_bands"].get(entry_day)
+    entry_open,entry_high,entry_low,entry_close=(_d(entry_bar[k],"entry_"+k,positive=True) for k in ("open","high","low","close"))
+    if not entry_low<=min(entry_open,entry_close)<=max(entry_open,entry_close)<=entry_high:
+        raise ValueError("invalid_entry_ohlc")
     if not entry_band or not _band_check(entry_bar,entry_band)[0]: return dict(result,net_pnl=None,cost_status="ENTRY_BAND_UNAVAILABLE")
     if _d(entry_bar["high"],"high")==_d(entry_bar["low"],"low")==_d(entry_band["upper"],"upper"): return dict(result,net_pnl=None,cost_status="ENTRY_LOCKED")
     capacity=min((_d(b["volume"],"volume")*cap).to_integral_value(rounding=ROUND_FLOOR) for b in (entry_bar,bar))

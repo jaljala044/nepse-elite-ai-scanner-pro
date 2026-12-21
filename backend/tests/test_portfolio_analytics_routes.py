@@ -200,7 +200,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
                                      headers=self.headers, json={})
         self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
         # forged verified flag + invented evidence id -> still unavailable
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of=2026-11-30",
                                      headers=self.headers,
                                      json={"marks": {"NABIL": {"price": "200",
                                                               "as_of": "2026-11-30",

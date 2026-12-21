@@ -67,7 +67,7 @@ from typing import Any, Mapping
 
 ACCEPTED_SCHEMAS = {"nepse-release-manifest/1", "nepse-release-manifest/2"}
 APPROVAL_ATTEST_VERSION = "p166.v1"
-KEYRING_ENV = "NEPSE_OPERATOR_KEYRING"
+KEYRING_ENV = "NEPSE_RELEASE_GATE_KEYRING"
 REQUIRED_TOP = ("schema", "schema_version", "bundle_id", "kind",
                 "staging_only", "production_activation", "research_only",
                 "generation_id", "release_id", "generation_immutable",

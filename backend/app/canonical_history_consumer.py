@@ -553,8 +553,9 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
         return set(), ["certification_ledger_missing"]
     ledger_sha = elig.get("certification_ledger_sha256")
     declared_ledger_sha = payload_sha256.get(str(ledger_rel))
-    if (not ledger_sha or not declared_ledger_sha
-            or str(declared_ledger_sha).lower() != str(ledger_sha).lower()):
+    if not ledger_sha:
+        return set(), ["certification_ledger_sha256_missing"]
+    if not declared_ledger_sha or str(declared_ledger_sha).lower() != str(ledger_sha).lower():
         return set(), ["certification_ledger_not_bound_to_payload"]
     try:
         ledger_bytes = lf.read_bytes()

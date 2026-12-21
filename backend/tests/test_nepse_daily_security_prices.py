@@ -59,6 +59,7 @@ class OfficialProviderCollectionDisabledTests(unittest.TestCase):
                 workflow = (root / relative).read_text(encoding="utf-8")
                 self.assertIn("if: ${{ false }}", workflow)
                 self.assertIn("disabled per project owner instruction", workflow.lower())
+                self.assertEqual(workflow.count("workflow_dispatch:"), 1)
                 self.assertNotIn("schedule:", workflow)
                 self.assertNotIn("push:", workflow)
 
@@ -69,6 +70,7 @@ class OfficialProviderCollectionDisabledTests(unittest.TestCase):
         self.assertNotIn("nepalstock.com", workflow.lower())
         self.assertNotIn("nepse-client", workflow.lower())
         self.assertNotIn("push:", workflow)
+        self.assertNotIn("schedule:", workflow)
         self.assertIn("workflow_dispatch:", workflow)
 
 

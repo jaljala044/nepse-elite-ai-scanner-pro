@@ -145,6 +145,12 @@ jobs:
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
       - name: Run actual staging_backup.sh (backup path)
         run: ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify private volume and operator-owned backup permissions
+        run: |
+          test "$(stat -c '%u:%a' /tmp/bk-clean/private)" = "$(id -u):700"
+          test "$(stat -c '%u' /tmp/bk-clean/private/market.duckdb)" = "$(id -u)"
+          docker run --rm --user 10001:10001 -v nepse-staging-data:/data:ro alpine \
+            sh -c 'test "$(stat -c "%u:%a" /data)" = "10001:700"'
       - name: Verify manifest + keep clean copy, make tampered copy
         run: |
           cp -a /tmp/bk-clean /tmp/bk-tampered

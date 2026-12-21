@@ -99,7 +99,7 @@ class ChronologicalLotTests(unittest.TestCase):
             self.event(3,"record",action_id="R",action_type="rights",ratio=".25",
                        subscription_price=100,subscription_deadline=self.days[4]),
             self.event(5,"rights_lapse",action_id="R"),
-            dict(self.event(6,"sell",quantity=10,price=250,fees=0,
+            self.event(6,"sell",quantity=10,price=250,fees=0,
                        allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[8]),
         ]
         result=self.run_events(events)

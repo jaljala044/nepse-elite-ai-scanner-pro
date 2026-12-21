@@ -28,6 +28,7 @@ on:
       - "backend/tests/test_export_session_candidate_register.py"
       - "backend/tests/test_crosscheck_index_history_yonepse.py"
       - "backend/acquire_floorsheet_archive.py"
+      - "backend/tests/test_acquire_floorsheet_archive.py"
       - "backend/acquire_hf_floorsheet_sample.py"
       - "backend/acquire_github_floorsheet_sample.py"
       - "backend/compare_floorsheet_samples.py"
@@ -88,6 +89,10 @@ on:
       - "backend/audit_ohlcv_archives.py"
       - "backend/tests/test_audit_ohlcv_archives.py"
       - "backend/build_market_date_crosscheck.py"
+      - "backend/acquire_floorsheet_archive.py"
+      - "backend/tests/test_acquire_floorsheet_archive.py"
+      - "backend/crosscheck_index_history_yonepse.py"
+      - "backend/tests/test_crosscheck_index_history_yonepse.py"
       - "backend/tests/test_market_date_crosscheck.py"
       - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
       - "backend/app/promotion_ledger_checkpoint.py"
@@ -160,7 +165,7 @@ jobs:
         run: python -m pip install "httpx>=0.27,<1"
         working-directory: backend
       - name: Run parser tests
-        run: python -m unittest tests.test_audit_ohlcv_archives tests.test_build_ohlcv_exception_ledger tests.test_crosscheck_ohlcv_socrateai tests.test_crosscheck_ohlcv_sarojrana tests.test_audit_ohlcv_open_previous_close tests.test_smoke_merolagani_floorsheet tests.test_build_ohlcv_recovery_overlay tests.test_build_ohlcv_third_party_correction_overlay tests.test_market_date_crosscheck tests.test_crosscheck_index_history_yonepse tests.test_export_session_candidate_register tests.test_probe_nepse_public_notices tests.test_acquire_hf_floorsheet_sample tests.test_audit_hf_floorsheet_sample tests.test_acquire_github_floorsheet_sample tests.test_compare_floorsheet_samples tests.test_promotion_ledger_checkpoint tests.test_promotion_ledger_integrity tests.test_reviewed_risk_provider_config -v
+        run: python -m unittest tests.test_audit_ohlcv_archives tests.test_build_ohlcv_exception_ledger tests.test_crosscheck_ohlcv_socrateai tests.test_crosscheck_ohlcv_sarojrana tests.test_audit_ohlcv_open_previous_close tests.test_smoke_merolagani_floorsheet tests.test_build_ohlcv_recovery_overlay tests.test_build_ohlcv_third_party_correction_overlay tests.test_market_date_crosscheck tests.test_crosscheck_index_history_yonepse tests.test_export_session_candidate_register tests.test_probe_nepse_public_notices tests.test_acquire_floorsheet_archive tests.test_acquire_hf_floorsheet_sample tests.test_audit_hf_floorsheet_sample tests.test_acquire_github_floorsheet_sample tests.test_compare_floorsheet_samples tests.test_promotion_ledger_checkpoint tests.test_promotion_ledger_integrity tests.test_reviewed_risk_provider_config -v
         working-directory: backend
       - name: Audit pinned Jaljala OHLCV archives
         env:
@@ -350,18 +355,24 @@ jobs:
           touch data/reports/ohlcv-recovery-artifact-pair.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python backend/acquire_floorsheet_archive.py \
             --owner socrateai-official --repo nepse-open-data --ref main \
             --prefix floorsheet --output artifacts/source-manifests
       - name: Enumerate current SamirWagle floorsheet dates (manifest only)
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python backend/acquire_floorsheet_archive.py \
             --owner SamirWagle --repo Nepse-All-Scraper --ref main \
             --prefix data/floorsheet --output artifacts/source-manifests
       - name: Cross-check latest 120 index dates against audited OHLCV coverage
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if test -f data/reports/ohlcv-archive-audit.json; then
             mapfile -t fs_manifests < <(find artifacts/source-manifests -maxdepth 1 -type f -name '*.jsonl' | sort)
@@ -380,6 +391,8 @@ jobs:
           fi
       - name: Cross-check against YONEPSE official API-derived index mirror
         if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if test -f data/reports/market-date-crosscheck.json; then
             python backend/crosscheck_index_history_yonepse.py \

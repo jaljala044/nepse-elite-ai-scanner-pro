@@ -1,12 +1,44 @@
+import os
+from unittest.mock import patch
+import httpx
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, ohlcv_audit_scope_status, apply_index_anomaly_quarantine
+from build_market_date_crosscheck import _get, INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, ohlcv_audit_scope_status, apply_index_anomaly_quarantine
 
 
 class MarketDateCrosscheckTests(unittest.TestCase):
+    def test_api_token_is_not_sent_to_raw_or_other_origins(self):
+        requests = []
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(200, json={})
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+            transport=httpx.MockTransport(handler), follow_redirects=True
+        ) as client:
+            for url in ("https://api.github.com/repos/owner/repo",
+                        "https://raw.githubusercontent.com/owner/repo/main/data",
+                        "https://api.github.com.example.com/repos/owner/repo",
+                        "http://api.github.com/repos/owner/repo"):
+                _get(client, url)
+        self.assertEqual(requests[0].headers["Authorization"], "Bearer test-token")
+        self.assertTrue(all("Authorization" not in r.headers for r in requests[1:]))
+
+    def test_api_redirect_and_rate_limit_fail_closed(self):
+        for status in (302, 403):
+            requests = []
+            def handler(request):
+                requests.append(request)
+                return httpx.Response(status, headers={"Location": "https://example.com/"})
+            with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+                transport=httpx.MockTransport(handler), follow_redirects=True
+            ) as client:
+                with self.assertRaises(httpx.HTTPStatusError):
+                    _get(client, "https://api.github.com/repos/owner/repo")
+            self.assertEqual(len(requests), 1)
+
     def test_index_archive_filename_pattern(self):
         self.assertEqual(INDEX_RE.fullmatch("ohlc_index/adj_2026-11-24.csv").group(1), "2026-11-24")
         self.assertIsNone(INDEX_RE.fullmatch("ohlc_index/unadj_2026-11-24.csv"))

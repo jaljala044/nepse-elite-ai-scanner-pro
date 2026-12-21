@@ -1,4 +1,5 @@
 import unittest
+from datetime import date,timedelta
 from copy import deepcopy
 from app.portfolio_dashboard_review import portfolio_dashboard_review
 
@@ -41,6 +42,43 @@ class PortfolioDashboardTests(unittest.TestCase):
         args["snapshot"]["positions"][0]["stop"]=95
         args["distribution"]["action"]="UNKNOWN"
         self.assertEqual(portfolio_dashboard_review(**args)["action"],"UNKNOWN")
+
+    def trailing_inputs(self):
+        dates=[(date(2024,4,12)+timedelta(days=i)).isoformat() for i in range(21)]
+        now=self.args["assessment_time"]
+        evidence=dict(status="verified",source_id="synthetic",available_at=now,
+                      price_basis="corporate_action_reviewed",basis_id="B")
+        rows=[dict(evidence,symbol="AAA",date=d,open=100,high=101,low=99,close=100,volume=1000)
+              for d in dates]
+        benchmark=[dict(evidence,symbol="NEPSE",date=d,open=100,high=101,low=99,close=100,volume=1000)
+                   for d in dates]
+        return dict(rows=rows,benchmark_rows=benchmark,sessions=dates,
+                    original_quantity=100,remaining_quantity=100,previous_stop=105,
+                    targets=[110,120,130],cumulative_fractions=[.25,.5,1],horizon="swing")
+
+    def test_trailing_quantity_uses_normalized_holding_quantity(self):
+        args=deepcopy(self.args)
+        args["holding"]["quantity"]="100"
+        args["trailing_inputs"]=self.trailing_inputs()
+        result=portfolio_dashboard_review(**args)
+        self.assertIsNotNone(result["trailing_review"])
+
+    def test_trailing_evidence_must_match_holding_basis_and_quote_session(self):
+        args=deepcopy(self.args)
+        trailing=self.trailing_inputs()
+        trailing["rows"][-1]["basis_id"]="OTHER"
+        args["trailing_inputs"]=trailing
+        with self.assertRaisesRegex(ValueError,"trailing_evidence_basis_or_session_mismatch"):
+            portfolio_dashboard_review(**args)
+
+    def test_trailing_evidence_must_match_quote_session(self):
+        args=deepcopy(self.args)
+        trailing=self.trailing_inputs()
+        trailing["rows"][-1]["date"]="2024-05-01"
+        trailing["sessions"][-1]="2024-05-01"
+        args["trailing_inputs"]=trailing
+        with self.assertRaisesRegex(ValueError,"trailing_evidence_basis_or_session_mismatch"):
+            portfolio_dashboard_review(**args)
 
     def test_http_dashboard_contract(self):
         from fastapi.testclient import TestClient

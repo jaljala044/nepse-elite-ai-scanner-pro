@@ -10,6 +10,8 @@ import build_p158_prior_fundamentals as priors
 import extract_p158_financials as financials
 import extract_p158_ocr as ocr
 import merge_prior_sources as prior_merge
+import quarantine_unverified_metrics as quarantine
+import verify_p158_extractions as verifier
 
 
 class P158IntegrityFixTests(unittest.TestCase):
@@ -109,6 +111,89 @@ class P158IntegrityFixTests(unittest.TestCase):
             self.assertEqual(merged["canonical_metrics_artifacts"]
                              ["total_operating_income"]["capture_id"],
                              "capture-donor")
+
+    def test_exact_numeric_variants_never_round_reported_values(self):
+        variants = verifier.num_variants(1.23456)
+        self.assertIn("1.23456", variants)
+        self.assertNotIn("1.23", variants)
+        self.assertNotIn("1.2346", variants)
+        tiny = verifier.num_variants(0.000001)
+        self.assertIn("0.000001", tiny)
+        self.assertNotIn("0", tiny)
+
+    def test_positive_numeric_token_does_not_match_negative_amount(self):
+        positive = verifier._token_re("500")
+        for text in ("-500", "(500)", "500-"):
+            with self.subTest(text=text):
+                self.assertIsNone(positive.search(text))
+        self.assertIsNotNone(positive.search("500"))
+        self.assertIsNotNone(positive.search("+500"))
+        negative = verifier.num_variants(-500)
+        self.assertTrue(any(verifier._token_re(v).search("(500)")
+                            for v in negative))
+
+    def test_quarantine_binds_verdict_to_artifact_value_and_page(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            extraction = root / "extract.jsonl"
+            verification = root / "verify.jsonl"
+            out, summary = root / "out.jsonl", root / "summary.json"
+            rec = {
+                "capture_id": "capture-1", "sha256": "hash-A",
+                "status": "extracted",
+                "canonical_metrics": {"net_profit": 100},
+                "metric_provenance": {"net_profit": {"page": 1}},
+            }
+            bad_page = {
+                "capture_id": "capture-1", "sha256": "hash-A",
+                "hash_ok": True,
+                "metric_checks": {"net_profit": {
+                    "reported": 100, "literal_present": True,
+                    "page_evidence": "page_mismatch",
+                    "literal_pages": [2], "claimed_pages": [1]}},
+            }
+            extraction.write_text(json.dumps(rec) + "\n")
+            verification.write_text(json.dumps(bad_page) + "\n")
+            with patch("sys.argv", [
+                "quarantine_unverified_metrics.py",
+                "--extractions", str(extraction),
+                "--verification", str(verification),
+                "--out", str(out), "--summary", str(summary)]):
+                self.assertEqual(quarantine.main(), 0)
+            result = json.loads(out.read_text().splitlines()[0])
+            self.assertEqual(result["canonical_metrics"], {})
+            self.assertEqual(
+                result["verification_quarantined_metrics"]["net_profit"]
+                ["reason"], "claimed_page_mismatch")
+
+    def test_quarantine_rejects_verdict_from_different_pdf_digest(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            extraction = root / "extract.jsonl"
+            verification = root / "verify.jsonl"
+            out, summary = root / "out.jsonl", root / "summary.json"
+            rec = {"capture_id": "capture-2", "sha256": "pdf-A",
+                   "status": "extracted",
+                   "canonical_metrics": {"net_profit": 100}}
+            verdict = {"capture_id": "capture-2", "sha256": "pdf-B",
+                       "hash_ok": True,
+                       "metric_checks": {"net_profit": {
+                           "reported": 100, "literal_present": True,
+                           "page_evidence": "page_confirmed"}}}
+            extraction.write_text(json.dumps(rec) + "\n")
+            verification.write_text(json.dumps(verdict) + "\n")
+            with patch("sys.argv", [
+                "quarantine_unverified_metrics.py",
+                "--extractions", str(extraction),
+                "--verification", str(verification),
+                "--out", str(out), "--summary", str(summary)]):
+                self.assertEqual(quarantine.main(), 0)
+            result = json.loads(out.read_text().splitlines()[0])
+            self.assertEqual(result["canonical_metrics"], {})
+            self.assertEqual(
+                result["verification_quarantined_metrics"]["net_profit"]
+                ["reason"],
+                "verification_artifact_missing_or_hash_mismatch")
 
     def test_ocr_cache_is_bound_to_source_pdf_digest(self):
         with tempfile.TemporaryDirectory() as td:

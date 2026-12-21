@@ -1,19 +1,21 @@
-"""Agent 11 L5 P6 — ISA-BT006 independent corporate-action math audit.
+"""Agent 11 L5 P6 — independent corporate-action math audit.
 
-Imports Agent 3's corporate_action_ledger at producer head 23c1b9bf
-(scanner-a3-wt, read-only) and checks every action type against
-hand-computed Decimal expected values. Synthetic correctness only —
-no claim about real historical validation.
+Imports the module from this repository checkout and checks action types
+against hand-computed Decimal expectations. Synthetic correctness only —
+no claim about real historical validation or an external producer revision.
 """
 import sys
 import unittest
 from decimal import Decimal
 from pathlib import Path
 
-A3 = Path("/Users/mac/Desktop/Nepse Elite V3.01/scanner-a3-wt/backend/app")
-sys.path.insert(0, str(A3))
+REPO_ROOT = Path(__file__).resolve().parents[2]
+BACKEND_ROOT = REPO_ROOT / "backend"
+if not (BACKEND_ROOT / "app" / "corporate_action_ledger.py").is_file():
+    raise RuntimeError("repository corporate_action_ledger module unavailable")
+sys.path.insert(0, str(BACKEND_ROOT))
 
-from corporate_action_ledger import apply_corporate_actions  # noqa: E402
+from app.corporate_action_ledger import apply_corporate_actions  # noqa: E402
 
 DT = "2026-01-10T00:00:00+00:00"
 AV = "2026-01-01T00:00:00+00:00"  # visible well before decision time

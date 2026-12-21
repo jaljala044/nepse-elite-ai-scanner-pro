@@ -260,10 +260,14 @@ def main():
     # be byte-identical to the digest the bundle manifest binds —
     # substituted generation manifests are rejected.
     gmanifest = pdir / "manifest.json"
-    if gmanifest.is_file() and m.get("release_manifest_sha256") and \
-            sha256_file(gmanifest) != m["release_manifest_sha256"]:
-        fail("release_manifest_sha256 mismatch — generation manifest "
-             "substituted or altered")
+    if gmanifest.is_file():
+        declared_manifest_sha = m.get("release_manifest_sha256")
+        if (not isinstance(declared_manifest_sha, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", declared_manifest_sha)):
+            fail("release_manifest_sha256 missing or malformed while manifest.json is present")
+        if sha256_file(gmanifest) != declared_manifest_sha:
+            fail("release_manifest_sha256 mismatch — generation manifest "
+                 "substituted or altered")
 
     # pass 2: size + content hash verification (record ACTUAL hashes)
     verified = 0
@@ -316,6 +320,15 @@ def main():
     if args.expected_aggregate and args.expected_aggregate != aggregate:
         fail("recomputed payload aggregate does not match authenticated "
              "expected aggregate — actual content differs from declaration")
+
+    # No cryptographic release-gate verifier is implemented in this consumer.
+    # A truthy approval/signature field is not authentication. Keep all
+    # certification-eligible rows blocked on every path (dry-run, marker
+    # rollback and DB import) until a trusted signature verifier is deployed.
+    if elig:
+        fail("eligible_records>0 blocked: cryptographic release-gate verifier "
+             "unavailable; no admission or activation is authorized")
+
     if args.dry_run:
         print(f"DRY-RUN OK: {bid} files={verified} rows={total_rows} "
               f"blocked={blocked} aggregate={aggregate[:16]}")
@@ -574,12 +587,46 @@ def main():
                 "SELECT manifest_json, aggregate_sha256 FROM "
                 "staging_release_generations WHERE bundle_id=?", [bid]).fetchone()
             if existing:
+                stored_manifest = json.loads(existing[0])
                 if (existing[1] == aggregate
-                        and json.loads(existing[0])["views"] == gen_manifest["views"]):
-                    con.execute("ROLLBACK")
+                        and stored_manifest.get("views") == gen_manifest["views"]):
+                    cur = con.execute(
+                        "SELECT active_bundle FROM staging_release_state WHERE id=1"
+                    ).fetchone()
+                    active = cur[0] if cur else None
+                    if active == bid:
+                        # Already active: leave the verified live state untouched.
+                        con.execute("ROLLBACK")
+                        con.close()
+                        print(f"IDEMPOTENT {bid}: identical generation is already active")
+                        return
+                    # A prior attempt may have rolled back the active pointer
+                    # after health/readback failure while retaining this
+                    # immutable generation row. The payload and every table
+                    # have just been re-imported and digested above; verify
+                    # the stored generation record before reactivating it.
+                    bad = audit_gen(gen_manifest, check_views=True)
+                    if bad:
+                        con.execute("ROLLBACK")
+                        fail(f"existing generation cannot be reactivated; audit failed: {bad[:5]}")
+                    prev = active
+                    prev_gm = load_gen_manifest(prev) if prev else None
+                    obsolete = (set(prev_gm["views"]) - set(gen_manifest["views"])
+                                if prev_gm else set())
+                    for v in obsolete:
+                        con.execute(f'DROP VIEW IF EXISTS "{v}"')
+                    con.execute(
+                        "INSERT INTO staging_release_state "
+                        "(id, active_bundle, previous_bundle, updated_at) "
+                        "VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                        "active_bundle=excluded.active_bundle, "
+                        "previous_bundle=excluded.previous_bundle, "
+                        "updated_at=excluded.updated_at",
+                        [bid, prev, __import__("datetime").datetime.now(
+                            __import__("datetime").timezone.utc).isoformat()])
+                    con.execute("COMMIT")
                     con.close()
-                    print(f"IDEMPOTENT {bid}: identical generation already recorded; "
-                          "no changes made")
+                    print(f"REACTIVATED {bid}: verified stored generation; previous={prev}")
                     return
                 con.execute("ROLLBACK")
                 fail(f"generation id {bid} already exists with DIFFERENT content "

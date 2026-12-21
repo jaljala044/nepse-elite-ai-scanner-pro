@@ -61,10 +61,14 @@ class PortfolioBacktestTests(unittest.TestCase):
                          "portfolio_level_hypothetical_execution_scenario_not_exchange_fills")
 
     def test_missing_sized_buy_price_is_not_replaced_by_probe_price(self):
+        calls = 0
         def missing_buy_price(**kwargs):
+            nonlocal calls
+            calls += 1
             result = self.runner(**kwargs)
-            result.pop("buy_scenario_price")
-            result["buy_cash"] = result["scenario_quantity"] * 105
+            if calls > 1:
+                result.pop("buy_scenario_price")
+                result["buy_cash"] = result["scenario_quantity"] * 105
             return result
 
         portfolio = self.run_portfolio(scenario_runner=missing_buy_price)

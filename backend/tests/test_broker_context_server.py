@@ -3,7 +3,7 @@ from unittest.mock import patch
 from datetime import date
 from pydantic import ValidationError
 from app.main import BrokerContextRequest,broker_context_research
-from app.broker_context_server import server_context
+from app.broker_context_server import ROOT, server_context
 
 class BrokerContextServerTests(unittest.TestCase):
     def setUp(self):
@@ -22,7 +22,7 @@ class BrokerContextServerTests(unittest.TestCase):
         rows={date.fromisoformat(d):{"scope":"market_wide","verified_at_utc":"2026-04-24T00:00:00Z","status":"verified_open"} for d in self.days}
         with patch("app.broker_context_server.load_calendar",return_value=rows),patch("app.broker_context_server.build_context",return_value={"production_eligible":False}) as calc:
             broker_context_research(BrokerContextRequest(**self.request))
-            registry=json.loads((__import__("app.broker_context_server",fromlist=["ROOT"]).ROOT/"data/reference/p443_equity_quarantine.json").read_text())
+            registry=json.loads((ROOT/"data/reference/p443_equity_quarantine.json").read_text())
             self.assertEqual(len(calc.call_args.kwargs["quarantine_keys"]),len(registry["records"]))
             self.assertNotIn("record_count",registry)
             self.assertEqual(calc.call_args.kwargs["expected_sessions"],self.days)

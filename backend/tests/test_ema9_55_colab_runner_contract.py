@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 NOTEBOOK_PATH = ROOT / "research" / "colab" / "ema_9_55_independent_qualification.ipynb"
 MANIFEST_PATH = ROOT / "research" / "colab" / "run_manifest.template.json"
 README_PATH = ROOT / "research" / "colab" / "README.md"
-SOURCE_BRANCH = "chatgpt/phase8-ema9-55-research"
-PINNED_COMMIT = "b1485d6ba0b8929f61523db729dffbfffaaae506"
+SOURCE_BRANCH = "chatgpt/phase8-ema9-55-research-rebased-20261221"
+PINNED_COMMIT = "caeb9553938ebd617cff8246bcbc661928414810"
 
 
 class EMA955ColabRunnerContractTests(unittest.TestCase):

@@ -55,6 +55,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import hmac
 import json
 import os
@@ -331,7 +332,8 @@ def inspect_release_bundle(bundle_json: str | Path,
                            repo_root: str | Path | None = None,
                            approval_path: str | Path | None = None,
                            keyring_path: str | Path | None = None,
-                           decision_cutoff: str | None = None
+                           decision_cutoff: str | None = None,
+                           _envelope_bytes: bytes | None = None
                            ) -> dict[str, Any]:
     """Verify a release-bundle envelope end-to-end. Never raises for
     malformed input — every defect becomes a reason."""
@@ -339,8 +341,10 @@ def inspect_release_bundle(bundle_json: str | Path,
     root = Path(repo_root).resolve() if repo_root else bundle_dir.parent
     reasons: list[str] = []
     try:
-        env = json.loads(Path(bundle_json).read_text())
-    except (OSError, json.JSONDecodeError) as exc:
+        envelope_bytes = (_envelope_bytes if _envelope_bytes is not None
+                          else Path(bundle_json).read_bytes())
+        env = json.loads(envelope_bytes.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         return {"status": "BLOCKED",
                 "reasons": [f"bundle_unreadable:{exc}"],
                 "admission_allowed": False}
@@ -466,11 +470,15 @@ def inspect_release_bundle(bundle_json: str | Path,
                 reasons.append("certification_summary_sha256_mismatch")
             else:
                 try:
-                    summ = json.loads(sf.read_text())
-                    gate = (summ.get("gate_approval") or {}) \
-                        if isinstance(summ, dict) else {}
-                    summary_ok = gate.get("authenticated") is True
-                except (OSError, json.JSONDecodeError):
+                    summary_bytes = sf.read_bytes()
+                    if hashlib.sha256(summary_bytes).hexdigest() != str(summary_sha).lower():
+                        reasons.append("certification_summary_sha256_mismatch")
+                    else:
+                        summ = json.loads(summary_bytes.decode("utf-8"))
+                        gate = (summ.get("gate_approval") or {}) \
+                            if isinstance(summ, dict) else {}
+                        summary_ok = gate.get("authenticated") is True
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError):
                     reasons.append("certification_summary_unreadable")
         else:
             reasons.append("certification_summary_missing")
@@ -552,8 +560,7 @@ def _load_certification_eligible(bundle_dir: Path, root: Path,
     keys: set[tuple[str, str, str]] = set()
     seen: set[tuple[str, str]] = set()
     eligible_count = 0
-    with lf.open(newline="") as fh:
-        for rec in csv.DictReader(fh):
+    for rec in csv.DictReader(io.StringIO(ledger_bytes.decode("utf-8"), newline="")):
             sym = str(rec.get("symbol", "")).strip().upper()
             sid = str(rec.get("security_id", "")).strip()
             tdate = str(rec.get("trade_date", "")).strip()
@@ -601,18 +608,24 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
         return {"status": "BLOCKED", "bars": [],
                 "reasons": ["decision_cutoff_missing_or_invalid"],
                 "verdict": {"admission_allowed": False}}
+    bundle_path = Path(bundle_json).resolve()
+    try:
+        envelope_bytes = bundle_path.read_bytes()
+    except OSError:
+        return {"status": "BLOCKED", "bars": [],
+                "reasons": ["bundle_unreadable"], "verdict": {"admission_allowed": False}}
     verdict = inspect_release_bundle(
         bundle_json, repo_root, approval_path=approval_path,
-        keyring_path=keyring_path, decision_cutoff=decision_cutoff)
+        keyring_path=keyring_path, decision_cutoff=decision_cutoff,
+        _envelope_bytes=envelope_bytes)
     if not verdict["admission_allowed"]:
         return {"status": "BLOCKED", "bars": [], "reasons":
                 verdict["reasons"], "verdict": verdict}
     cutoff = _aware(decision_cutoff)
 
-    bundle_path = Path(bundle_json).resolve()
     bundle_dir = bundle_path.parent
     root = Path(repo_root).resolve() if repo_root else bundle_dir.parent
-    env = json.loads(bundle_path.read_text())
+    env = json.loads(envelope_bytes.decode("utf-8"))
     payload_roots = env.get("payload_roots") or {}
     payload_sha256 = env.get("payload_sha256") or {}
 
@@ -637,13 +650,23 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
         f = _resolve_payload_root(bundle_dir, rel, payload_roots, root)
         if f is None or not f.is_file():
             continue  # already flagged by inspect
-        # changed-payload-after-verification guard: re-hash at read
-        if _sha256_file(f) != str(payload_sha256[rel]).lower():
+        # Capture once: verify and parse exactly the same artifact bytes.
+        try:
+            artifact_bytes = f.read_bytes()
+        except OSError:
+            return {"status": "BLOCKED", "bars": [],
+                    "reasons": [f"payload_unreadable:{rel}"],
+                    "verdict": verdict}
+        if hashlib.sha256(artifact_bytes).hexdigest() != str(payload_sha256[rel]).lower():
             return {"status": "BLOCKED", "bars": [],
                     "reasons": [f"payload_changed_after_verify:{rel}"],
                     "verdict": verdict}
-        with f.open(newline="") as fh:
-            reader = csv.DictReader(fh)
+        try:
+            reader = csv.DictReader(io.StringIO(artifact_bytes.decode("utf-8"), newline=""))
+        except UnicodeDecodeError:
+            return {"status": "BLOCKED", "bars": [],
+                    "reasons": [f"payload_invalid_utf8:{rel}"],
+                    "verdict": verdict}
             missing = [c for c in OHLCV_COLUMNS
                        if c not in (reader.fieldnames or [])]
             if missing:

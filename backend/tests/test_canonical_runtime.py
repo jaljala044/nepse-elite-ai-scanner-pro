@@ -71,6 +71,28 @@ class RuntimeTest(unittest.TestCase):
             self.assertEqual(rt.research_history("NABIL", "132")["rows"], [])
             self.assertEqual(rt.run_backtest()["reasons"], ["no_eligible_records"])
 
+    def test_missing_partition_is_reported_as_partial_absence(self):
+        (self.root / "generation" / self.rel).unlink()
+        with patch.dict(os.environ, self.env):
+            result = rt.research_history("NABIL", "131")
+        self.assertEqual(result["status"], "UNAVAILABLE")
+        self.assertIn("lifecycle_unverified_history",
+                      result["missing_partitions"])
+
+    def test_ambiguous_partition_is_blocked_not_treated_as_missing(self):
+        second = self.root / "generation2" / self.rel
+        second.parent.mkdir(parents=True, exist_ok=True)
+        second.write_bytes(self.raw)
+        self.doc["payload_roots"]["generation2"] = "generation2"
+        self.manifest.write_text(json.dumps(self.doc))
+        self.env["NEPSE_CANONICAL_BUNDLE_SHA256"] = sha(
+            self.manifest.read_bytes())
+        with patch.dict(os.environ, self.env):
+            result = rt.research_history("NABIL", "131")
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertTrue(any("payload_ambiguous" in reason
+                            for reason in result["reasons"]))
+
     def test_tamper_and_wrong_pin(self):
         with patch.dict(os.environ, self.env):
             (self.root / "generation" / self.rel).write_bytes(self.raw.replace(b"105", b"106"))

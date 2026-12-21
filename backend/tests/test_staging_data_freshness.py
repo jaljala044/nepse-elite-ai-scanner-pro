@@ -69,6 +69,19 @@ class StagingDataFreshnessTests(unittest.TestCase):
     def test_malformed_json_is_invalid(self):
         self.assertEqual(classify_json("{", today=self.TODAY), "INVALID")
 
+    def test_invalid_suffix_is_not_truncated_to_a_valid_date(self):
+        self.assertEqual(
+            classify_readiness(
+                {"latest_session": "2026-12-02invalid"}, today=self.TODAY),
+            "INVALID")
+
+    def test_timezone_aware_timestamp_uses_nepal_calendar_date(self):
+        self.assertEqual(
+            classify_readiness(
+                {"latest_session": "2026-12-01T20:00:00Z"},
+                today=self.TODAY),
+            "FRESH")
+
 
 class StagingHealthcheckOutputTests(unittest.TestCase):
     def test_missing_session_date_is_reported_as_unknown(self):
@@ -113,7 +126,7 @@ esac
 
             result = subprocess.run(
                 ["bash", str(ROOT / "scripts" / "staging_healthcheck.sh")],
-                cwd=ROOT,
+                cwd=root,
                 env=env,
                 text=True,
                 capture_output=True,

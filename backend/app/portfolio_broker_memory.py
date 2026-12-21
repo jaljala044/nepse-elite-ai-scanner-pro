@@ -30,11 +30,12 @@ def replay_broker_patterns(*, records, sessions, assessment_time):
     for (symbol,cohort), observations in sorted(groups.items()):
         streak = 0
         prior = None
+        prior_basis = None
         events = []
         for day in days:
             r = observations.get(day)
             if r is None or r.get("complete") is not True:
-                streak,prior = 0,None
+                streak,prior,prior_basis = 0,None,None
                 continue
             buy,sell = _amount(r["buy_turnover"],"buy"),_amount(r["sell_turnover"],"sell")
             close = _amount(r["close"],"close")
@@ -50,11 +51,13 @@ def replay_broker_patterns(*, records, sessions, assessment_time):
                 flags.append("ACCUMULATION_PATTERN" if streak>0 else "DISTRIBUTION_PATTERN")
             if old*direction<0:
                 flags.append("FLOW_REVERSAL")
-            if prior is not None and close>prior and direction<0:
+            basis = r.get("basis_id")
+            if prior is not None and basis and basis == prior_basis and close>prior and direction<0:
                 flags.append("SELLING_INTO_STRENGTH")
             events.append(dict(date=day.isoformat(),available_at=r["available_at"],source_id=r["source_id"],
                                imbalance=float(imbalance),streak=streak,flags=flags))
             prior=close
+            prior_basis=basis
         histories.append(dict(symbol=symbol,broker_numbers=list(cohort),observations=events,
                               coverage=len(events)/len(days),latest_streak=streak))
     return dict(classification="retrospective_broker_pattern_replay",histories=histories,

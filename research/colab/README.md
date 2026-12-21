@@ -7,7 +7,7 @@ This notebook is an execution wrapper for the existing, pinned implementation an
 1. Open research/colab/ema_9_55_independent_qualification.ipynb in Google Colab.
 2. Select Runtime → Change runtime type → CPU. Do not enable a paid accelerator.
 3. Run every cell from a fresh runtime with internet access to the public GitHub repository.
-4. The notebook verifies that the pinned PR #624 commit resolves exactly and is reachable from the declared source branch before running either test suite.
+4. The notebook verifies that the pinned PR #789 commit resolves exactly and is reachable from the declared source branch before running either test suite.
 5. It runs the existing test_ema9_55_research.py and test_scanner_backtest_comparison.py suites; it does not reimplement EMA calculations.
 6. Preserve run_manifest.json, run_report.md, raw test logs and run_bundle.zip from the generated /content/ema955-colab-results/<run-id>/ directory. Attach the bundle to Issue #633.
 

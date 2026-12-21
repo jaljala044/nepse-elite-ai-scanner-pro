@@ -124,11 +124,10 @@ def find_metric(text: str, patterns: list[str]) -> dict:
                 val = _parse_num(nm.group(0))
                 if val is None:
                     continue
-                # skip years / tiny ordinals used as labels, and
-                # year-like integers (1900-2100) that are almost always
-                # reporting-period dates, not figures
-                if 1900 <= abs(val) <= 2100 and float(val).is_integer():
-                    continue
+                # Do not discard amounts based on magnitude. A valid
+                # statement value can be 2,000; if a year token is also
+                # present, preserve the ambiguity for review rather than
+                # silently selecting a later comparative column.
                 if abs(val) >= 100 or val == 0:
                     candidates.append({"value": val,
                                        "label_end": m.end(),
@@ -169,7 +168,7 @@ def detect_unit(text: str) -> tuple[str | None, float | None,
     if not counts:
         return None, None, False
     ranked = sorted(counts.items(), key=lambda kv: -kv[1])
-    if len(ranked) > 1 and ranked[1][1] >= max(2, ranked[0][1] // 2):
+    if len(ranked) > 1 and ranked[1][1] * 2 >= ranked[0][1]:
         return None, None, True
     best_mult = ranked[0][0]
     best_pat = next(p.pattern for p, m in UNIT_HINTS if m == best_mult)

@@ -51,6 +51,28 @@ def _net_return(entry, exit_price, total_cost_pct, total_slippage_pct):
     half = (total_cost_pct + total_slippage_pct) / Decimal("200")
     return exit_price * (Decimal("1") - half) / (entry * (Decimal("1") + half)) - Decimal("1")
 
+def _normalize_suspensions(suspensions):
+    if suspensions is None:
+        return []
+    if not isinstance(suspensions, list):
+        raise ValueError("suspensions_malformed")
+    normalized = []
+    for item in suspensions:
+        if not isinstance(item, dict):
+            raise ValueError("suspension_window_malformed")
+        symbol = str(item.get("symbol") or "").strip().upper()
+        try:
+            start = date.fromisoformat(str(item.get("start_date")).strip()[:10])
+            end = date.fromisoformat(str(item.get("end_date")).strip()[:10])
+        except (TypeError, ValueError):
+            raise ValueError("suspension_window_invalid_date") from None
+        if not symbol or end < start:
+            raise ValueError("suspension_window_invalid")
+        normalized.append({**item, "symbol": symbol,
+                           "start_date": start.isoformat(),
+                           "end_date": end.isoformat()})
+    return normalized
+
 def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, partition,
     round_trip_cost_pct, round_trip_slippage_pct, sellable_after_sessions=2,
     initial_equity=Decimal("100000"), suspensions=None):
@@ -99,6 +121,9 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
         last_i = min(len(bars)-1, entry_i + HOLDING_SESSIONS[horizon]-1)
         exit_i = exit_price = reason = None; stop_pending = False
         for i in range(entry_i, last_i+1):
+            if suspensions and is_suspended(
+                    symbol, bars[i]["_date"].isoformat(), suspensions):
+                continue
             p = bars[i]["_prices"]
             if stop_pending and i >= sellable_i:
                 exit_i, exit_price, reason = i, p["open"], "stop_exit_after_settlement_lock"; break
@@ -110,12 +135,21 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
             if p["high"] >= target:
                 exit_i, exit_price, reason = i, target, "target"; break
         if exit_i is None:
+            executable = [i for i in range(max(entry_i, sellable_i), last_i + 1)
+                          if not suspensions or not is_suspended(
+                              symbol, bars[i]["_date"].isoformat(), suspensions)]
+            if not executable:
+                pending.append({"symbol": symbol, "decision_date": decision_day.isoformat(),
+                    "reason": "no_executable_session_after_suspension",
+                    "last_observed_date": bars[last_i]["_date"].isoformat(),
+                    "stop_triggered_while_locked": stop_pending}); continue
             if last_i < sellable_i:
                 pending.append({"symbol": symbol, "decision_date": decision_day.isoformat(),
                     "reason": "holding_window_ended_before_sellable_session",
                     "last_observed_date": bars[last_i]["_date"].isoformat(),
                     "stop_triggered_while_locked": stop_pending}); continue
-            exit_i, exit_price, reason = last_i, bars[last_i]["_prices"]["close"], "time_exit_close"
+            exit_i = executable[-1]
+            exit_price, reason = bars[exit_i]["_prices"]["close"], "time_exit_close"
         gross = exit_price / entry - 1
         net = _net_return(entry, exit_price, costs, slip)
         trades.append({"symbol": symbol, "decision_date": decision_day.isoformat(),

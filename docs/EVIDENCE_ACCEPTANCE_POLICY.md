@@ -133,6 +133,40 @@ automation has loaded or obeyed it. Enforce those boundaries with repository acc
 branch protection, required checks and review configuration where available; verify
 those settings rather than assuming them.
 
+## Owner-designated external archive and Kaggle staging (2026-12-18)
+
+For Mac-based evidence acquisition, the owner-designated archive is
+`/Volumes/Untitled 2/Evidence proof /Desktop/` (the component
+`Evidence proof ` ends with one literal space). Quote the path. Before a
+download, verify that `/Volumes/Untitled 2` is actually mounted and that the
+destination resolves on that same volume. If it is unavailable, stop; do not
+fall back to Desktop, Downloads, or a repository directory. Preserve existing
+archives and raw evidence; never overwrite, relocate, or recollect them merely
+because an earlier path is absent.
+
+For Kaggle floorsheet acquisition, prefer an already-authorized ZIP and stage it
+without network access:
+
+```bash
+python3 backend/ingest_kaggle_floorsheet.py --archive "/path/to/existing.zip"
+```
+
+Only when no existing copy is available and the owner has authorized a new
+download, use `--confirm-download`. The importer reserves a new directory in
+the designated owner archive and refuses repeat downloads into an existing
+directory. It extracts into a private temporary directory and atomically
+publishes a complete, immutable, content-addressed staging directory with its
+matching manifest. A failed extraction publishes no partial directory, and an
+existing content-addressed result is never overwritten.
+
+The manifest distinguishes `kaggle_dataset` downloads from
+`owner_supplied_archive` inputs. An owner-supplied ZIP has unverified publisher
+identity and must not be attributed to Kaggle without independent provenance.
+Archive integrity and successful staging do not establish source certification,
+redistribution rights, historical completeness, or permission to admit records.
+All existing evidence qualification, independent review and production gates
+remain in force.
+
 ## Change log
 
 - 2026-11-29: Project owner clarified that evidence may come from any credible source;

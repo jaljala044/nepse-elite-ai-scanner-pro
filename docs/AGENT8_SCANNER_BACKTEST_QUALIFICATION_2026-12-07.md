@@ -123,12 +123,12 @@ appropriate date alignment. Missing inputs remain unavailable.
 
 ## Phase 6 — Qualification evidence
 
-- `backend/tests/test_agent8_scanner_qualification.py`: **22 tests,
-  all pass** (deterministic synthetic fixtures; covers weights,
-  fail-closed BUY, feature-status admission, horizon consistency,
-  trade-plan geometry, PIT exclusion, timestamp auth, look-ahead,
-  walk-forward ordering, signal freeze/verify, metric correctness,
-  segmentation determinism and unclassified bucketing).
+- `backend/tests/test_agent8_scanner_qualification.py`: historical
+  **22/22 PASS** on commit
+  `9048a5df42589c12e6c963bce1261e6dcd47698b`, hosted workflow
+  `48338176505` (synthetic fixtures only). This is not a current-head
+  test result; the later current branch contains 32 test methods and must
+  be judged only by its own exact-head workflow evidence.
 - Full suite: `python3 -m unittest discover -s tests` →
   The prior PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
   ran in hosted workflow `50105817089`: 2,521 tests collected, 2,506
@@ -136,9 +136,10 @@ appropriate date alignment. Missing inputs remain unavailable.
   28/28 tests on that same run. All 15 are in the portfolio evidence/analytics
   test modules and are stale-record fixture failures, not Agent 8 tests.
   This is exact-head failure evidence, not a passing qualification. The
-  owner-lane fixture correction is committed to PR #593 at
-  `ae65ebaa63c70497c6458be2b8f268a58c08c2d0`; its CI and subsequent
-  incorporation into this branch remain pending.
+  owner-lane fixture correction PR #717 has since merged into
+  `agent9/final-application-integration` at
+  `de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`; PR #623 is now retargeted
+  to that accepted base.
 - Benchmark (synthetic, this machine):
   - Earlier local benchmark notes (500-symbol scoring and 20,000-trade
     segmentation) are exploratory measurements only; machine/run metadata
@@ -170,11 +171,11 @@ appropriate date alignment. Missing inputs remain unavailable.
 - To Agent 11 (QA): exact PR #623 head `072afd665a95d5ee6df6026f68ebd8d45b4d4735`
   / workflow `50105817089` = 2,521 collected, 2,506 passed, 15 portfolio
   stale-fixture failures; the Agent 8 qualification module passed 28/28 on
-  that run. PR #717 fixture correction `fff7e7438e9ab29003c2ddb98b694bd9d02a60c4`
-  passed backend tests (2,493 run), backend contracts, portfolio slice,
-  Docker persistence and integrated evidence audit; staging acceptance and
-  independent review remain pending. PR #623's latest docs-only head still
-  requires a fresh exact-head run after these corrections.
+  that run. PR #717 fixture correction was later merged into the accepted
+  integration base. PR #623 current head
+  `64b879bda1464a15f59952a143977e83f3e3d49a` now has 5/5 hosted workflow
+  groups successful after the base retarget. Fresh CodeRabbit review and
+  Agent 7's original 40-item independent acceptance remain outstanding.
 
 
 ## Exact-head follow-up — 2026-12-19
@@ -208,8 +209,14 @@ eligibility or point_in_time ledger flags. Optional `published_at` is
 cutoff-checked only when present. These limits are not promoted as
 end-to-end production guarantees.
 
-Current-head hosted CI and independent acceptance must be evaluated
-against the final PR SHA, not inferred from any historical run.
+Current PR #623 head on 2026-12-21 is
+`64b879bda1464a15f59952a143977e83f3e3d49a`, based on
+`agent9/final-application-integration` at
+`de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. Hosted PR workflows are
+5/5 SUCCESS on this exact head. The original Agent 7 40-item acceptance
+and fresh CodeRabbit review are still pending; retain the 14/40 baseline.
+No real historical performance, data admission, BUY authorization or
+production deployment is established.
 
 
 ## Exact-head integration reconciliation — 2026-12-21

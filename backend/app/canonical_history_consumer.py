@@ -662,18 +662,19 @@ def load_certified_ohlcv_bars(bundle_json: str | Path,
                     "reasons": [f"payload_changed_after_verify:{rel}"],
                     "verdict": verdict}
         try:
-            reader = csv.DictReader(io.StringIO(artifact_bytes.decode("utf-8"), newline=""))
+            reader = csv.DictReader(io.StringIO(
+                artifact_bytes.decode("utf-8"), newline=""))
         except UnicodeDecodeError:
             return {"status": "BLOCKED", "bars": [],
                     "reasons": [f"payload_invalid_utf8:{rel}"],
                     "verdict": verdict}
-            missing = [c for c in OHLCV_COLUMNS
-                       if c not in (reader.fieldnames or [])]
-            if missing:
-                return {"status": "BLOCKED", "bars": [],
-                        "reasons": [f"ohlcv_missing_columns:{rel}:{missing}"],
-                        "verdict": verdict}
-            for rec in reader:
+        missing = [col for col in OHLCV_COLUMNS
+                   if col not in (reader.fieldnames or [])]
+        if missing:
+            return {"status": "BLOCKED", "bars": [],
+                    "reasons": [f"ohlcv_missing_columns:{rel}:{missing}"],
+                    "verdict": verdict}
+        for rec in reader:
                 sym = str(rec.get("symbol", "")).strip().upper()
                 sid = str(rec.get("security_id", "")).strip()
                 sdate = str(rec.get("session_date", "")).strip()

@@ -77,7 +77,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
 
     @classmethod
     def _ekwargs(cls, *symbols):
-        return {"as_of": "2026-11-28", "quarantine_keys": None,
+        return {"quarantine_keys": None,
                 "security_master": cls._master(*(symbols or ("NABIL", "HAL", "OTHER")))}
 
     @staticmethod
@@ -101,7 +101,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         dash = analytics.portfolio_dashboard(self.owner, self.pid, marks=marks,
                                              record_provider=provider,
                                              as_of="2026-11-28",
-                                             **self._ekwargs())
+                                             as_of="2026-11-28", **self._ekwargs())
         positions = {p["symbol"]: p for p in dash["positions"]}
         self.assertEqual(positions["NABIL"]["valuation_status"], "verified_mark_supplied")
         self.assertEqual(positions["NABIL"]["valuation_evidence_id"], "rec-nabil")

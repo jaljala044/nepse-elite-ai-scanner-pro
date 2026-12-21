@@ -37,7 +37,7 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
         result=run_unified_portfolio_event_ledger(
             initial_cash=500,initial_holdings={"ABC":{"quantity":5,"average_cost":100}},
             trades=[sale],corporate_actions=[],
-            price_rows_by_symbol={"ABC":[{"date":d,"close":100} for d in days]},
+            price_rows_by_symbol={"ABC":[{"date":d,"close":100} for d in days[:5]]},
             portfolio_sessions=days,as_of_date=days[4],
             evidence_cutoff="2025-01-10T00:00:00+00:00")
         self.assertEqual(len(result["equity_curve"]),5)

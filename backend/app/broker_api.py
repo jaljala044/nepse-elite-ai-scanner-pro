@@ -353,6 +353,8 @@ def symbol_report(symbol, window="1M"):
         rows = []
         rejected: list[dict] = []
         seen: dict[tuple, str] = {}
+        accepted_by_key: dict[tuple, dict] = {}
+        conflicted_keys: set[tuple] = set()
         bundle_generation = doc.get("generation_id")
         today = date.today()
         now_utc = datetime.now(timezone.utc)
@@ -367,6 +369,9 @@ def symbol_report(symbol, window="1M"):
             if str(r.get("window_type", "")).strip() != window:
                 continue
             broker_id = str(r.get("broker_id", "")).strip()
+            if not broker_id:
+                reject(r, "broker_id_missing")
+                continue
             # uniqueKeys contract: security_id+broker_id+window_type+
             # window_end_date — identical replay dedupes, conflicting
             # content rejects the record explicitly.
@@ -374,8 +379,17 @@ def symbol_report(symbol, window="1M"):
                    str(r.get("window_end_date", "")).strip())
             row_fingerprint = "|".join(
                 str(r.get(f, "")) for f in sorted(_BROKER_SCHEMA_FIELDS))
+            if key in conflicted_keys:
+                reject(r, "conflicting_duplicate_identity")
+                continue
             if key in seen:
                 if seen[key] != row_fingerprint:
+                    conflicted_keys.add(key)
+                    prior = accepted_by_key.pop(key, None)
+                    if prior is not None:
+                        rows[:] = [item for item in rows if item is not prior]
+                        rejected.append({"broker_id": str(prior["broker_id"]),
+                                         "reason": "conflicting_duplicate_identity"})
                     reject(r, "conflicting_duplicate_identity")
                 continue
             seen[key] = row_fingerprint
@@ -499,7 +513,7 @@ def symbol_report(symbol, window="1M"):
                 reject(r, reason)
                 continue
             net_amount = vals["net_amount"]
-            rows.append({
+            accepted_row = {
                 "broker_id": broker_id,
                 "window_type": window,
                 "window_start_date": str(r["window_start_date"]).strip(),
@@ -520,7 +534,9 @@ def symbol_report(symbol, window="1M"):
                 "schema_version": "1.0.0",
                 "eligibility_status": "ELIGIBLE",
                 "footprint_score": None,
-            })
+            }
+            rows.append(accepted_row)
+            accepted_by_key[key] = accepted_row
         rows.sort(key=lambda r: (r["broker_id"]))
         return {**out, "status": "RESEARCH_ONLY" if rows else "UNAVAILABLE",
                 "bundle_id": doc.get("bundle_id"),

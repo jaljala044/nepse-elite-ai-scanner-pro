@@ -394,3 +394,9 @@ class TestCorporateActionLevel5(unittest.TestCase):
         self.assertEqual(p["qty"], 7)      # 3 kept + 4 pending
         self.assertEqual(p["settled_qty"], 3)
         self.assertEqual(p["cost"], 5000)
+
+    def test_reversed_suspension_window_fails_closed(self):
+        self.assertTrue(cal.is_suspended(
+            "AAA", "2026-12-10",
+            [{"symbol": "AAA", "start_date": "2026-12-20",
+              "end_date": "2026-12-01"}]))

@@ -11,7 +11,9 @@ from tempfile import TemporaryDirectory
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
 )
-from app.promotion_ledger_rotation import _write_immutable_at
+from app.promotion_ledger_rotation import (
+    _find_historical_decision, _write_immutable_at,
+)
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
     verify_rollback_compatible_checkpoint,
@@ -533,6 +535,80 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             finally:
                 os.close(root_fd)
             self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+
+
+    def test_history_discovery_allows_unrelated_0644_file_but_not_manifest_archive(self):
+        from app.promotion_ledger_checkpoint import build_signed_rotation_manifest
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "source.jsonl"
+            append_promotion_event(source_path, {
+                "decision_id": "history-fixture", "action": "promote",
+                "record_id": "A", "accepted": True,
+            })
+            archive = source_path.read_bytes()
+            source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                archive, expected_source_head=source_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            archive_path = root / "legacy-flat-ledger.jsonl"
+            checkpoint_path = root / "checkpoint-g1.jsonl"
+            manifest_path = root / "manifest-g1.json"
+            archive_path.write_bytes(archive)
+            archive_path.chmod(0o644)
+            checkpoint_path.write_bytes(checkpoint)
+            checkpoint_path.chmod(0o600)
+            key = b"rotation-signing-key-material-32-bytes-minimum"
+            manifest = build_signed_rotation_manifest(
+                generation=1, archive_name=archive_path.name, archive_bytes=archive,
+                source_head=source_audit["last_event_sha256"],
+                checkpoint_name=checkpoint_path.name, checkpoint_bytes=checkpoint,
+                checkpoint_head=checkpoint_audit["last_event_sha256"],
+                previous_manifest_sha256=None, signer_id="legacy-permission-test",
+                signing_key=key,
+            )
+            manifest_path.write_bytes(manifest)
+            manifest_path.chmod(0o600)
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(manifest_path),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_artifact_permissions_invalid",
+            ):
+                _find_historical_decision(
+                    current, root, {"legacy-permission-test": key}, "not-present",
+                )
+
+
+    def test_history_discovery_ignores_legacy_0644_flat_file_and_orphan_staging(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy = root / "legacy-flat-ledger.jsonl"
+            legacy.write_text(json.dumps({
+                "schema_version": 1, "archive_name": "archive.jsonl",
+                "checkpoint_name": "checkpoint.jsonl", "signature": "untrusted",
+            }), encoding="utf-8")
+            legacy.chmod(0o644)
+            staging = root / ".rotation-tmp"
+            staging.mkdir(mode=0o700)
+            (staging / "manifest-g1-abandoned.tmp").write_bytes(b"partial manifest")
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": "a" * 64,
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(root / "manifest-g1.json"),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_manifest_link_missing_or_ambiguous",
+            ):
+                _find_historical_decision(current, root, {}, "pending-revocation")
+
 
 
 if __name__ == "__main__":

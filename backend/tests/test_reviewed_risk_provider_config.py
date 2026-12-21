@@ -503,10 +503,10 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
             )
 
-        # A provider-valid configured basename such as rotation.json must
-        # remain discoverable after generation 1 becomes a predecessor.
+        # A provider-valid manifest basename ending in .rotation.lock must
+        # remain discoverable; the actual config-sidecar lock is outside root.
         first_manifest = Path(first["manifest_path"])
-        legacy_manifest = rotation_root / "legacy"
+        legacy_manifest = rotation_root / "manifest.saved.rotation.lock"
         first_manifest.rename(legacy_manifest)
         config = json.loads(self.config.read_text())
         config["rotation_manifest_path"] = str(legacy_manifest)
@@ -1050,6 +1050,62 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                     self.config, rotation_root=rotation_root, writers_quiesced=True,
                     signer_id="alias", signing_key=b"x" * 32,
                 )
+
+
+
+    def test_rotation_append_derives_root_and_retries_stale_checkpoint_path(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-stale-retry"
+        rotation_root.mkdir(mode=0o700)
+        key = b"provider-rotation-test-key-material-32-bytes"
+        rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="synthetic-rotation", signing_key=key,
+            writers_quiesced=True,
+        )
+        first_checkpoint = Path(json.loads(self.config.read_text())["ledger_path"])
+        event = {
+            "decision_id": "stale-checkpoint-retry",
+            "action": "reject", "record_id": None, "accepted": False,
+        }
+        result = append_promotion_event(
+            first_checkpoint, event, rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=key,
+        )
+        self.assertEqual(result["generation"], 2)
+        retry = append_promotion_event(
+            first_checkpoint, event, rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 2)
+        self.assertIsNotNone(load_reviewed_risk_provider(self.config))
+
+
+
+
+    def test_rotation_config_inside_artifact_root_is_rejected_before_writes(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        root = self.root / "config-inside-artifact-root"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        config_inside = root / "provider.json"
+        config_inside.write_bytes(self.config.read_bytes())
+        config_inside.chmod(0o600)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_config_must_be_outside_rotation_root",
+        ):
+            rotate_promotion_ledger(
+                config_inside, rotation_root=root, writers_quiesced=True,
+                signer_id="inside-root",
+                signing_key=b"inside-root-signing-key-material-at-least-32-bytes",
+            )
+        self.assertEqual([item.name for item in root.iterdir()], ["provider.json"])
+
 
 
 if __name__ == "__main__":

@@ -121,8 +121,7 @@ def _find_historical_decision(
     small_file_bytes: dict[Path, bytes] = {}
     scanned_file_count = 0
     for item in root.iterdir():
-        if (item.parent != root or item.is_symlink()
-                or item.name.endswith(".rotation.lock")):
+        if item.parent != root or item.is_symlink():
             continue
         try:
             item_info = item.lstat()
@@ -135,11 +134,14 @@ def _find_historical_decision(
         # reading the same files twice against the cumulative scan budget.
         if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
             continue
-        raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+        # Unrelated legacy flat ledgers may remain readable at mode 0644.
+        # Read candidates without requiring artifact-private mode, then enforce
+        # private permissions only after identifying a signed manifest.
+        raw = _read_regular_file(str(item), limit=256 * 1024, private=False)
         scanned_bytes += len(raw)
         scanned_file_count += 1
         small_file_bytes[item] = raw
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 4:
             raise ValueError("rotation_history_scan_limit_exceeded")
         try:
             preview = json.loads(
@@ -159,9 +161,19 @@ def _find_historical_decision(
         matches = manifest_index.get(expected_digest, [])
         if gen == generation:
             matches = [(path, raw) for path, raw in matches if path == manifest_path]
-        if len(matches) != 1:
+        # Private backup copies may contain the same signed predecessor
+        # manifest. They are one logical link only when their exact bytes match.
+        unique_bytes = {raw for _, raw in matches}
+        if len(unique_bytes) != 1:
             raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-        candidate, manifest_bytes = matches[0]
+        manifest_bytes = next(iter(unique_bytes))
+        candidate = next(path for path, raw in matches if raw == manifest_bytes)
+        for manifest_copy, _ in matches:
+            copy_info = manifest_copy.lstat()
+            if (stat.S_ISLNK(copy_info.st_mode)
+                    or not stat.S_ISREG(copy_info.st_mode)
+                    or stat.S_IMODE(copy_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_manifest_permissions_invalid")
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -190,12 +202,24 @@ def _find_historical_decision(
                 str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(archive_bytes)
+        else:
+            archive_info = archive_path.lstat()
+            if (stat.S_ISLNK(archive_info.st_mode)
+                    or not stat.S_ISREG(archive_info.st_mode)
+                    or stat.S_IMODE(archive_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         checkpoint_bytes = small_file_bytes.get(checkpoint_path)
         if checkpoint_bytes is None:
             checkpoint_bytes = _read_regular_file(
                 str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(checkpoint_bytes)
+        else:
+            checkpoint_info = checkpoint_path.lstat()
+            if (stat.S_ISLNK(checkpoint_info.st_mode)
+                    or not stat.S_ISREG(checkpoint_info.st_mode)
+                    or stat.S_IMODE(checkpoint_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(
@@ -552,12 +576,20 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_paths_must_be_absolute")
     if config.is_symlink() or not config.is_file():
         raise ValueError("rotation_config_must_be_regular_file")
+    if config.resolve(strict=True) != config:
+        raise ValueError("rotation_config_must_be_canonical_file")
     if stat.S_IMODE(config.stat().st_mode) & 0o077:
         raise ValueError("rotation_config_must_be_private")
     if root.resolve(strict=True) != root or not root.is_dir():
         raise ValueError("rotation_root_must_be_canonical_directory")
     if stat.S_IMODE(root.stat().st_mode) & 0o077:
         raise ValueError("rotation_root_must_be_private")
+    try:
+        config.resolve(strict=True).relative_to(root)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("rotation_config_must_be_outside_rotation_root")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
     if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:

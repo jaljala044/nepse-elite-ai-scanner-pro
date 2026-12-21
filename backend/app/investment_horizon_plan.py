@@ -152,18 +152,6 @@ def investment_plan(evidence: dict | None, *, decision_session: str | None = Non
         base["plan_status"] = "evidence_incomplete"
         base["unsupported"] = missing
         return base
-    if decision_session is None:
-        base["plan_status"] = "evidence_incomplete"
-        base["unsupported"] = ["decision_session_required"]
-        return base
-    try:
-        decision_session = date.fromisoformat(str(decision_session)).isoformat()
-    except (TypeError, ValueError):
-        base["plan_status"] = "evidence_incomplete"
-        base["unsupported"] = ["decision_session_invalid"]
-        return base
-    base["decision_session"] = decision_session
-
     trend = ev["long_term_trend"]
     window = trend.get("window_sessions")
     if (not isinstance(window, int) or isinstance(window, bool)
@@ -184,6 +172,18 @@ def investment_plan(evidence: dict | None, *, decision_session: str | None = Non
         base["unsupported"] = ["corporate_action_restrictions"]
         base["corporate_action_restrictions"] = list(restrictions)
         return base
+
+    if decision_session is None:
+        base["plan_status"] = "evidence_incomplete"
+        base["unsupported"] = ["decision_session_required"]
+        return base
+    try:
+        decision_session = date.fromisoformat(str(decision_session)).isoformat()
+    except (TypeError, ValueError):
+        base["plan_status"] = "evidence_incomplete"
+        base["unsupported"] = ["decision_session_invalid"]
+        return base
+    base["decision_session"] = decision_session
 
     s_lo, s_hi, r_lo, r_hi = _levels(ev, decision_session)
     if s_lo is None:

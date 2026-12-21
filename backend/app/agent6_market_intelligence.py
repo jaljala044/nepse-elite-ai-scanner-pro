@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import io
 import json
 import math
 import os
@@ -133,9 +134,15 @@ class Agent6MarketIntelligenceStore:
         manifest_path = self.root / "agent6_artifact_manifest.json"
         if manifest_path.exists():
             try:
-                self.manifest = json.loads(manifest_path.read_text())
-            except (OSError, json.JSONDecodeError) as exc:
-                self.manifest_error = f"manifest_unreadable:{exc}"
+                parsed = json.loads(manifest_path.read_text())
+                if not isinstance(parsed, dict):
+                    self.manifest_error = "manifest_malformed_root"
+                elif not isinstance(parsed.get("datasets"), dict):
+                    self.manifest_error = "manifest_datasets_malformed"
+                else:
+                    self.manifest = parsed
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                self.manifest_error = f"manifest_unreadable:{type(exc).__name__}"
         else:
             # M89-A: externally pinned artifact identity is mandatory —
             # without a manifest every dataset is withheld.
@@ -153,8 +160,12 @@ class Agent6MarketIntelligenceStore:
         rows: dict[tuple, dict[str, str]] = {}
         errors: list[str] = []
         try:
-            with path.open(newline="", encoding="utf-8") as handle:
-                reader = csv.DictReader(handle)
+            raw_bytes = path.read_bytes()
+            try:
+                csv_text = raw_bytes.decode("utf-8")
+            except UnicodeDecodeError:
+                return {"status": "withheld", "reason": "invalid_utf8", "rows": {}}
+            reader = csv.DictReader(io.StringIO(csv_text, newline=""))
                 if reader.fieldnames is None:
                     return {"status": "withheld", "reason": "empty_file", "rows": {}}
                 missing_cols = expected_cols - set(reader.fieldnames)
@@ -189,7 +200,7 @@ class Agent6MarketIntelligenceStore:
                         continue
                     rows[parsed_key] = record
         except OSError as exc:
-            return {"status": "withheld", "reason": f"unreadable:{exc}", "rows": {}}
+            return {"status": "withheld", "reason": f"unreadable:{type(exc).__name__}", "rows": {}}
         # semantic validation pass
         semantic_errors = self._validate_rows(name, rows)
         errors.extend(semantic_errors)
@@ -203,12 +214,15 @@ class Agent6MarketIntelligenceStore:
             return {"status": "withheld",
                     "reason": f"manifest_{self.manifest_error or 'absent'}",
                     "rows": {}}
-        entry = (self.manifest.get("datasets") or {}).get(name) or {}
+        datasets = self.manifest.get("datasets")
+        entry = datasets.get(name) if isinstance(datasets, dict) else None
+        if not isinstance(entry, dict):
+            return {"status": "withheld", "reason": f"manifest_entry_malformed:{name}", "rows": {}}
         expected_hash = entry.get("sha256")
-        if not expected_hash:
+        if not isinstance(expected_hash, str) or len(expected_hash) != 64:
             return {"status": "withheld",
                     "reason": f"manifest_hash_missing:{name}", "rows": {}}
-        if _sha256(path) != expected_hash:
+        if hashlib.sha256(raw_bytes).hexdigest() != expected_hash:
             return {"status": "withheld",
                     "reason": f"hash_mismatch:{name}", "rows": {}}
         dates = sorted({k[0] for k in rows})
@@ -222,25 +236,28 @@ class Agent6MarketIntelligenceStore:
     def _load_calendar(self) -> set[str]:
         """Optional certified-session calendar (M89-F/G/H)."""
         path = self.root / "trading_calendar.csv"
-        if not path.exists():
+        if not path.exists() or self.manifest is None:
             return set()
-        # byte-integrity: when the manifest pins the calendar, a mismatch
-        # invalidates it (freshness degrades to UNKNOWN, never trusted)
-        if self.manifest is not None:
-            entry = (self.manifest.get("datasets") or {}).get(
-                "trading_calendar") or {}
-            expected = entry.get("sha256")
-            if expected and _sha256(path) != expected:
-                return set()
+        # A calendar is authoritative only when explicitly pinned. Hash and
+        # parse the same captured bytes so a path replacement cannot split
+        # the integrity check from the rows that become trusted sessions.
+        datasets = self.manifest.get("datasets")
+        entry = datasets.get("trading_calendar") if isinstance(datasets, dict) else None
+        expected = entry.get("sha256") if isinstance(entry, dict) else None
+        if not isinstance(expected, str) or len(expected) != 64:
+            return set()
         sessions = set()
         try:
-            with path.open(newline="", encoding="utf-8") as handle:
-                for rec in csv.DictReader(handle):
+            raw_bytes = path.read_bytes()
+            if hashlib.sha256(raw_bytes).hexdigest() != expected:
+                return set()
+            text = raw_bytes.decode("utf-8")
+            for rec in csv.DictReader(io.StringIO(text, newline="")):
                     d = _valid_date(rec.get("date"))
                     if d and str(rec.get("status", "")).strip() in \
                             self._CALENDAR_OPEN:
                         sessions.add(d)
-        except OSError:
+        except (OSError, UnicodeDecodeError, csv.Error):
             return set()
         return sessions
 
@@ -249,9 +266,14 @@ class Agent6MarketIntelligenceStore:
         for key, record in rows.items():
             for col, (lo, hi) in _NUMERIC_RANGES.items():
                 if col in record:
-                    value = _parse_num(record.get(col))
-                    if value is not None and not (lo <= value <= hi):
-                        errors.append(f"{name}:{key}:{col}_out_of_range:{record.get(col)}")
+                    raw = record.get(col)
+                    if raw is None or str(raw).strip() == "":
+                        continue
+                    value = _parse_num(raw)
+                    if value is None:
+                        errors.append(f"{name}:{key}:{col}_malformed:{raw}")
+                    elif not (lo <= value <= hi):
+                        errors.append(f"{name}:{key}:{col}_out_of_range:{raw}")
             if name == "regime":
                 # M89-D: mandatory numerics must be finite; empty score is
                 # legitimate ONLY for UNSCORED_INSUFFICIENT_INPUTS rows.

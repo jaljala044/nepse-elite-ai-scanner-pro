@@ -119,7 +119,8 @@ class LotDividendReplayTests(unittest.TestCase):
         fixture.setUp()
         args=deepcopy(fixture.args)
         args["assessment_time"]="2024-05-06T20:00:00Z"
-        args["lots"][0]["available_at"]="2024-05-06T19:00:00Z"
+        for lot in args["lots"]:
+            lot["available_at"]="2024-05-06T19:00:00Z"
         result=reconcile_lots(**args)
         self.assertEqual(result["remaining_lots"][0]["unrealized_pnl"],"20000")
 

@@ -1,7 +1,7 @@
 {
   "task": "issue-633",
   "source_pr": 624,
-  "source_commit": "b1485d6ba0b8929f61523db729dffbfffaaae506",
+  "source_commit": "caeb9553938ebd617cff8246bcbc661928414810",
   "execution_environment": "Google Colab free CPU",
   "colab_execution_status": "NOT_EXECUTED",
   "real_data_status": "BLOCKED_REAL_DATA",
@@ -26,7 +26,7 @@
     "test-logs/",
     "run_bundle.zip"
   ],
-  "source_branch": "chatgpt/phase8-ema9-55-research",
+  "source_branch": "chatgpt/phase8-ema9-55-research-rebased-20261221",
   "test_status": "NOT_RUN",
   "source_commit_verified": false,
   "run_id": null,

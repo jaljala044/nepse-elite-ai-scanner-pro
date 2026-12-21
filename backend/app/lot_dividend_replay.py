@@ -30,7 +30,9 @@ def replay_lot_dividends(*,lots,sales,actions,sessions,assessment_time):
         symbol=action["symbol"]
         if any(s["symbol"]==symbol and _day(s["trade_date"],"trade")<=record<=_day(s["settlement_date"],"settlement") for s in sales):
             raise ValueError("record_date_sale_custody_ambiguous")
-        eligible=[l for l in lots if l["symbol"]==symbol and _day(l["settlement_date"],"settlement")<=record]
+        if any(l["symbol"]==symbol and _day(l["settlement_date"],"settlement")==record for l in lots):
+            raise ValueError("record_date_lot_settlement_ambiguous")
+        eligible=[l for l in lots if l["symbol"]==symbol and _day(l["settlement_date"],"settlement")<record]
         remaining={l["lot_id"]:l["quantity"] for l in eligible}
         for sale in sales:
             if sale["symbol"]==symbol and _day(sale["settlement_date"],"settlement")<record:

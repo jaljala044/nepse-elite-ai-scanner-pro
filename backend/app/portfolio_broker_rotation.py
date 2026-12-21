@@ -28,7 +28,7 @@ def compare_stored_sector_flow(*, store, broker_entity_id, previous_sessions,
             if snap.get("window")!="daily": continue
             day=_day(snap["as_of_date"],"session")
             if day not in old+new: continue
-            if _day(snap.get("last_session", snap["as_of_date"]),"last_session") != day:
+            if not snap.get("last_session") or _day(snap["last_session"],"last_session") != day:
                 continue
             if day in daily: raise ValueError("ambiguous_daily_snapshot")
             daily[day]=snap

@@ -14,7 +14,7 @@ Assignment V4.0. Repo: jaljala044/nepse-elite-ai-scanner-pro (local: "/Users/mac
 - Q01–Q18 defect list NOT yet located: PR #549 has zero review comments. Search agent3 branch docs, PR bodies, issues next.
 - BT01–BT26 = Agent3 acceptance test IDs — likely enumerated in docs/AGENT3_QUANTITATIVE_BACKTESTING_ENGINE.md or PR #545 body.
 - Local checkout currently on agent9/final-application-integration — DO NOT switch; use `git worktree add` for QA branch work per assignment.
-- GitHub API token: `printf "protocol=https\nhost=github.com\n\n" | git credential fill | grep ^password=` (works, user jaljala044). `gh` CLI NOT installed.
+- GitHub authentication: use the configured GitHub connector or an approved credential manager; never print, copy into logs, or expose credential values. `gh` CLI was not installed at this checkpoint.
 - Tests: unittest only (no pytest). Run: `cd backend && python3 -m unittest discover -s tests` (CI command). My tests also runnable as `python3 -m unittest tests.test_backtest_qa_b06_b10`.
 - Companion repo for data: "/Users/mac/Desktop/Nepse Elite V3.01/Nepse-master-data" branch research/v301-master-admission (213,051 Tier-A admitted post release-gate).
 

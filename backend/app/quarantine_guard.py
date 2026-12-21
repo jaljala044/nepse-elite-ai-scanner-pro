@@ -196,14 +196,17 @@ def filter_quarantined_feature_rows(rows, keys):
     def blocked(row):
         if is_quarantined(row):
             return True
-        if keys is None or row.get("record_type") not in market_types:
+        if row.get("record_type") not in market_types:
             return False
         fields = lookup(row)
-        # Rows the ledger cannot attribute (no symbol or no canonical
-        # session date) cannot match any (symbol, day) key — the ledger
-        # decision is inapplicable, not bypassed. They still face every
-        # downstream admission contract and explicit quarantine markers.
-        return fields is not None and fields in keys
+        # A market row without a canonical symbol/session identity cannot
+        # enter feature calculation. A missing quarantine ledger does not
+        # waive the row's own identity contract.
+        if fields is None:
+            return True
+        if keys is None:
+            return False
+        return fields in keys
 
     def gap_fields(row):
         fields = lookup(row)

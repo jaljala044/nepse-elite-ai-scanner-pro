@@ -234,6 +234,12 @@
   document.addEventListener("nepse:symbol-open", event=>{
     const sym=String(event.detail?.symbol||"").trim().toUpperCase();
     if(!/^[A-Z0-9._-]{1,20}$/.test(sym))return;
+    // Fence both history pipelines before switching the symbol. A late
+    // daily response must not repopulate the prior symbol's chart.
+    if(pending)pending.abort();
+    pending=null;
+    historyRequestGeneration++;
+    el("sd-chart-container").replaceChildren();
     if(intradayPending)intradayPending.abort();
     intradayPending=null;
     el("sd-intraday-chart").replaceChildren();

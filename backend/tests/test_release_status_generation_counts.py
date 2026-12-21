@@ -164,10 +164,10 @@ class TestStagingDbCounts(unittest.TestCase):
         self.assertEqual(out["restricted_or_quarantined"], 2)
         self.assertEqual(len(out["generation_states"]), 2)
 
-    def test_no_candidate_filter_counts_all(self):
+    def test_no_candidate_manifest_keeps_intersection_unknown(self):
         from app.main import _staging_db_counts
         out = _staging_db_counts()
-        self.assertEqual(out["symbols_with_price_history"], 3)
+        self.assertIsNone(out["symbols_with_price_history"])
         self.assertEqual(out["symbols_with_price_history_all"], 3)
 
     def test_readiness_reconciliation_non_negative(self):

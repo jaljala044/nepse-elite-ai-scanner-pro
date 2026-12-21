@@ -15,6 +15,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from .historical_scope import EXCHANGE_ZONE
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _OHLCV = ("open", "high", "low", "close", "volume")
 
@@ -46,6 +48,22 @@ def _decimal(value: Any, field: str) -> Decimal:
         raise ValueError(f"non_finite_{field}")
     return result
 
+
+
+def _availability_reasons(value: Any, session: date, cutoff: datetime) -> list[str]:
+    try:
+        available = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if available.utcoffset() is None:
+            raise ValueError
+        market_date = available.astimezone(EXCHANGE_ZONE).date()
+    except (ValueError, OverflowError):
+        return ["available_at_missing_or_invalid"]
+    reasons = []
+    if market_date < session:
+        reasons.append("available_at_predates_session")
+    if available > cutoff:
+        reasons.append("lookahead_available_after_cutoff")
+    return reasons
 
 def _lifecycle_state(day: date, lifecycle: dict) -> str:
     listing = _day(lifecycle["listing_date"], "listing_date")
@@ -154,14 +172,7 @@ def build_lifecycle_eligibility_manifest(
                     reasons.append("no_trade_evidence_or_source_hash_missing")
                 else:
                     data_hashes.add(row["source_sha256"])
-                try:
-                    available = datetime.fromisoformat(str(row.get("available_at", "")).replace("Z", "+00:00"))
-                    if available.tzinfo is None or available.utcoffset() is None:
-                        raise ValueError
-                    if available > cutoff:
-                        reasons.append("lookahead_available_after_cutoff")
-                except ValueError:
-                    reasons.append("available_at_missing_or_invalid")
+                reasons.extend(_availability_reasons(row.get("available_at"), day, cutoff))
             elif declared_status == "traded":
                 status = "traded"
                 values = row.get("ohlcv")

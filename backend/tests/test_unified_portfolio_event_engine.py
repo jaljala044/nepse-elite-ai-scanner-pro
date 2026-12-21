@@ -325,3 +325,25 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
         self.assertEqual(sale["quantity"],20)
         self.assertEqual(sale["allocated_cost"],1000)
         self.assertEqual(sale["realized_pnl"],1000)
+
+    def test_same_session_split_rebases_prior_close_for_risk_exposure(self):
+        days=DAYS
+        trade=dict(trade_id="POST_SPLIT_BUY",symbol="ABC",side="BUY",quantity=10,
+            price=50,fees=0,trade_date=days[1],settlement_date=days[3],
+            stop=40,status="verified",source_id="synthetic-buy",
+            available_at="2025-01-09T12:00:00+00:00")
+        split=dict(action_id="SPLIT",symbol="ABC",action_type="split",
+            record_date=days[0],listing_date=days[1],ratio=2,
+            status="verified",source_id="synthetic-split",
+            available_at="2025-01-09T12:00:00+00:00")
+        prices=[{"date":days[0],"close":100}]+[{"date":d,"close":50} for d in days[1:]]
+        result=run_unified_portfolio_event_ledger(
+            initial_cash=2000,initial_holdings={"ABC":{"quantity":5,"average_cost":100}},
+            trades=[trade],corporate_actions=[split],
+            price_rows_by_symbol={"ABC":prices},portfolio_sessions=days,
+            as_of_date=days[-1],evidence_cutoff="2025-01-10T00:00:00+00:00",
+            limits={"max_position_pct":.55,"max_sector_pct":.55,
+                    "risk_per_trade_pct":.25,"max_positions":2,"max_drawdown_pct":.2},
+            sectors={"ABC":"Hydro"})
+        self.assertEqual(result["equity_curve"][-1]["holdings"]["ABC"],20)
+        self.assertEqual(result["executed_trade_scenarios"][0]["quantity"],10)

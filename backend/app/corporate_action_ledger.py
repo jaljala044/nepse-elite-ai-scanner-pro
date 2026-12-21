@@ -428,14 +428,22 @@ def apply_corporate_actions(*, positions, cash, events,
 
 
 def is_suspended(symbol, day, suspensions):
-    """True when `day` (YYYY-MM-DD) falls inside a confirmed
-    suspension window for `symbol`."""
-    sym = str(symbol).upper()
-    d = str(day)[:10]
-    for s in suspensions or []:
-        if str(s.get("symbol", "")).upper() != sym:
+    """True when day falls inside a confirmed, valid suspension window."""
+    sym = str(symbol).strip().upper()
+    try:
+        current = date.fromisoformat(str(day).strip()[:10])
+    except (TypeError, ValueError):
+        return True
+    for item in suspensions or []:
+        if not isinstance(item, dict):
             continue
-        if str(s.get("start_date"))[:10] <= d <= \
-                str(s.get("end_date"))[:10]:
+        if str(item.get("symbol", "")).strip().upper() != sym:
+            continue
+        try:
+            start = date.fromisoformat(str(item.get("start_date")).strip()[:10])
+            end = date.fromisoformat(str(item.get("end_date")).strip()[:10])
+        except (TypeError, ValueError):
+            return True
+        if start <= current <= end:
             return True
     return False

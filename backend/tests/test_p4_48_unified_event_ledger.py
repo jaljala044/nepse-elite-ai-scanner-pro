@@ -74,6 +74,13 @@ class UnifiedPortfolioEventEngineTests(unittest.TestCase):
                                                     "BBB": {"quantity": 100, "average_cost": 10}})
         self.assertEqual(result["corporate_action_entitlements"][0]["symbol"], "AAA")
 
+    def test_executed_sale_exposes_allocated_cost_and_realized_pnl(self):
+        sell = self.trade("sell-1", "SELL", self.days[1], self.days[3], 50, 12)
+        result = self.run_ledger(trades=[sell])
+        executed = result["executed_trade_scenarios"][0]
+        self.assertEqual(executed["allocated_cost"], 500)
+        self.assertEqual(executed["realized_pnl"], 100)
+
     def test_unverified_and_lookahead_rejected(self):
         trade = self.trade("buy-1", "BUY", self.days[1], self.days[3], 1, 10)
         trade["status"] = "unverified"

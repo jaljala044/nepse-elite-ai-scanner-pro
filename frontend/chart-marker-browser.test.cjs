@@ -17,6 +17,7 @@ function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
+ if(url.pathname==="/v1/universe"){const payload={manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:3,symbols:["NABIL","COLLISION","NEAR"]};res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify(payload));}
  if(["NABIL","COLLISION","NEAR"].includes(url.pathname.split("/").at(-1))){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
@@ -32,6 +33,7 @@ async function main(){
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await page.waitForFunction(()=>document.querySelector("#phase1-search-status")?.textContent.includes("3 candidate equities"));
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   const zoom=page.locator("#chart-count");

@@ -585,58 +585,72 @@ _GENERATION_LOCK = threading.Lock()
 _GENERATION_ACTIVATION_LOCK = threading.Lock()
 
 
-def _cutoff_day(decision_cutoff):
-    """Parse an ISO-8601 decision cutoff to a UTC calendar day.
-
-    Returns (day_str, error). Naive or malformed cutoffs are rejected —
-    PIT enforcement requires an effective, timezone-aware timestamp.
-    """
+def _cutoff_instant(decision_cutoff):
+    """Parse a timezone-aware decision cutoff and normalize it to UTC."""
     if decision_cutoff is None:
         return None, None
     try:
-        from datetime import datetime
+        from datetime import datetime, timezone
         dt = datetime.fromisoformat(
             str(decision_cutoff).replace("Z", "+00:00"))
     except (TypeError, ValueError):
         return None, "invalid_decision_cutoff"
-    if dt.tzinfo is None:
+    if dt.tzinfo is None or dt.utcoffset() is None:
         return None, "decision_cutoff_naive"
-    return dt.date().isoformat(), None
+    return dt.astimezone(timezone.utc), None
 
 
 def _load_generation_from_db(generation_id: str,
-                             cutoff_day: str | None = None) -> dict:
-    """Load generation data from DuckDB into cache.
+                             cutoff_utc=None) -> dict:
+    """Load generation data with persisted source-availability PIT filtering.
 
-    When ``cutoff_day`` is given, rows dated after it are withheld
-    (PIT enforcement at the cache boundary)."""
+    Rows with missing/malformed availability or availability after the
+    exact UTC cutoff are withheld. The session-date ceiling uses Nepal time.
+    """
     from .database import connect
+    from datetime import timezone
+    from zoneinfo import ZoneInfo
     con = connect()
     try:
         rows = con.execute("""
-            SELECT security_id, trading_date, open, high, low, close, volume
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance
             FROM gen_historical_ohlcv
             WHERE generation_id = ?
             ORDER BY security_id, trading_date
         """, [generation_id]).fetchall()
 
         withheld = 0
-        if cutoff_day is not None:
-            kept = [r for r in rows if str(r[1])[:10] <= cutoff_day]
-            withheld = len(rows) - len(kept)
-            rows = kept
-
         parsed = {}
-        for security_id, d, o, h, l, c, v in rows:
+        npt_day = (cutoff_utc.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+                   if cutoff_utc is not None else None)
+        for security_id, d, o, h, l, c, v, raw_provenance in rows:
+            if cutoff_utc is not None:
+                try:
+                    provenance = (raw_provenance if isinstance(raw_provenance, dict)
+                                  else json.loads(str(raw_provenance)))
+                    available = datetime.fromisoformat(
+                        str(provenance.get("available_at") or "")
+                        .replace("Z", "+00:00"))
+                    if available.tzinfo is None or available.utcoffset() is None:
+                        raise ValueError("availability_timezone_required")
+                    available = available.astimezone(timezone.utc)
+                    if available > cutoff_utc or d > npt_day:
+                        withheld += 1
+                        continue
+                except (TypeError, ValueError, json.JSONDecodeError, AttributeError):
+                    withheld += 1
+                    continue
             parts = str(security_id).split(":")
             if len(parts) >= 2 and parts[0].upper() == "NEPSE":
                 symbol = parts[1].upper()
-            elif ":" in security_id:
+            elif ":" in str(security_id):
                 symbol = parts[-1].upper()
             else:
                 symbol = str(security_id).upper()
             parsed.setdefault(symbol, []).append({
-                "date": d, "open": float(o), "high": float(h), "low": float(l), "close": float(c), "volume": int(v)
+                "date": d, "open": float(o), "high": float(h),
+                "low": float(l), "close": float(c), "volume": int(v)
             })
         return {"data": parsed, "pit_withheld_rows": withheld}
     finally:
@@ -657,7 +671,7 @@ def activate_generation(release_id: str, generation_id: str,
     from .database import connect
     from datetime import datetime, timezone
 
-    cutoff_day, cutoff_err = _cutoff_day(decision_cutoff)
+    cutoff_utc, cutoff_err = _cutoff_instant(decision_cutoff)
     if cutoff_err:
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}

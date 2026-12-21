@@ -51,9 +51,11 @@ def freeze_pattern(*,cohort_inputs):
     review=review_cohort(**cohort_inputs)
     if review["missing_sessions"]: return []
     result=[]
+    latest_session=cohort_inputs["sessions"][-1]
     for h in review["histories"]:
         if not h["observations"]: continue
         last=h["observations"][-1]
+        if last["date"]!=latest_session: continue
         for flag in last["flags"]:
             if flag not in ("ACCUMULATION_PATTERN","DISTRIBUTION_PATTERN"): continue
             payload=dict(symbol=h["symbol"],pattern=flag,decision_time=cohort_inputs["decision_time"],available_at=cohort_inputs["decision_time"],status="verified",source_id=review["selection_source"],broker_numbers=h["broker_numbers"],observation_sources=[x["source_id"] for x in h["observations"]])

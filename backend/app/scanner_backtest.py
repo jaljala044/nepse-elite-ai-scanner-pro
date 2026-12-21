@@ -85,6 +85,7 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
     if isinstance(sellable_after_sessions, bool) or not isinstance(sellable_after_sessions, int) or sellable_after_sessions < 0:
         raise ValueError("sellable_after_sessions_invalid")
     if not isinstance(signals, list) or not isinstance(bars_by_symbol, dict): raise ValueError("signals_and_bars_required")
+    suspensions = _normalize_suspensions(suspensions)
     trades, rejected, pending, seen = [], [], [], set()
     for signal in signals:
         if not isinstance(signal, dict) or signal.get("strategy_id") != strategy_id or signal.get("horizon") != horizon or signal.get("sample_partition") != partition: continue

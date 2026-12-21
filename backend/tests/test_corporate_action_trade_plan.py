@@ -66,3 +66,14 @@ class CorporateActionTradePlanTests(unittest.TestCase):
         self.assertEqual(float(result["gross_dividend_receivable"]),1000)
         self.assertEqual(float(result["cash_after_subscription"]),5000)
         self.assertEqual(result["theoretical_quantity"],100)
+
+    def test_cash_plan_accepts_all_zero_representations(self):
+        result=self.cash_plan(available_cash="0.00",subscribed_quantity="0.00")
+        self.assertEqual(float(result["subscription_cash"]),0)
+        self.assertEqual(float(result["cash_after_subscription"]),0)
+
+    def test_cash_plan_rejects_negative_nonnegative_inputs(self):
+        with self.assertRaisesRegex(ValueError,"invalid_nonnegative_amount"):
+            self.cash_plan(available_cash="-0.01")
+        with self.assertRaisesRegex(ValueError,"invalid_nonnegative_amount"):
+            self.cash_plan(subscribed_quantity="-0.01")

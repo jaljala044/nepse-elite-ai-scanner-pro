@@ -222,7 +222,7 @@ class RefreshTests(unittest.TestCase):
         sha = refresh.digest(self.path.read_bytes())
         db_path = self.root / "binding.duckdb"
         with patch.dict("os.environ", {"NEPSE_API_DATABASE":str(db_path)}):
-            with self.assertRaisesRegex(ValueError, "runtime readback mismatch"):
+            with self.assertRaisesRegex(ValueError, "database readback mismatch"):
                 refresh.apply_release(self.path, sha, manifest, parsed,
                                       Mock(return_value={"batch_id":"release:" + sha, "rows_accepted":1}),
                                       lambda:Mock(execute=Mock(return_value=Mock(fetchone=Mock(return_value=None)))),

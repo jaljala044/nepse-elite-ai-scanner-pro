@@ -333,8 +333,8 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                             if held > 1e-8:
                                 if previous not in bars.get(sym, {}):
                                     raise ValueError("prior_risk_mark_missing:" + sym)
-                                previous_split_factor = split_adjustments_by_day.get(previous, {}).get(sym, 1.0)
-                                exposure[sym] = held * (bars[sym][previous] / previous_split_factor)
+                                current_split_factor = split_adjustments.get(sym, 1.0)
+                                exposure[sym] = held * (bars[sym][previous] / current_split_factor)
                     if trade.get("auto_size") is True:
                         if any(not sectors.get(sym) for sym in set(exposure) | {symbol}):
                             raise ValueError("sector_mapping_required")

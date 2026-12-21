@@ -114,12 +114,15 @@ def _route_contract(name: str, result: dict) -> bool:
 def route_paths(cutoff: str | None = None) -> dict[str, str]:
     """Named staging paths; historical chart checks carry both release identities."""
     decision_cutoff = cutoff or datetime.now(timezone.utc).isoformat()
+    # Empty environment values must not request the unbound pinned cohort.
+    generation_id = os.environ.get("NEPSE_STAGING_GENERATION_ID", "").strip() or "probe-generation"
+    release_id = os.environ.get("NEPSE_STAGING_RELEASE_ID", "").strip() or "probe-release"
     return {
         "candidate_history": "/v1/research/candidate-history/NABIL",
         "daily_chart": "/v1/research/historical/NABIL?" + urlencode({
             "decision_cutoff": decision_cutoff,
-            "generation_id": os.environ.get("NEPSE_STAGING_GENERATION_ID", "probe-generation"),
-            "release_id": os.environ.get("NEPSE_STAGING_RELEASE_ID", "probe-release"),
+            "generation_id": generation_id,
+            "release_id": release_id,
         }),
         "intraday_chart": "/v1/research/intraday/NABIL",
     }

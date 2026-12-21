@@ -86,6 +86,49 @@ class TestAgent4CAAdapter(unittest.TestCase):
         out = a4.load_agent4_ca_evidence(_write(doc))
         self.assertEqual(out["summary"]["usable_events"], 1)
 
+    def test_malformed_root_and_sibling_sections_are_reported(self):
+        out = a4.load_agent4_ca_evidence(_write([]))
+        self.assertEqual(out["summary"]["error"], "malformed_root")
+        doc = {"ledger": {"BROKEN": None, "GOOD": {"events": [
+            {"security": "BBB", "kind": "trading_suspension",
+             "verification_status": "VERIFIED",
+             "suspension_start": "2026-03-01",
+             "resumption_date": "2026-03-10"}]}}}
+        out = a4.load_agent4_ca_evidence(_write(doc))
+        self.assertEqual(out["summary"]["usable_events"], 1)
+        self.assertTrue(any(x["reason"] == "section_malformed"
+                            for x in out["excluded"]))
+
+    def test_invalid_suspension_dates_and_numeric_event_kinds_excluded(self):
+        bad_date = {"security": "BBB", "kind": "trading_suspension",
+                    "verification_status": "VERIFIED",
+                    "suspension_start": "unknown",
+                    "resumption_date": "2026-03-10"}
+        reversed_window = dict(bad_date, suspension_start="2026-03-11")
+        numeric_kinds = dict(ENTRY, event_kinds=42)
+        out = a4.load_agent4_ca_evidence(_write(
+            {"entries": [bad_date, reversed_window, numeric_kinds]}))
+        self.assertEqual(out["events"], [])
+        reasons = [x["reason"] for x in out["excluded"]]
+        self.assertTrue(any(x.startswith("missing_dates") for x in reasons))
+        self.assertIn("invalid_dates:suspension_window_order", reasons)
+        self.assertIn("event_kinds_malformed", reasons)
+
+    def test_dividend_and_rights_terms_forwarded(self):
+        dividend = dict(ENTRY, event_kinds=["cash_dividend"],
+                        cash_per_share="5", ex_date="2026-02-01")
+        rights = dict(ENTRY, event_kinds=["rights_issue"],
+                      subscription_price="100", ex_date="2026-02-01")
+        out = a4.load_agent4_ca_evidence(_write(
+            {"entries": [dividend, rights]}))
+        self.assertEqual(out["events"][0]["cash_per_share"], "5")
+        self.assertEqual(out["events"][1]["subscription_price"], "100")
+
+    def test_missing_event_kind_is_explicitly_excluded(self):
+        out = a4.load_agent4_ca_evidence(_write(
+            {"entries": [dict(ENTRY, event_kinds=None, kind=None)]}))
+        self.assertIn("missing_kind", [x["reason"] for x in out["excluded"]])
+
     def test_unreadable_fails_closed(self):
         out = a4.load_agent4_ca_evidence("/nonexistent/x.json")
         self.assertEqual(out["events"], [])

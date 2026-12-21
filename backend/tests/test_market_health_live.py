@@ -14,6 +14,20 @@ from app import market_health_live as mhl  # noqa: E402
 
 
 class MarketHealthLiveTest(unittest.TestCase):
+    def test_turnover_decimal_values_are_normalized_before_arithmetic(self):
+        from decimal import Decimal
+        class FakeConnection:
+            def execute(self, *args, **kwargs):
+                return self
+            def fetchall(self):
+                return [("2026-12-21", Decimal("1000.0")),
+                        ("2026-12-20", Decimal("500.0"))]
+        with mock.patch.object(mhl, "_table_exists", return_value=True):
+            result = mhl._component_turnover(FakeConnection())
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(result["turnover_npr_latest"], 1000.0)
+        self.assertEqual(result["turnover_vs_prior_sessions_avg"], 2.0)
+
     def test_fail_closed_without_db_env(self):
         saved = {k: os.environ.pop(k, None)
                  for k in ("NEPSE_STAGING_DB", "NEPSE_API_DATABASE")}

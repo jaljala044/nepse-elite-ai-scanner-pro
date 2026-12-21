@@ -10,7 +10,7 @@ from unittest.mock import patch
 from capture_immutable import write_new_bytes, write_new_text
 from capture_chukul_security_history import capture as capture_chukul
 from capture_nepse_company_list import capture as capture_company_list
-from capture_nepse_price_volume_history import capture as capture_price_volume
+from capture_nepse_daily_security_prices import capture as capture_daily
 from capture_nepse_security_classification import capture as capture_classification
 
 
@@ -55,14 +55,14 @@ class ImmutableCaptureOutputTests(unittest.TestCase):
                     capture_company_list(out)
             self.assertEqual(marker.read_bytes(), b"preserve")
 
-    def test_price_volume_capture_refuses_existing_day_before_network(self):
+    def test_daily_price_volume_capture_refuses_existing_day_before_network(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             marker = out / "2026-11-24-response-body.bin"
             marker.write_bytes(b"preserve")
             with patch.dict(sys.modules, {"nepse_client": SimpleNamespace(NepseClient=NeverClient)}):
                 with self.assertRaises(FileExistsError):
-                    capture_price_volume(out, "2026-11-24", "2026-11-24")
+                    capture_daily(["2026-11-24"], out)
             self.assertEqual(marker.read_bytes(), b"preserve")
 
     def test_classification_capture_refuses_existing_page_before_network(self):

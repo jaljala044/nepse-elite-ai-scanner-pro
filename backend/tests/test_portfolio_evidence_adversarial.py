@@ -83,7 +83,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+        old = (date(2026, 11, 28) - timedelta(days=30)).isoformat()
         r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
         future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
@@ -207,7 +207,8 @@ class IdentityVerificationTests(unittest.TestCase):
         # identities differ; construct via provider path.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        quarantine_keys=None, security_master=master)
+                                        quarantine_keys=None, security_master=master,
+                                        as_of="2026-11-28")
         self.assertIn(r["reason"], {"ambiguous_security_identity",
                                     "security_identity_mismatch",
                                     "security_identity_unverified"})

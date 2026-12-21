@@ -314,6 +314,8 @@ def _verified_artifact_bytes(relative_path: str, path: Path) -> bytes | None:
     """Read an artifact once and return only bytes matching the pinned manifest."""
     try:
         manifest = json.loads(MANIFEST_JSON.read_bytes())
+        if not isinstance(manifest, dict):
+            return None
         digests = manifest.get("artifact_sha256")
         expected = digests.get(relative_path) if isinstance(digests, dict) else None
         if (not isinstance(expected, str) or len(expected) != 64

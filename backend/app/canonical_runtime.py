@@ -177,8 +177,10 @@ def _payload(ctx, rel):
         _fail("payload_not_declared")
     paths = {_path(root, r + "/" + rel) for r in doc["payload_roots"].values()}
     present = [p for p in paths if p.is_file()]
-    if len(present) != 1:
-        _fail("payload_missing_or_ambiguous:" + rel)
+    if not present:
+        _fail("payload_missing:" + rel)
+    if len(present) > 1:
+        _fail("payload_ambiguous:" + rel)
     raw = _read(present[0], f["bytes"])
     if len(raw) != f["bytes"] or _sha(raw) != f["sha256"]:
         _fail("payload_integrity_mismatch:" + rel)
@@ -283,7 +285,7 @@ def research_history(symbol, security_id):
             try:
                 _, raw = _payload(ctx, rel)
             except RuntimeBlocked as exc:
-                if str(exc).startswith("payload_missing_or_ambiguous:"):
+                if str(exc).startswith("payload_missing:"):
                     missing.append(ds)
                     continue
                 raise

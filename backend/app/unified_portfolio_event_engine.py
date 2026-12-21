@@ -57,11 +57,14 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         raise ValueError("evidence_cutoff_timezone_required")
     cash = _positive(initial_cash, "initial_cash", zero=True)
     starting_cash = cash
-    limits = risk_limits or {}
+    limits = dict(risk_limits or {})
     sectors = sector_by_symbol or {}
     for key in ("max_position_pct", "max_sector_pct", "max_drawdown_pct", "risk_per_trade_pct"):
-        if key in limits and not 0 < _positive(limits[key], key) <= 1:
-            raise ValueError("invalid_" + key)
+        if key in limits:
+            normalized = _positive(limits[key], key)
+            if not 0 < normalized <= 1:
+                raise ValueError("invalid_" + key)
+            limits[key] = normalized
     if "max_positions" in limits and (type(limits["max_positions"]) is not int or limits["max_positions"] < 1):
         raise ValueError("invalid_max_positions")
     peak_equity = None
@@ -162,7 +165,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             raise ValueError("corporate_action_dates_must_follow_verified_record_date")
         for trade_records in trades_by_day.values():
             for trade in trade_records:
-                if (trade["side"] == "SELL" and trade["_trade_day"] <= record_day <= trade["_settle"]):
+                if (trade["symbol"] == symbol and trade["side"] == "SELL" and trade["_trade_day"] <= record_day <= trade["_settle"]):
                     raise ValueError("record_date_unsettled_sale_requires_custody_evidence")
         actions_by_day[record_day].append(action)
         entitlement_by_action[aid] = {"symbol": symbol, "event": event,

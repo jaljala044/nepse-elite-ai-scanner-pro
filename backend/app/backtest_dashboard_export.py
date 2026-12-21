@@ -82,8 +82,15 @@ def build_dashboard_payload(*, ledger, trades, metrics=None,
                 (ledger or {}).get("equity_curve", [])]
     eq_dates = [e.get("date") for e in
                 (ledger or {}).get("equity_curve", [])]
-    m = metrics or pa.evaluate_trades(
-        trades, equity_curve=eq_curve, periods_per_year=periods_per_year)
+    # Metrics and every grouped breakdown use completed trades only.
+    # Keep unresolved rows in the display ledger and separate count, never
+    # allow their returns to affect denominators or performance statistics.
+    completed = [t for t in trades
+                 if t.get("exit_reason") not in (None, "censored")]
+    unresolved = [t for t in trades
+                  if t.get("exit_reason") in (None, "censored")]
+    m = pa.evaluate_trades(
+        completed, equity_curve=eq_curve, periods_per_year=periods_per_year)
 
     # drawdown series aligned to equity observations
     peak, drawdown_series = None, []
@@ -95,12 +102,6 @@ def build_dashboard_payload(*, ledger, trades, metrics=None,
         peak = v if peak is None else max(peak, v)
         dd = ((peak - v) / peak * 100) if peak else 0.0
         drawdown_series.append({"date": d, "drawdown_pct": dd})
-
-    # completed vs unresolved denominators kept explicit
-    completed = [t for t in trades
-                 if t.get("exit_reason") not in (None, "censored")]
-    unresolved = [t for t in trades
-                  if t.get("exit_reason") in (None, "censored")]
 
     regime_of = market_regime_of or {}
     for t in trades:
@@ -155,16 +156,26 @@ def build_dashboard_payload(*, ledger, trades, metrics=None,
         "exit_hit_rates": m.get("exit_hit_rates"),
         "benchmark_relative": m.get("benchmark_relative"),
         "benchmark_label": benchmark_label,
-        "by_horizon": _group_metrics(trades, "horizon"),
-        "by_strategy": _group_metrics(trades, "strategy_id"),
-        "by_sector": _group_metrics(trades, "sector"),
-        "by_regime": _group_metrics(trades, "regime"),
+        "by_horizon": _group_metrics(completed, "horizon"),
+        "by_strategy": _group_metrics(completed, "strategy_id"),
+        "by_sector": _group_metrics(completed, "sector"),
+        "by_regime": _group_metrics(completed, "regime"),
         "data_coverage": {
             "equity_observations": len(eq_curve),
             "trades": len(trades),
             "symbols": len({t.get("symbol") for t in trades
                             if t.get("symbol")}),
+            # Numeric curve completeness is not valuation completeness.
             "equity_completeness": m.get("equity_completeness"),
+            "final_mark_certified": (ledger or {}).get("final_mark_certified"),
+            "unmarked_positions": list((ledger or {}).get("final_unmarked_positions") or []),
+            "unmarked_position_count": len((ledger or {}).get("final_unmarked_positions") or []),
+            "valuation_completeness": (
+                "complete" if (ledger or {}).get("final_mark_certified") is True
+                and not (ledger or {}).get("final_unmarked_positions")
+                else "incomplete" if (ledger or {}).get("final_mark_certified") is False
+                or (ledger or {}).get("final_unmarked_positions")
+                else "unknown"),
         },
         "confidence_restrictions": {
             "insufficient_sample": m.get("insufficient_sample"),

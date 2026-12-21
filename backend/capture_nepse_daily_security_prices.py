@@ -7,6 +7,8 @@ import json
 import logging
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from capture_immutable import ensure_new_paths, write_new_bytes, write_new_text
 from urllib.parse import parse_qs, urlparse
 
 from capture_nepse_market_summary_history import OFFICIAL_HOSTS
@@ -99,6 +101,11 @@ def capture(dates: list[str], output_dir: Path) -> dict:
     if len(dates) != len(set(dates)):
         raise ValueError("duplicate requested dates")
     output_dir.mkdir(parents=True, exist_ok=True)
+    ensure_new_paths(
+        [output_dir / f"{day}-response-body.bin" for day in dates]
+        + [output_dir / f"{day}-parsed-response.json" for day in dates]
+        + [output_dir / "capture-report.json", output_dir / "SHA256SUMS"]
+    )
     from nepse_client import NepseClient
 
     client = NepseClient(timeout=90.0)
@@ -141,7 +148,7 @@ def capture(dates: list[str], output_dir: Path) -> dict:
             event = next((item for item in reversed(events) if item["requested_date"] == day), None)
             if event:
                 body = event.pop("body")
-                (output_dir / f"{day}-response-body.bin").write_bytes(body)
+                write_new_bytes(output_dir / f"{day}-response-body.bin", body)
                 event["raw_file"] = f"{day}-response-body.bin"
             else:
                 body = b""
@@ -149,7 +156,7 @@ def capture(dates: list[str], output_dir: Path) -> dict:
                              and event["query_business_date"] == day)
             if error is None and origin_ok:
                 analysis = analyze_daily_payload(payload, day)
-                (output_dir / f"{day}-parsed-response.json").write_text(
+                write_new_text(output_dir / f"{day}-parsed-response.json", 
                     json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
                 )
             else:
@@ -176,8 +183,8 @@ def capture(dates: list[str], output_dir: Path) -> dict:
         "canonical_promotion_allowed": False,
         "policy": "official_daily_per_security_response_capture_review_only_no_missing_row_to_no_trade_inference",
     }
-    (output_dir / "capture-report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (output_dir / "SHA256SUMS").write_text(
+    write_new_text(output_dir / "capture-report.json", json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_new_text(output_dir / "SHA256SUMS", 
         "".join(f"{item['response_sha256']}  {day}-response-body.bin\n"
                 for day, item in date_reports.items() if item.get("response_sha256")),
         encoding="utf-8",

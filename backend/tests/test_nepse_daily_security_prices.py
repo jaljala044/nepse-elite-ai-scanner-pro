@@ -44,32 +44,34 @@ class NepseDailySecurityPriceTests(unittest.TestCase):
                          "ROWS_RETURNED_REVIEW_ONLY")
 
 
-class NepseDailySecurityCaptureWorkflowContractTests(unittest.TestCase):
-    def test_workflow_uses_the_existing_capture_cli_and_supported_arguments(self):
+class OfficialProviderCollectionDisabledTests(unittest.TestCase):
+    def test_all_official_capture_workflows_are_inert(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/capture-nepse-price-volume-daily.yml").read_text(encoding="utf-8")
-        script_path = root / "backend/capture_nepse_daily_security_prices.py"
-        self.assertTrue(script_path.is_file())
-        script = script_path.read_text(encoding="utf-8")
-        self.assertIn("backend/capture_nepse_daily_security_prices.py", workflow)
-        self.assertIn("--dates", workflow)
-        self.assertIn("--output-dir", workflow)
-        self.assertIn('parser.add_argument("--dates"', script)
-        self.assertIn('parser.add_argument("--output-dir"', script)
-        self.assertNotIn("capture_nepse_price_volume_history.py", workflow)
-        self.assertNotIn("--start ", workflow)
-        self.assertNotIn("--end ", workflow)
+        paths = (
+            ".github/workflows/capture-nepse-market-summary-history.yml",
+            ".github/workflows/capture-nepse-price-volume-daily.yml",
+            ".github/workflows/capture-nepse-daily-security-prices.yml",
+            ".github/workflows/capture-nepse-conflict-ohlcv.yml",
+            ".github/workflows/capture-nepse-security-history.yml",
+        )
+        for relative in paths:
+            with self.subTest(workflow=relative):
+                workflow = (root / relative).read_text(encoding="utf-8")
+                self.assertIn("if: ${{ false }}", workflow)
+                self.assertIn("disabled per project owner instruction", workflow.lower())
+                self.assertEqual(workflow.count("workflow_dispatch:"), 1)
+                self.assertNotIn("schedule:", workflow)
+                self.assertNotIn("push:", workflow)
 
-    def test_workflow_reads_the_capture_report_schema_before_archiving(self):
+    def test_primary_reference_workflow_is_cdsc_only(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/capture-nepse-price-volume-daily.yml").read_text(encoding="utf-8")
-        for field in ("date_reports", "capture_event", "origin_verified",
-                      "query_business_date", "analysis", "row_count", "raw_file"):
-            self.assertIn(field, workflow)
-        self.assertNotIn("day_reports", workflow)
-        self.assertIn("GITHUB_RUN_ID", workflow)
-        self.assertIn("GITHUB_RUN_ATTEMPT", workflow)
-        self.assertIn("Refusing to overwrite existing evidence run", workflow)
+        workflow = (root / ".github/workflows/capture-primary-reference-evidence.yml").read_text(encoding="utf-8")
+        self.assertIn("https://cdsc.com.np/export-clearing-member-csv", workflow)
+        self.assertNotIn("nepalstock.com", workflow.lower())
+        self.assertNotIn("nepse-client", workflow.lower())
+        self.assertNotIn("push:", workflow)
+        self.assertNotIn("schedule:", workflow)
+        self.assertIn("workflow_dispatch:", workflow)
 
 
 if __name__ == "__main__":

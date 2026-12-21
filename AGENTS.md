@@ -3,6 +3,10 @@
 Before making any repository change, read and follow
 [Evidence acceptance and source-discovery policy](docs/EVIDENCE_ACCEPTANCE_POLICY.md).
 
+For all new market-data collection and source qualification, also read
+[Third-party provider qualification and owner source directive](docs/THIRD_PARTY_PROVIDER_QUALIFICATION_2026-12-21.md).
+That owner directive supersedes older instructions to query official NEPSE endpoints as a reference source: do not make direct official NEPSE requests or run direct official collectors unless the project owner explicitly reverses the directive.
+
 Mandatory rule: **NO EVIDENCE — NO CHANGE.** Evidence discovery is open-ended; the
 listed providers are examples, not an allowlist. Assess source provenance, timing,
 lineage, completeness, claim-specific authority, validation and rights. Preserve

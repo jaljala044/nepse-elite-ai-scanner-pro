@@ -453,6 +453,10 @@ def _assembly_key() -> tuple:
 
 def live_market() -> dict:
     """Dashboard payload: summary, indices, sectors, breadth, top lists."""
+    # Bind the assembled response to one cache generation. If a refresh lands
+    # while payloads are being read, the final key differs and this mixed
+    # snapshot is returned without being memoized under the newer generation.
+    start_key = _assembly_key()
     summary = _payload("summary.json")
     indices = _payload("indices.json")
     sectors = _payload("sector_indices.json")
@@ -462,7 +466,8 @@ def live_market() -> dict:
     monthly = _monthly_indices()
 
     key = _assembly_key()
-    if _live_assembly["key"] == key and _live_assembly["payload"] is not None:
+    cache_stable = key == start_key
+    if cache_stable and _live_assembly["key"] == key and _live_assembly["payload"] is not None:
         return _live_assembly["payload"]
 
     # Validate index arithmetic on every returned row.
@@ -535,9 +540,10 @@ def live_market() -> dict:
         # itself is reported by the `freshness` block per symbol.
         "generated_at_npt": _npt_now().isoformat(timespec="seconds"),
     }
-    _live_assembly["key"] = key
-    _live_assembly["payload"] = result
-    _live_assembly["body"] = None
+    if cache_stable:
+        _live_assembly["key"] = key
+        _live_assembly["payload"] = result
+        _live_assembly["body"] = None
     return result
 
 

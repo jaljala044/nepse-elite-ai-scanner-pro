@@ -17,6 +17,9 @@ from datetime import datetime
 from pathlib import Path
 
 QWORDS = {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}
+# These values are already expressed per share and must never inherit the
+# statement-wide Rs/thousand/million multiplier.
+PER_SHARE_METRICS = {"eps", "book_value_per_share"}
 
 
 def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
@@ -28,6 +31,10 @@ def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
     q = rec.get("reporting_quarter")
     cm = rec.get("canonical_metrics") or {}
     if not fy or not q or q not in QWORDS:
+        return None
+    if rec.get("period_conflict") or rec.get("period_boundary_ambiguous"):
+        return None
+    if rec.get("unit_conflict"):
         return None
     # V71: growth inputs must not come from ambiguous OCR extractions.
     prov = rec.get("metric_provenance") or {}
@@ -55,7 +62,9 @@ def to_prior(rec: dict, target_unit: str = "Rs. '000") -> dict | None:
     for k, v in cm.items():
         if (prov.get(k) or {}).get("ambiguous"):
             continue  # V71: ambiguous values never enter priors
-        if isinstance(v, (int, float)) and factor is not None:
+        if k in PER_SHARE_METRICS:
+            normalized[k] = v
+        elif isinstance(v, (int, float)) and factor is not None:
             normalized[k] = round(v * factor, 4)
         else:
             normalized[k] = v

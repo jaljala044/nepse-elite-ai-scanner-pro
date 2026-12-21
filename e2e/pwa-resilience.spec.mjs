@@ -74,6 +74,14 @@ test.describe("PWA resilience", () => {
   });
 
   test("service worker update path deletes stale shell caches", async ({ page }) => {
+    // Seed an obsolete shell cache before the worker installs, plus an
+    // unrelated cache that activation must preserve.
+    await page.addInitScript(async () => {
+      const obsolete = await caches.open("nepse-shell-obsolete-test");
+      await obsolete.put("/terminal/obsolete-cache-test", new Response("stale"));
+      const unrelated = await caches.open("unrelated-origin-private-test");
+      await unrelated.put("/terminal/unrelated-cache-test", new Response("private"));
+    });
     await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(async () => {
       const keys = await caches.keys();
@@ -84,8 +92,10 @@ test.describe("PWA resilience", () => {
     }, { timeout: 20000 });
     const caches = await page.evaluate(async () => globalThis.caches.keys());
     const shellCaches = caches.filter((k) => k.startsWith("nepse-shell-"));
+    expect(shellCaches).not.toContain("nepse-shell-obsolete-test");
+    expect(caches).toContain("unrelated-origin-private-test");
     // exactly one versioned shell cache may exist — stale versions are
-    // deleted on activate, so duplicates indicate an update-safety defect
+    // deleted on activate, while unrelated caches remain untouched.
     expect(shellCaches.length).toBe(1);
     const reg = await page.evaluate(async () => {
       const r = await navigator.serviceWorker.ready;

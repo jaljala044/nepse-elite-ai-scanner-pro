@@ -10,6 +10,7 @@
 # should terminate auth at a real IdP and map identities to subjects.
 
 {$NEPSE_STAGING_DOMAIN:staging.example.com} {
+	tls internal
 	# Public liveness endpoint — no auth, no identity injection.
 	@health path /health
 	handle @health {

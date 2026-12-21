@@ -4,15 +4,6 @@
 inheritance: true
 
 reviews:
-  path_filters:
-    - "!docs/**"
-    - "!frontend/public-build/**"
-    - "!README.md"
-    - "!backend/Dockerfile"
-    - "!backend/tests/__init__.py"
-    - "!backend/tests/private_store_fixtures.py"
-    - "!e2e/package-lock.json"
-    - "!frontend/vendor.mjs"
   auto_review:
     enabled: true
     auto_incremental_review: true

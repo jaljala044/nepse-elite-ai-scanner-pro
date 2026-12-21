@@ -1,7 +1,7 @@
-# F05 — Owner Staging Access Package (zero-cost, read-only)
+# F05 — Owner Staging Access Package (zero-cost, private research-only)
 
-**Date:** 2026-12-04 · **Scope:** give the owner a secured, read-only
-view of the staging application for physical-device acceptance —
+**Date:** 2026-12-04 · **Scope:** give the owner a secured private
+research-only view of the staging application for physical-device acceptance —
 **without any public deployment and without authorization to merge,
 admit records, or activate production recommendations.**
 
@@ -18,10 +18,11 @@ admit records, or activate production recommendations.**
   require the proxy identity headers, so the app is **unreachable
   except through the authenticated proxy**.
 - Admin-only routes (ingest/import) additionally require the subject to
-  be listed in `NEPSE_ADMIN_SUBJECTS`. For owner testing, leave the
-  owner subject **out** of `NEPSE_ADMIN_SUBJECTS` → effectively
-  read-only: the owner can browse all dashboards, scanner, charts,
-  portfolio views and release status, but cannot ingest or import.
+  be listed in `NEPSE_ADMIN_SUBJECTS`. Leave the owner subject **out** of
+  that list to block administrative ingest/import. This is **not a
+  read-only account**: authenticated users may still create and modify
+  their own portfolios and transactions. Portfolio writes remain private
+  to the authenticated subject and are not production evidence admission.
 
 ## 2. Owner setup steps (one-time, ~15 min, $0)
 
@@ -31,16 +32,23 @@ can run Docker, and a domain or private hostname the owner controls.
 
 ### Option A — owner LAN / tailnet (recommended, zero exposure)
 
-1. `cp deploy/staging/env.staging.example .env.staging` and fill:
+1. `cp deploy/staging/env.staging.example deploy/staging/.env.staging` and fill:
    - `NEPSE_PROXY_SECRET` → `openssl rand -hex 32`
-   - `NEPSE_ADMIN_SUBJECTS` → leave empty or a different admin subject
-     (owner subject must NOT be listed → read-only).
-2. `docker compose -f deploy/staging/compose.staging.yaml up -d --build`
-3. Serve via Caddy on the LAN/tailnet address:
-   `NEPSE_STAGING_DOMAIN=<host> NEPSE_STAGING_USER=owner
-   NEPSE_STAGING_PASSWORD_HASH=$(caddy hash-password) caddy run`
-4. Owner opens `https://<host>/` (or `http://<lan-ip>:<port>/` if TLS
-   is terminated locally), enters the basic-auth credentials once.
+   - `NEPSE_ADMIN_SUBJECTS` → leave empty or list only a separate admin
+     subject; the owner must not be listed.
+   - `NEPSE_STAGING_DOMAIN` → private LAN/tailnet hostname or IP.
+   - `NEPSE_STAGING_USER` → owner.
+   - `NEPSE_STAGING_PASSWORD_HASH` → generate with
+     `caddy hash-password`.
+2. Load the same environment for Compose interpolation and start the
+   single replica:
+   `docker compose --env-file deploy/staging/.env.staging -f deploy/staging/compose.staging.yaml up -d --build`
+3. Export the Caddy variables and start the committed proxy configuration:
+   `set -a; . deploy/staging/.env.staging; set +a; caddy run --config deploy/staging/Caddyfile.example --adapter caddyfile`
+4. Install/trust the Caddy local root CA on the test device, then open
+   `https://<NEPSE_STAGING_DOMAIN>/terminal/`. Do not use HTTP for
+   Basic Auth. Keep the app port bound to loopback; Caddy is the only
+   entrypoint.
 
 ### Option B — free-tier host within published limits
 
@@ -54,17 +62,18 @@ domain is NOT required and NOT authorized.
 
 | Item | Value |
 |---|---|
-| URL | `https://<NEPSE_STAGING_DOMAIN>/` — PWA at `/`, API under `/v1/` |
+| URL | `https://<NEPSE_STAGING_DOMAIN>/terminal/` — PWA dashboard; API under `/v1/` |
 | Authentication | HTTP basic auth (browser password prompt); credentials chosen by owner at setup — never commit them |
 | Application version | see `GET /v1/release-status` → `generated_by`, plus `git rev-parse HEAD` of the deployed image |
 | Identity injected | `X-Nepse-Subject: staging-reviewer` (or owner-chosen subject) |
 
-## 4. Read-only guarantee
+## 4. Private-mode and admin-route guarantees
 
 - `NEPSE_DEPLOYMENT_MODE=private` → app rejects requests lacking valid
   proxy headers.
-- Owner subject absent from `NEPSE_ADMIN_SUBJECTS` → ingest/import
-  routes return 403.
+- Owner subject absent from `NEPSE_ADMIN_SUBJECTS` → administrative
+  ingest/import routes return 403. This does not disable private portfolio
+  writes; those remain owner-scoped.
 - `admitted_records=0`, `research_only=true`,
   `production_recommendations=DISABLED` on every payload.
 
@@ -73,7 +82,7 @@ domain is NOT required and NOT authorized.
 Use the existing phones — no purchases.
 
 **Android (Chrome):**
-1. Open the staging URL → log in with basic-auth credentials.
+1. Open `https://<NEPSE_STAGING_DOMAIN>/terminal/` → log in with basic-auth credentials.
 2. Chrome menu → *Install app* / *Add to Home screen* → confirm icon.
 3. Launch from home-screen icon → verify dashboard loads.
 4. Enable airplane mode → reload → verify offline shell + honest
@@ -84,7 +93,7 @@ Use the existing phones — no purchases.
 7. Check responsive nav at 390×844 (mobile), rotate to tablet size.
 
 **iPhone (Safari):**
-1. Open URL → Share → *Add to Home Screen*.
+1. Open `https://<NEPSE_STAGING_DOMAIN>/terminal/` → Share → *Add to Home Screen*.
 2. Launch icon → verify load.
 3. Airplane-mode offline check as above.
 4. Reconnect → verify refresh.
@@ -106,6 +115,8 @@ Do NOT mark physical acceptance based on browser emulation.
 
 - Do not share basic-auth credentials or the proxy secret.
 - Do not add the owner subject to `NEPSE_ADMIN_SUBJECTS`.
+- Do not describe the owner account as read-only: portfolio mutations
+  remain enabled and owner-scoped.
 - Do not expose port 8000 publicly; keep Caddy as the only entrypoint.
 - Do not treat any screen as a trade recommendation — all output is
   research-only and production AI recommendations are DISABLED.

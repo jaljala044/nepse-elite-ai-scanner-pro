@@ -72,7 +72,7 @@ class InvestmentHorizonPlanTests(unittest.TestCase):
         ev = _full_evidence()
         ev["support_resistance"] = {"status": "verified", "zones": [
             {"kind": "support", "low": 90, "high": 100}]}
-        out = investment_plan(ev)
+        out = investment_plan(ev, decision_session="2026-12-05")
         self.assertEqual(out["plan_status"], "evidence_incomplete")
         self.assertIn("support_resistance_zones", out["unsupported"])
 

@@ -22,6 +22,6 @@ def review_cohort(*,symbol,sessions,selection,daily_inputs,decision_time):
         _available(price,cutoff,"price")
         if price["symbol"]!=symbol or price["date"]!=session or price.get("price_basis")!="corporate_action_reviewed": raise ValueError("price_identity")
         if not normalized["coverage_complete"]: continue
-        records.append(dict(normalized,broker_numbers=cohort,complete=True,close=price["close"],available_at=max(normalized["available_at"],price["available_at"],key=_time)))
+        records.append(dict(normalized,broker_numbers=cohort,complete=True,close=price["close"],basis_id=price.get("basis_id"),available_at=max(normalized["available_at"],price["available_at"],key=_time)))
     result=replay_broker_patterns(records=records,sessions=sessions,assessment_time=decision_time)
     return dict(result,selection_source=selection["source_id"],missing_sessions=sorted(set(sessions)-{r["date"] for r in records}),production_eligible=False)

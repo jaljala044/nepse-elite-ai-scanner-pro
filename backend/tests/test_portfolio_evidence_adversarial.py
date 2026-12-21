@@ -172,13 +172,13 @@ class QuarantineFailClosedTests(unittest.TestCase):
         # NEPSE_QUARANTINE_* environment so the "unconfigured" precondition
         # holds regardless of test ordering or CI env (T07).
         from unittest.mock import patch
-        provider = lambda eid: {"e1": _record()}.get(eid)
+        provider = lambda eid: {"e1": _record(session_date="2026-12-08")}.get(eid)
         scrub = {k: v for k, v in os.environ.items()
                  if not k.startswith("NEPSE_QUARANTINE")}
         with patch.dict(os.environ, scrub, clear=True):
             r = evidence.resolve_price_mark(
                 "e1", "NABIL", record_provider=provider,
-                security_master=_master())
+                security_master=_master(), as_of="2026-12-08")
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 

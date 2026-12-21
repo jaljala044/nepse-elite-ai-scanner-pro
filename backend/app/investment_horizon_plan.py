@@ -12,6 +12,7 @@ only; it is not an recommendation, order or performance claim.
 from __future__ import annotations
 
 from math import isfinite
+from datetime import date
 
 HORIZON = "investment"
 MIN_TREND_WINDOW_SESSIONS = 126   # ~6 months of sessions minimum

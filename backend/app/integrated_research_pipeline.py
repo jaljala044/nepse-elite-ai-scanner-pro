@@ -4,10 +4,15 @@ from .signal_tracking import freeze_signal
 from .execution_backtest import simulate_execution_scenario, aggregate_execution_scenarios
 from .unified_portfolio_event_engine import _available
 from .corporate_action_trade_plan import _time
+from zoneinfo import ZoneInfo
+from .unified_portfolio_event_engine import _day
 
 def run_integrated_research(*, snapshot, as_of_date, as_of_timestamp,
                             confirmation=None, execution_by_horizon=None):
     cutoff=_time(as_of_timestamp)
+    market_date=cutoff.astimezone(ZoneInfo("Asia/Kathmandu")).date()
+    if _day(as_of_date,"as_of_date")!=market_date:
+        raise ValueError("as_of_date_timestamp_mismatch")
     decision=generate_early_entry_exit_signals(snapshot,as_of_date=as_of_date,
                                                 as_of_timestamp=as_of_timestamp)
     fields=("wyckoff","smc","volume","relative_strength","sector")

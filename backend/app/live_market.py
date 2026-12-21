@@ -406,13 +406,22 @@ def _sector_values(sector_payload: dict, monthly: dict | None) -> list:
             last = s[-1]
             # columns: dateIndex, close, open, high, low, turnover, volume, trades
             if isinstance(last, list) and len(last) >= 8:
-                close = last[1] or None  # 0 means still forming today
-                entry.update({
-                    "value": close, "open": last[2], "high": last[3],
-                    "low": last[4], "turnover": last[5], "volume": last[6],
-                    "trades": last[7], "as_of": dates[min(last[0], len(dates) - 1)],
-                    "intraday_forming": close is None,
-                    "previous_value": s[-2][1] if len(s) > 1 else None})
+                index = last[0]
+                if (isinstance(index, bool) or not isinstance(index, int)
+                        or index < 0 or index >= len(dates)):
+                    entry.update({"value": None, "as_of": None,
+                                  "intraday_forming": False,
+                                  "value_status": "invalid_date_index"})
+                else:
+                    close = last[1] or None  # 0 means still forming today
+                    entry.update({
+                        "value": close, "open": last[2], "high": last[3],
+                        "low": last[4], "turnover": last[5], "volume": last[6],
+                        "trades": last[7], "as_of": dates[index],
+                        "intraday_forming": close is None,
+                        "previous_value": (s[-2][1]
+                                           if len(s) > 1 and isinstance(s[-2], list)
+                                           and len(s[-2]) > 1 else None)})
         out.append(entry)
     return out
 
@@ -863,19 +872,38 @@ def live_floorsheet(symbol: str, date_str: str | None = None) -> dict:
     }
 
 
+def _iso_session_date(value):
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value.strip()[:10]).isoformat()
+    except ValueError:
+        return None
+
+
 def live_history(symbol: str, certified_rows: list[dict]) -> dict:
     """Certified bars + provisional daily bars, kept strictly separate."""
     symbol = symbol.upper()
     dates = floorsheet_dates()
-    certified_dates = {r["date"] for r in certified_rows}
+    certified_dates = {
+        normalized for row in certified_rows
+        if isinstance(row, dict)
+        for normalized in [_iso_session_date(row.get("date"))]
+        if normalized is not None
+    }
     prov = []
-    for d in dates:
-        if d in certified_dates:
+    for raw_day in dates:
+        day = _iso_session_date(raw_day)
+        if day is None or day in certified_dates:
             continue
-        b = session_bars(d).get(symbol)
+        b = session_bars(day).get(symbol)
         if b:
             prov.append({
-                "date": d, "open": b["open"], "high": b["high"],
+                "date": day, "open": b["open"], "high": b["high"],
                 "low": b["low"], "close": b["close"],
                 "volume": b["volume"], "amount": b["amount"],
                 "trades": b["trades"], "data_class": "live_provisional"})
@@ -889,13 +917,19 @@ def live_history(symbol: str, certified_rows: list[dict]) -> dict:
         for r in live["data"]:
             if isinstance(r, dict) and str(r.get("symbol", "")).upper() == symbol \
                     and r.get("ltp") is not None:
+                quote_time = _quote_timestamp(r.get("last_updated"))
+                now_npt = _npt_now()
+                if (quote_time is None
+                        or quote_time.date() != now_npt.date()
+                        or quote_time > now_npt + timedelta(minutes=5)):
+                    continue
                 intraday_bar = {
-                    "date": _npt_now().date().isoformat(),
+                    "date": quote_time.date().isoformat(),
                     "open": None, "high": r.get("high"), "low": r.get("low"),
                     "close": r.get("ltp"), "volume": r.get("volume"),
                     "amount": r.get("turnover"), "trades": r.get("trades"),
                     "previous_close": r.get("previous_close"),
-                    "last_updated": r.get("last_updated"),
+                    "last_updated": quote_time.isoformat(timespec="seconds"),
                     "data_class": "live_intraday"}
                 break
     return {

@@ -684,8 +684,16 @@ def activate_generation(release_id: str, generation_id: str,
             try:
                 # Check if already activated
                 existing = con.execute("""
-                    SELECT status FROM generation_state WHERE generation_id = ?
+                    SELECT status, release_id FROM generation_state
+                    WHERE generation_id = ?
                 """, [generation_id]).fetchone()
+
+                if existing and str(existing[1]) != str(release_id):
+                    con.execute("ROLLBACK")
+                    return {"status": "blocked",
+                            "reason": "release_id_generation_mismatch",
+                            "release_id": release_id,
+                            "generation_id": generation_id}
 
                 if existing and existing[0] == "activated":
                     con.execute("COMMIT")
@@ -696,11 +704,19 @@ def activate_generation(release_id: str, generation_id: str,
                         "idempotent": True,
                     }
 
+                # Enforce one authoritative active generation. Previous
+                # activations remain auditable but cannot be selected as live.
+                con.execute("""
+                    UPDATE generation_state SET status = 'superseded'
+                    WHERE status = 'activated' AND generation_id <> ?
+                """, [generation_id])
+
                 # Insert or update generation_state
                 con.execute("""
                     INSERT INTO generation_state (generation_id, release_id, status, activated_at, symbol_count, record_count, created_at)
                     VALUES (?, ?, 'activated', ?, ?, ?, ?)
                     ON CONFLICT (generation_id) DO UPDATE SET
+                        release_id = EXCLUDED.release_id,
                         status = 'activated',
                         activated_at = EXCLUDED.activated_at,
                         symbol_count = EXCLUDED.symbol_count,
@@ -751,7 +767,8 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
         try:
             # Check if generation exists
             existing = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, release_id FROM generation_state
+                WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not existing:
@@ -760,6 +777,11 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                     "release_id": release_id,
                     "generation_id": generation_id,
                 }
+            if str(existing[1]) != str(release_id):
+                return {"status": "blocked",
+                        "reason": "release_id_generation_mismatch",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
 
             if existing[0] == "rolled_back":
                 return {
@@ -769,14 +791,21 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                     "idempotent": True,
                 }
 
+            if existing[0] != "activated":
+                return {"status": "not_active",
+                        "reason": "generation_is_not_currently_activated",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
+
             # Atomic: update generation_state
             con.execute("BEGIN TRANSACTION")
             try:
                 con.execute("""
                     UPDATE generation_state
                     SET status = 'rolled_back', rolled_back_at = ?
-                    WHERE generation_id = ?
-                """, [datetime.now(timezone.utc), generation_id])
+                    WHERE generation_id = ? AND release_id = ?
+                      AND status = 'activated'
+                """, [datetime.now(timezone.utc), generation_id, release_id])
                 con.execute("COMMIT")
             except Exception:
                 con.execute("ROLLBACK")

@@ -128,8 +128,10 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
             a["closed"]=True
         else: raise ValueError("unsupported_event")
     if cash is not None:
-        cash+=sum((v for d,v in receivables if d<=now.date()),Decimal(0))
-        receivables=[(d,v) for d,v in receivables if d>now.date()]
+        # A calendar settlement date is not proof of intraday custodian confirmation.
+        # Keep same-day proceeds as receivables until the following assessment date.
+        cash+=sum((v for d,v in receivables if d<now.date()),Decimal(0))
+        receivables=[(d,v) for d,v in receivables if d>=now.date()]
     return dict(available_cash=None if cash is None else str(cash),sale_receivables=None if cash is None else str(sum((v for d,v in receivables),Decimal(0))),lots={k:dict(symbol=l["symbol"],quantity=l["quantity"],cost=str(l["cost"])) for k,l in lots.items()},
         realized=[dict(s,settlement=s["settlement"].isoformat()) for s in realized],
         dividend_receipts=str(cash_receipts),rights_payments=str(rights_paid),

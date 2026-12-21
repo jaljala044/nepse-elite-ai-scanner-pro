@@ -798,8 +798,8 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
     # Acquire generation lock to prevent concurrent rollbacks
     with _GENERATION_LOCK:
         con = connect()
-        _ensure_generation_tables(con)
         try:
+            _ensure_generation_tables(con)
             # Check if generation exists
             existing = con.execute("""
                 SELECT status, release_id FROM generation_state

@@ -8,6 +8,7 @@ from .unified_portfolio_event_engine import _available,_day
 def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,opening_lots=None):
     now=_time(assessment_time)
     market_tz=ZoneInfo("Asia/Kathmandu")
+    market_date=now.astimezone(market_tz).date()
     as_of_market_date=now.astimezone(market_tz).date()
     days=[_day(d,"session") for d in sessions]
     if not days or days!=sorted(set(days)) or as_of_market_date not in days: raise ValueError("invalid_calendar")
@@ -37,7 +38,7 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
         _available(e,now,"event")
         day=_day(e["date"],"event_date")
         eid=e["event_id"]
-        if not eid or eid in seen or eid in lots or day<days[0] or day>now.date() or _time(e["available_at"]).astimezone(market_tz).date()<day or (prior and day<prior):
+        if not eid or eid in seen or eid in lots or day<days[0] or day>market_date or _time(e["available_at"]).astimezone(market_tz).date()<day or (prior and day<prior):
             raise ValueError("ambiguous_or_invalid_event_order")
         timestamp=None
         if daily_counts[day]>1 or "event_time" in e:
@@ -146,8 +147,8 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
     if cash is not None:
         # A calendar settlement date is not proof of intraday custodian confirmation.
         # Keep same-day proceeds as receivables until the following assessment date.
-        cash+=sum((v for d,v in receivables if d<now.date()),Decimal(0))
-        receivables=[(d,v) for d,v in receivables if d>=now.date()]
+        cash+=sum((v for d,v in receivables if d<market_date),Decimal(0))
+        receivables=[(d,v) for d,v in receivables if d>=market_date]
     return dict(available_cash=None if cash is None else str(cash),sale_receivables=None if cash is None else str(sum((v for d,v in receivables),Decimal(0))),lots={k:dict(symbol=l["symbol"],quantity=l["quantity"],cost=str(l["cost"])) for k,l in lots.items()},
         realized=[dict(s,settlement=s["settlement"].isoformat()) for s in realized],
         dividend_receipts=str(cash_receipts),rights_payments=str(rights_paid),

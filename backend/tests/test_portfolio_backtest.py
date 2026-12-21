@@ -60,6 +60,34 @@ class PortfolioBacktestTests(unittest.TestCase):
         self.assertEqual(result["classification"],
                          "portfolio_level_hypothetical_execution_scenario_not_exchange_fills")
 
+    def test_missing_sized_buy_price_is_not_replaced_by_probe_price(self):
+        def missing_buy_price(**kwargs):
+            result = self.runner(**kwargs)
+            result.pop("buy_scenario_price")
+            result["buy_cash"] = result["scenario_quantity"] * 105
+            return result
+
+        portfolio = self.run_portfolio(scenario_runner=missing_buy_price)
+        self.assertIsNone(portfolio["trades"][0]["entry_price"])
+
+        inputs = dict(
+            signals=[self.signal], rows_by_symbol=self.rows,
+            verified_sessions_by_symbol={"AAA": self.days},
+            evaluation_date=self.days[-1], portfolio_sessions=self.days,
+            sector_by_symbol={"AAA": "Hydropower"},
+            initial_capital=10000, max_positions=3,
+            max_position_pct=0.20, max_sector_pct=0.40,
+            risk_per_trade_pct=0.01,
+            cost_assumptions_by_symbol={"AAA": {}},
+            execution_config_by_symbol={"AAA": {}},
+            scenario_runner=missing_buy_price,
+        )
+        from app.portfolio_backtest import reconcile_signal_portfolio
+        with self.assertRaisesRegex(ValueError, "execution_scenario_price_missing"):
+            reconcile_signal_portfolio(
+                portfolio_inputs=inputs,
+                evidence_cutoff=self.days[-1] + "T18:00:00+05:45")
+
     def test_sector_cap_prevents_second_same_sector_position(self):
         second = dict(self.signal, symbol="BBB")
         rows = dict(self.rows, BBB=[dict(x) for x in self.rows["AAA"]])

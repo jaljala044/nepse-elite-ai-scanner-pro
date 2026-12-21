@@ -417,7 +417,10 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         raise ScopedEvidenceUnavailable("scoped_history_evidence_unavailable") from exc
     blockers = list(inputs["blockers"])
     review = None
-    if not blockers:
+    # Lifecycle classification remains useful diagnostic evidence when another
+    # independent gate (such as OHLCV) is missing; it never clears that gate.
+    # Without a verified lifecycle, active-session denominators remain unknown.
+    if inputs["lifecycle"] is not None:
         try:
             review = review_scoped_history(
                 inputs["records"], calendar=inputs["calendar"], symbol=symbol,
@@ -432,16 +435,34 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
             raise ScopedEvidenceUnavailable("scoped_history_adapter_unavailable") from exc
         blockers.extend(review["blockers"])
 
+    coverage = dict(inputs["coverage"])
+    if review is None:
+        coverage_status = "lifecycle_unverified"
+    elif not inputs["scope"]["groups"]["verified_open"]:
+        coverage_status = "no_verified_open_sessions"
+    elif inputs["scope"]["groups"].get("unresolved"):
+        # Counts and ratios describe only verified sessions, not the full window.
+        coverage_status = "verified_open_subset"
+    else:
+        coverage_status = "classified"
+    coverage.update({
+        "in_window_expected_active_sessions": review.get("in_window_expected_active_sessions") if review else None,
+        "in_window_classified_active_sessions": review.get("in_window_classified_active_sessions") if review else None,
+        "in_window_classified_coverage": review.get("in_window_classified_coverage") if review else None,
+        "active_session_coverage_status": coverage_status,
+    })
     review_candidate = bool(review and review["review_candidate"] and not blockers)
+
     return {
         "mode": "research_only",
         "status": "eligible_for_independent_review" if review_candidate else "blocked",
         "symbol": symbol,
-        "security_id": inputs["security_id"] if inputs["lifecycle"] is not None else None,
+        # Observed lifecycle-register ID is returned only for a universe identity cross-check.
+        "security_id": inputs["security_id"],
         "available_as_of": cutoff.astimezone(timezone.utc).isoformat(),
         "years": years,
         "scope": inputs["scope"],
-        "coverage": inputs["coverage"],
+        "coverage": coverage,
         "evidence_sha256": {
             "calendar": inputs["calendar_sha256"],
             "lifecycle": inputs["lifecycle_sha256"],

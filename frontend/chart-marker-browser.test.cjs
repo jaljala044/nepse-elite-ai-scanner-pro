@@ -16,6 +16,7 @@ function fixtureBucket(day,frame){if(frame==="monthly")return day.slice(0,7);con
 function fixtureVisible(frame,count){if(frame==="daily")return rows.slice(-count);const grouped=new Map();for(const row of rows){const key=fixtureBucket(row.date,frame),old=grouped.get(key);if(old){old.high=Math.max(old.high,row.high);old.low=Math.min(old.low,row.low);old.close=row.close;old.volume+=row.volume;old.date=row.date;}else grouped.set(key,{...row});}return [...grouped.values()].slice(0,-1).slice(-count);}
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
+ if(url.pathname==="/v1/universe"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:3,symbols:["NABIL","COLLISION","NEAR"]}));}
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
  if(["NABIL","COLLISION","NEAR"].includes(url.pathname.split("/").at(-1))){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
@@ -32,8 +33,18 @@ async function main(){
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await page.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
+  const zoom=page.locator("#chart-count");
+  await page.locator("#chart-zoom-in").click();assert.equal(await zoom.inputValue(),"60");
+  assert.match(await page.locator("#chart-zoom-status").textContent(),/60 visible bars/);
+  await page.locator("#chart-zoom-out").click();assert.equal(await zoom.inputValue(),"80");
+  await zoom.evaluate(el=>{el.value="20";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator("#chart-zoom-in").click();assert.equal(await zoom.inputValue(),"20","zoom in clamps at minimum");
+  await zoom.evaluate(el=>{el.value="200";el.dispatchEvent(new Event("input",{bubbles:true}));});
+  await page.locator("#chart-zoom-out").click();assert.equal(await zoom.inputValue(),"200","zoom out clamps at maximum");
+  await page.locator("#chart-zoom-reset").click();assert.equal(await zoom.inputValue(),"80","reset restores default");
   async function verify(target,frame,count){
    await target.locator("#chart-frame").selectOption(frame);
    await target.locator("#chart-count").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("input",{bubbles:true}));},count);
@@ -85,14 +96,15 @@ async function main(){
     const price=110;
     if(!Number.isFinite(min)||!Number.isFinite(max)||max<=min||price<min||price>max)throw new Error("110 is outside the expanded chart scale");
     const y=310-(price-min)/(max-min)*290;
-    const screen=new DOMPoint(500,y).matrixTransform(svg.getScreenCTM());
-    return {price,y,clientX:screen.x,clientY:screen.y};
+    const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
+    const screen=new DOMPoint(500,y).matrixTransform(overlay.getScreenCTM());
+    return {price,y,clientX:Math.round(screen.x),clientY:Math.round(screen.y)};
   });
   await page.locator("#price-chart").evaluate(svg=>{
     const overlay=document.querySelector('#chart-drawing-stage svg[aria-label="Interactive chart drawing layer"]');
     overlay.addEventListener("click",event=>{
       const min=Number(svg.getAttribute("data-price-scale-min")),max=Number(svg.getAttribute("data-price-scale-max"));
-      const matrix=svg.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      const matrix=overlay.getScreenCTM(),q=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
       window.__clickedPrice=min+(310-q.y)/290*(max-min);
       window.__clickedHalfPixelPrice=(max-min)/(290*Math.abs(matrix.d))/2;
     },{capture:true,once:true});
@@ -124,6 +136,7 @@ async function main(){
   const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const pageMobile=await mobile.newPage();pageMobile.on("pageerror",e=>errors.push(e.message));
   await pageMobile.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+  await pageMobile.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
   await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-load").click();
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   await verify(pageMobile,"daily",80);

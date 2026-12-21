@@ -9,6 +9,7 @@ from unittest.mock import patch
 import build_p158_prior_fundamentals as priors
 import extract_p158_financials as financials
 import extract_p158_ocr as ocr
+import merge_prior_sources as prior_merge
 
 
 class P158IntegrityFixTests(unittest.TestCase):
@@ -63,6 +64,51 @@ class P158IntegrityFixTests(unittest.TestCase):
         self.assertEqual(candidates[0]["row_values"][:2], [2000, 3000])
         self.assertNotIn(r"net\s+interest\s+income",
                          ocr.OCR_EXTRA["total_operating_income"])
+
+    def test_prior_merge_uses_canonical_units_and_advances_donor_availability(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            base = {
+                "symbol": "NABIL", "reporting_period": "1st Quarter 2082/2083",
+                "figures_basis": "quarterly_cumulative_as_reported",
+                "statement_basis": "standalone", "unit": "Rs. '000",
+                "source": "nepse-p158-filing-pdf",
+                "fetched_at": "2026-12-01T00:00:00Z",
+                "canonical_metrics": {"net_profit": 100},
+                "source_sha256": {"pdf": "base-hash"},
+            }
+            donor = {
+                **base, "source": "p158-ocr",
+                "unit_normalization_factor": 1000000,
+                "fetched_at": "2026-12-03T00:00:00Z",
+                "canonical_metrics": {"net_profit": 100,
+                                      "total_operating_income": 20},
+                "source_sha256": {"pdf": "donor-hash"},
+                "payload_path": "donor/payload.pdf",
+                "capture_id": "capture-donor",
+            }
+            base["unit_normalization_factor"] = 1000
+            f1, f2 = root / "base.jsonl", root / "donor.jsonl"
+            f1.write_text(json.dumps(base) + "\\n")
+            f2.write_text(json.dumps(donor) + "\\n")
+            out, conflicts, summary = (
+                root / "merged.jsonl", root / "conflicts.jsonl",
+                root / "summary.json")
+            with patch("sys.argv", [
+                "merge_prior_sources.py", "--inputs", str(f1), str(f2),
+                "--out", str(out), "--conflicts", str(conflicts),
+                "--summary", str(summary)]):
+                self.assertEqual(prior_merge.main(), 0)
+            merged = json.loads(out.read_text().splitlines()[0])
+            self.assertEqual(
+                merged["canonical_metrics"]["total_operating_income"], 20)
+            self.assertEqual(merged["fetched_at"], "2026-12-03T00:00:00+00:00")
+            self.assertEqual(
+                merged["canonical_metrics_artifacts"]["total_operating_income"]
+                ["source_sha256"], {"pdf": "donor-hash"})
+            self.assertEqual(merged["canonical_metrics_artifacts"]
+                             ["total_operating_income"]["capture_id"],
+                             "capture-donor")
 
     def test_ocr_cache_is_bound_to_source_pdf_digest(self):
         with tempfile.TemporaryDirectory() as td:

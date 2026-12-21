@@ -2,6 +2,7 @@ import unittest
 from copy import deepcopy
 from decimal import Decimal
 from app.portfolio_lot_accounting import reconcile_lots
+from app.portfolio_lot_reconciliation import reconcile_ledger_lots
 
 class LotAccountingTests(unittest.TestCase):
     def setUp(self):
@@ -33,3 +34,32 @@ class LotAccountingTests(unittest.TestCase):
     def test_missing_mark(self):
         self.args["marks"]={}
         self.assertIsNone(reconcile_lots(**self.args)["remaining_lots"][0]["unrealized_pnl"])
+
+class LotLedgerReconciliationTests(unittest.TestCase):
+    def scenario(self):
+        days=["2025-01-05","2025-01-06","2025-01-07","2025-01-08","2025-01-09","2025-01-12","2025-01-13"]
+        now=days[-1]+"T18:00:00+05:45"
+        evidence=dict(status="verified",source_id="synthetic",available_at=now)
+        buy=dict(evidence,trade_id="B",symbol="ABC",side="BUY",quantity=10,price=100,fees=0,
+                 trade_date=days[0],settlement_date=days[2])
+        sale=dict(evidence,trade_id="S",symbol="ABC",side="SELL",quantity=4,price=150,fees=0,
+                  trade_date=days[3],settlement_date=days[5])
+        inputs=dict(initial_cash=2000,initial_holdings={},trades=[buy,sale],corporate_actions=[],
+                    price_rows_by_symbol={"ABC":[dict(date=d,close=100) for d in days]},
+                    portfolio_sessions=days,as_of_date=days[-1],evidence_cutoff=now)
+        lots=[dict(evidence,lot_id="B",symbol="ABC",quantity=10,total_cost=1000,
+                   acquisition_date=days[0],settlement_date=days[2])]
+        sales=[dict(evidence,sale_id="S",symbol="ABC",trade_date=days[3],settlement_date=days[5],
+                    quantity=4,price=150,fees=0,allocations=[dict(lot_id="B",quantity=4)])]
+        marks={"ABC":dict(evidence,symbol="ABC",date=days[-1],close=100)}
+        return inputs,lots,sales,marks
+    def test_matching_sale_settlement_reconciles(self):
+        inputs,lots,sales,marks=self.scenario()
+        result=reconcile_ledger_lots(ledger_inputs=inputs,lots=lots,sales=sales,marks=marks)
+        self.assertTrue(result["quantity_reconciled"])
+        self.assertFalse(result["production_eligible"])
+    def test_mismatched_sale_settlement_is_rejected(self):
+        inputs,lots,sales,marks=self.scenario()
+        sales[0]["settlement_date"]="2025-01-09"
+        with self.assertRaisesRegex(ValueError,"sale_settlement_mismatch"):
+            reconcile_ledger_lots(ledger_inputs=inputs,lots=lots,sales=sales,marks=marks)

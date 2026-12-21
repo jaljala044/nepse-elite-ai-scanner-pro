@@ -355,11 +355,34 @@ class TestCorporateActionLevel5(unittest.TestCase):
         self.assertEqual(rec["qty_after"], 160)
         self.assertEqual(out["positions"]["AAA"]["qty"], 160)
 
+    def test_reverse_split_fractional_basis_uses_post_split_entitlement(self):
+        out = cal.apply_corporate_actions(
+            positions=_pos(103, "1030"), cash="0",
+            events=[_ev("rs-fraction", "reverse_split", factor="5")],
+            decision_time=DT, marks={"AAA": {EX: "10"}})
+        self.assertEqual(out["positions"]["AAA"]["qty"], 20)
+        self.assertEqual(out["positions"]["AAA"]["cost"], 1000)
+        self.assertEqual(out["cash"], "6")
+
+    def test_merger_with_pending_source_shares_is_not_partially_applied(self):
+        positions = {"AAA": {"qty": 100, "settled_qty": 60,
+                             "pending_qty": 40, "cost": "5000"}}
+        out = cal.apply_corporate_actions(
+            positions=positions, cash="0",
+            events=[_ev("merge-pending", "merger", factor="0.5",
+                        new_symbol="BBB")],
+            decision_time=DT)
+        self.assertIn("AAA", out["positions"])
+        self.assertNotIn("BBB", out["positions"])
+        self.assertEqual(out["positions"]["AAA"]["qty"], 100)
+        self.assertEqual(out["excluded_events"][0]["reason"],
+                         "merger_pending_holdings_unresolved")
+
     def test_reverse_split_pending_basis_conserved(self):
         # 10 total (6 settled + 4 pending), cost 5000, 1-for-2 ->
         # entitled 6 -> 3 kept; pending 4 untouched.
-        # ent_cost = 5000*6/10 = 3000; kept = 3000*3/6 = 1500;
-        # pending_cost = 2000 -> total 3500.
+        # ent_cost = 5000*6/10 = 3000; all 3 post-split shares retained;
+        # pending_cost = 2000 -> total basis remains 5000.
         pos = {"AAA": {"qty": 10, "cost": "5000",
                        "settled_qty": 6, "pending_qty": 4}}
         out = cal.apply_corporate_actions(
@@ -369,4 +392,4 @@ class TestCorporateActionLevel5(unittest.TestCase):
         p = out["positions"]["AAA"]
         self.assertEqual(p["qty"], 7)      # 3 kept + 4 pending
         self.assertEqual(p["settled_qty"], 3)
-        self.assertEqual(p["cost"], 3500)
+        self.assertEqual(p["cost"], 5000)

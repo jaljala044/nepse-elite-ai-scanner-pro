@@ -1,5 +1,6 @@
 """Broker turnover imbalance is not beneficial ownership or manipulation evidence."""
 from decimal import Decimal
+from datetime import timezone
 from .corporate_action_risk import _amount
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _available
@@ -36,7 +37,7 @@ def review_holding_broker_flow(*, symbol, records, assessment_time, price_eviden
             continue
         imbalance = (buy-sell)/total
         windows[window] = dict(imbalance=float(imbalance),cohort=sorted(cohort),
-            source_id=record["source_id"],end_at=end.isoformat(),
+            source_id=record["source_id"],end_at=end.astimezone(timezone.utc).isoformat(),
             direction="SELL_DOMINANT" if imbalance <= Decimal("-.2") else
                       "BUY_DOMINANT" if imbalance >= Decimal(".2") else "NEUTRAL")
     short = [windows.get(w) for w in ("1D","1W","1M")]

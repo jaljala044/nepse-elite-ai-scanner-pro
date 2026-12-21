@@ -124,6 +124,14 @@ def stress_bars(bars: list[dict], scenario: str, *, seed: int = 7) -> list[dict]
         pass  # handled by caller via windowing/resampling
     else:
         raise ValueError(f"unknown scenario {scenario!r}")
+    # Close perturbations must remain inside a valid OHLC envelope.
+    for bar in out:
+        opn = float(bar["open"])
+        close = float(bar["close"])
+        high = float(bar["high"])
+        low = float(bar["low"])
+        bar["high"] = max(high, opn, close)
+        bar["low"] = min(low, opn, close)
     return out
 
 
@@ -134,6 +142,12 @@ def simulate_returns(bars: list[dict], *, cost_bps: float = 20.0,
     rets = []
     usable = bars[delay + 1:] if delay else bars
     for prev, cur in zip(usable, usable[1:]):
+        # A halted/zero-volume session cannot execute either side of the
+        # close-to-next-open interval. Exclude it from both returns and n.
+        if prev.get("suspended") is True or cur.get("suspended") is True:
+            continue
+        if float(prev.get("volume", 1)) <= 0 or float(cur.get("volume", 1)) <= 0:
+            continue
         fill = cur["open"] * (1 + slippage_bps / 10_000)
         r = (cur["close"] - fill) / fill if fill else 0.0
         r -= cost_bps / 10_000

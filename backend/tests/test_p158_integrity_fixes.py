@@ -89,8 +89,8 @@ class P158IntegrityFixTests(unittest.TestCase):
             }
             base["unit_normalization_factor"] = 1000
             f1, f2 = root / "base.jsonl", root / "donor.jsonl"
-            f1.write_text(json.dumps(base) + "\\n")
-            f2.write_text(json.dumps(donor) + "\\n")
+            f1.write_text(json.dumps(base) + "\n")
+            f2.write_text(json.dumps(donor) + "\n")
             out, conflicts, summary = (
                 root / "merged.jsonl", root / "conflicts.jsonl",
                 root / "summary.json")

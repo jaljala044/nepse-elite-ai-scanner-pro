@@ -79,7 +79,7 @@ class InvestmentHorizonPlanTests(unittest.TestCase):
     def test_downtrend_flagged_not_hidden(self):
         ev = _full_evidence()
         ev["long_term_trend"]["direction"] = "down"
-        out = investment_plan(ev)
+        out = investment_plan(ev, decision_session="2026-12-05")
         self.assertEqual(out["regime_warning"], "long_term_downtrend")
         self.assertEqual(out["plan_status"], "research_plan")
 
@@ -88,7 +88,7 @@ class InvestmentHorizonPlanTests(unittest.TestCase):
         ev["support_resistance"]["zones"] = [
             {"kind": "support", "low": 100, "high": 90},  # inverted
             {"kind": "resistance", "low": 140, "high": 150}]
-        out = investment_plan(ev)
+        out = investment_plan(ev, decision_session="2026-12-05")
         self.assertEqual(out["plan_status"], "evidence_incomplete")
 
     def test_none_and_garbage_input(self):
@@ -97,8 +97,47 @@ class InvestmentHorizonPlanTests(unittest.TestCase):
             self.assertEqual(out["plan_status"], "evidence_incomplete")
             self.assertEqual(out["action"], "NO_TRADE")
 
+    def test_malformed_zone_entries_are_unavailable(self):
+        ev = _full_evidence()
+        ev["support_resistance"]["zones"] = [None]
+        out = investment_plan(ev, decision_session="2026-12-05")
+        self.assertEqual(out["plan_status"], "evidence_incomplete")
+        self.assertIn("support_resistance_zones", out["unsupported"])
+
+    def test_latest_verified_support_band_is_selected_without_union(self):
+        ev = _full_evidence()
+        ev["support_resistance"]["zones"] = [
+            {"kind": "support", "low": 90, "high": 100,
+             "evidence_dates": ["2025-01-01"]},
+            {"kind": "support", "low": 110, "high": 120,
+             "evidence_dates": ["2026-01-01"]},
+            {"kind": "resistance", "low": 140, "high": 150,
+             "evidence_dates": ["2026-01-01"]},
+        ]
+        out = investment_plan(ev, decision_session="2026-06-01")
+        self.assertEqual(out["entry_accumulation_range"]["low"], 110)
+        self.assertEqual(out["entry_accumulation_range"]["high"], 120)
+
+    def test_future_zone_evidence_is_not_used(self):
+        ev = _full_evidence()
+        ev["support_resistance"]["zones"] = [
+            {"kind": "support", "low": 90, "high": 100,
+             "evidence_dates": ["2027-01-01"]},
+            {"kind": "resistance", "low": 140, "high": 150,
+             "evidence_dates": ["2027-01-01"]},
+        ]
+        out = investment_plan(ev, decision_session="2026-12-05")
+        self.assertEqual(out["plan_status"], "evidence_incomplete")
+
+    def test_decision_session_is_required_and_validated(self):
+        self.assertIn("decision_session_required",
+                      investment_plan(_full_evidence())["unsupported"])
+        self.assertIn("decision_session_invalid",
+                      investment_plan(_full_evidence(),
+                                      decision_session="not-a-date")["unsupported"])
+
     def test_no_short_term_assumptions(self):
-        out = investment_plan(_full_evidence())
+        out = investment_plan(_full_evidence(), decision_session="2026-12-05")
         # no stop-loss percentages, no session-count holds, no
         # short-term horizon leakage
         self.assertNotIn("stop_pct", str(out))

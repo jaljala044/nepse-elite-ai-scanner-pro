@@ -78,8 +78,8 @@ HRL_PROJECT_ASSERTION_CONTEXT = {
         "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
         "nepse_omitted_fields": ["open"],
         "finding": "483.90 is the Close field, not the Low field",
-        "owner_decision_required": ["A: adopt raw Low 480.00", "B: retain 483.90 as a documented geometry exception", "C: keep quarantined"],
-        "disposition": "quarantined_unresolved",
+        "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "pending", "historical_project_assertion_preserved": True},
+        "disposition": "resolved_with_owner_authorized_field_mapping",
         "canonical_promotion_allowed": False,
         "raw_source_rows_modified": False,
     },
@@ -197,13 +197,27 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
         project_discrepancy = HRL_PROJECT_ASSERTION_CONTEXT.get((symbol, day))
         if project_discrepancy:
             record["project_owner_context"] = project_discrepancy
+            record["disposition"] = "resolved_with_owner_authorized_field_mapping"
             record["reviewer_rationale"] = (
-                "Current pinned History Starter and SMC rows agree on Open 483.00, High 488.00, "
-                "Low 480.00, Close 483.90 and Volume 49184; the captured NEPSE response confirms "
-                "High, Low, Close, Volume and 420 trades. The prior project assertion still labels "
-                "483.90 as Low. Preserve that assertion and all source rows; keep quarantined until "
-                "the owner explicitly selects Option A, B or C."
+                "The project owner explicitly selected Option A: adopt Low 480.00 and retain 483.90 "
+                "as Close. Both pinned archives agree on Open 483.00, High 488.00, Low 480.00, "
+                "Close 483.90 and Volume 49184; the preserved NEPSE response confirms High, Low, "
+                "Close, Volume and 420 trades but omits Open. Preserve the historical mislabelled "
+                "assertion and all raw source rows; this field mapping does not authorize canonical "
+                "promotion or downstream use."
             )
+            record["resolution_evidence"] = {
+                "authority": "explicit_project_owner_option_a",
+                "owner_decision": "A",
+                "selected_fields": {"low": "480.00", "close": "483.90"},
+                "field_mapping": "483.90 is Close, not Low",
+                "source_response_sha256": project_discrepancy["nepse_response_sha256"],
+                "archive_sources": project_discrepancy["archive_sources"],
+                "nepse_omitted_fields": ["open"],
+                "independent_review": "pending",
+                "canonical_promotion_allowed": False,
+                "raw_source_rows_modified": False,
+            }
         if field_resolution:
             record["resolution_evidence"] = {
                 "authority": "captured_nepse_source_field_scoped",
@@ -265,6 +279,7 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
             "unresolved": sum(row["disposition"] == "quarantined_unresolved" for row in records),
             "resolved_with_user_authoritative_evidence": sum(row["disposition"] == "resolved_with_user_authoritative_evidence" for row in records),
             "resolved_with_nepse_field_evidence": sum(row["disposition"] == "resolved_with_nepse_field_evidence" for row in records),
+            "resolved_with_owner_authorized_field_mapping": sum(row["disposition"] == "resolved_with_owner_authorized_field_mapping" for row in records),
         },
         "exceptions": records,
     }

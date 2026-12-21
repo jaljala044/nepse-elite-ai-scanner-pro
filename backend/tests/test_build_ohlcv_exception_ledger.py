@@ -134,7 +134,7 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "quarantined_unresolved")
 
 
-    def test_hrl_2026_11_19_stays_quarantined_with_refreshed_decision_evidence(self):
+    def test_hrl_2026_11_19_records_owner_authorized_option_a_with_source_evidence(self):
         report = report_fixture()
         report["repositories"]["source-a"]["commit_sha"] = "6b8042e6602efad678743fd585c9b1f960dd0d4a"
         report["repositories"]["source-a"]["files"][0].update({
@@ -156,15 +156,19 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         }
         ledger = build_ledger(report, expected_invalid_rows=0, expected_conflicts=1)
         conflict = ledger["exceptions"][0]
-        self.assertEqual(conflict["disposition"], "quarantined_unresolved")
-        self.assertNotIn("resolution_evidence", conflict)
+        self.assertEqual(conflict["disposition"], "resolved_with_owner_authorized_field_mapping")
+        self.assertEqual(conflict["resolution_evidence"]["authority"], "explicit_project_owner_option_a")
+        self.assertEqual(conflict["resolution_evidence"]["selected_fields"], {"low": "480.00", "close": "483.90"})
+        self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
+        self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
         context = conflict["project_owner_context"]
         self.assertEqual(context["current_archive_values"]["low"], "480.00")
         self.assertEqual(context["current_archive_values"]["close"], "483.90")
         self.assertEqual(context["primary_nepse_values"]["volume"], "49184")
         self.assertEqual(context["nepse_response_sha256"],
                          "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
-        self.assertEqual(context["owner_decision_required"][0], "A: adopt raw Low 480.00")
+        self.assertEqual(context["owner_decision"]["option"], "A")
+        self.assertEqual(context["owner_decision"]["independent_review"], "pending")
         self.assertFalse(context["canonical_promotion_allowed"])
     def test_rhgcl_nepse_evidence_is_field_scoped_and_omits_open(self):
         report = report_fixture()

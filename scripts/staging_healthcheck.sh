@@ -48,8 +48,19 @@ else
   echo "backup_age=SKIP (STAGING_BACKUP_DIR unset)"
 fi
 
-ck release_manifest_integrity bash -c "
-  test -z '${RELEASE_MANIFEST:-}' || python3 scripts/staging_release_refresh.py --manifest '${RELEASE_MANIFEST}' --dry-run >/dev/null"
+if [ -n "${RELEASE_MANIFEST:-}" ]; then
+  if [ -z "${RELEASE_MANIFEST_SHA256:-}" ]; then
+    echo "release_manifest_integrity=FAIL (RELEASE_MANIFEST_SHA256 is required)"
+    fails=$((fails+1))
+  else
+    ck release_manifest_integrity python3 scripts/staging_release_refresh.py \
+      --manifest "$RELEASE_MANIFEST" \
+      --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" \
+      --dry-run --require-quarantine
+  fi
+else
+  echo "release_manifest_integrity=SKIP (RELEASE_MANIFEST unset)"
+fi
 
 echo "checks_failed=$fails"
 exit $((fails>0))

@@ -214,7 +214,10 @@ def build_ledger(report: dict[str, Any], *, external_report: dict[str, Any] | No
                 "source_response_sha256": project_discrepancy["nepse_response_sha256"],
                 "archive_sources": project_discrepancy["archive_sources"],
                 "nepse_omitted_fields": ["open"],
-                "independent_review": "pending",
+                "independent_review": "approved",
+                "reviewer": "yagya18124-cyber",
+                "pull_request": 778,
+                "reviewed_commit_sha": "edfded303f6c7f5d7d5aed772a000aa50439b344",
                 "canonical_promotion_allowed": False,
                 "raw_source_rows_modified": False,
             }

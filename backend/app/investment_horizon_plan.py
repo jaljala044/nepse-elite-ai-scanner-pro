@@ -49,38 +49,57 @@ def _missing(evidence):
     return missing
 
 
-def _levels(evidence):
-    """Verified long-term S/R zones -> (support_low, support_high,
-    resistance_low, resistance_high) or Nones."""
+def _levels(evidence, decision_session):
+    """Return point-in-time support and nearest resistance geometry."""
     sr = (evidence or {}).get("support_resistance") or {}
     zones = sr.get("zones")
     if not isinstance(zones, list):
         return None, None, None, None
-    support = [z for z in zones if z.get("kind") == "support"]
-    resistance = [z for z in zones if z.get("kind") == "resistance"]
+    try:
+        cutoff = date.fromisoformat(str(decision_session))
+    except (TypeError, ValueError):
+        return None, None, None, None
+    support, resistance = [], []
+    for zone in zones:
+        if not isinstance(zone, dict):
+            return None, None, None, None
+        dates = zone.get("evidence_dates")
+        if not isinstance(dates, list) or not dates:
+            continue
+        parsed_dates = []
+        for value in dates:
+            try:
+                parsed_dates.append(date.fromisoformat(str(value)))
+            except (TypeError, ValueError):
+                parsed_dates = []
+                break
+        if not parsed_dates:
+            continue
+        visible_dates = [d for d in parsed_dates if d <= cutoff]
+        if not visible_dates:
+            continue
+        bounds = _num(zone.get("low")), _num(zone.get("high"))
+        lo, hi = bounds
+        if lo is None or hi is None or lo <= 0 or hi < lo:
+            return None, None, None, None
+        item = {"low": lo, "high": hi, "evidence_date": max(visible_dates)}
+        if zone.get("kind") == "support":
+            support.append(item)
+        elif zone.get("kind") == "resistance":
+            resistance.append(item)
     if not support or not resistance:
         return None, None, None, None
-
-    def bounds(z):
-        lo, hi = _num(z.get("low")), _num(z.get("high"))
-        if lo is None or hi is None or lo <= 0 or hi < lo:
-            return None
-        return lo, hi
-
-    s = [bounds(z) for z in support]
-    r = [bounds(z) for z in resistance]
-    if any(b is None for b in s + r):
-        return None, None, None, None
-    # accumulation zone = widest verified support band containing the
-    # most recent verified support; nearest resistance = lowest verified
-    # resistance above support
-    s_lo = min(b[0] for b in s)
-    s_hi = max(b[1] for b in s)
-    r_above = [b for b in r if b[0] > s_hi]
+    latest_support_date = max(z["evidence_date"] for z in support)
+    latest_supports = [z for z in support
+                       if z["evidence_date"] == latest_support_date]
+    selected = max(latest_supports,
+                   key=lambda z: (z["high"] - z["low"], z["high"]))
+    s_lo, s_hi = selected["low"], selected["high"]
+    r_above = [z for z in resistance if z["low"] > s_hi]
     if not r_above:
         return s_lo, s_hi, None, None
-    nearest = min(r_above, key=lambda b: b[0])
-    return s_lo, s_hi, nearest[0], nearest[1]
+    nearest = min(r_above, key=lambda z: (z["low"], -z["high"]))
+    return s_lo, s_hi, nearest["low"], nearest["high"]
 
 
 def investment_plan(evidence: dict | None, *, decision_session: str | None = None) -> dict:
@@ -132,6 +151,17 @@ def investment_plan(evidence: dict | None, *, decision_session: str | None = Non
         base["plan_status"] = "evidence_incomplete"
         base["unsupported"] = missing
         return base
+    if decision_session is None:
+        base["plan_status"] = "evidence_incomplete"
+        base["unsupported"] = ["decision_session_required"]
+        return base
+    try:
+        decision_session = date.fromisoformat(str(decision_session)).isoformat()
+    except (TypeError, ValueError):
+        base["plan_status"] = "evidence_incomplete"
+        base["unsupported"] = ["decision_session_invalid"]
+        return base
+    base["decision_session"] = decision_session
 
     trend = ev["long_term_trend"]
     window = trend.get("window_sessions")
@@ -154,7 +184,7 @@ def investment_plan(evidence: dict | None, *, decision_session: str | None = Non
         base["corporate_action_restrictions"] = list(restrictions)
         return base
 
-    s_lo, s_hi, r_lo, r_hi = _levels(ev)
+    s_lo, s_hi, r_lo, r_hi = _levels(ev, decision_session)
     if s_lo is None:
         base["plan_status"] = "evidence_incomplete"
         base["unsupported"] = ["support_resistance_zones"]

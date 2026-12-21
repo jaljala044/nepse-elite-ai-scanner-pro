@@ -68,7 +68,11 @@ class PortfolioSim:
 
     # ---- internal -----------------------------------------------------
     def _equity(self) -> float:
-        return self.cash + sum(p.market_value for p in self.positions.values())
+        # Closed positions are historical records, not current assets.
+        # Unresolved holdings remain reserved and are still part of equity.
+        return self.cash + sum(
+            p.market_value for p in self.positions.values()
+            if p.status in {"OPEN", "UNRESOLVED"})
 
     def _available_cash(self) -> float:
         # cash + settled proceeds only; unsettled excluded (T+2)
@@ -178,11 +182,12 @@ class PortfolioSim:
                         {"type": "AGGREGATE_OPEN_RISK_EXCEEDED",
                          "risk": proj})
                     return False
-        elif cfg.max_aggregate_open_risk_pct is not None and eq:
-            # new position carries no stop -> its risk is unknown;
-            # aggregate open risk cannot be certified -> fail closed
+        elif (cfg.max_risk_per_trade_pct is not None
+              or cfg.max_aggregate_open_risk_pct is not None):
+            # A configured risk cap cannot authorize an unstopped position:
+            # unknown risk is not zero, even when aggregate risk is disabled.
             self.violations.append(
-                {"type": "AGGREGATE_OPEN_RISK_UNVERIFIABLE",
+                {"type": "OPEN_RISK_UNVERIFIABLE",
                  "symbol": symbol,
                  "reason": "new_position_missing_stop"})
             return False

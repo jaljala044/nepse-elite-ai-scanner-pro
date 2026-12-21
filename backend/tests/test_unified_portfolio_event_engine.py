@@ -181,3 +181,39 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
                 corporate_actions=[], price_rows_by_symbol={"ABC": [{"date": d, "close": 100} for d in DAYS]},
                 portfolio_sessions=["2025-01-05T00:00:00"] + DAYS[1:],
                 as_of_date=DAYS[-1], evidence_cutoff="2025-01-10T00:00:00+00:00")
+
+    def test_price_after_evidence_cutoff_is_rejected(self):
+        rows=[{"date":d,"close":100,"status":"verified","source_id":"synthetic-test",
+               "available_at":"2025-01-11T00:00:00+00:00"} if d==DAYS[-1]
+              else {"date":d,"close":100} for d in DAYS]
+        with self.assertRaisesRegex(ValueError,"price_lookahead"):
+            run_unified_portfolio_event_ledger(
+                initial_cash=1000,initial_holdings={},trades=[],corporate_actions=[],
+                price_rows_by_symbol={"ABC":rows},portfolio_sessions=DAYS,
+                as_of_date=DAYS[-1],evidence_cutoff="2025-01-10T00:00:00+00:00")
+
+    def test_price_availability_cannot_precede_its_session(self):
+        rows=[{"date":d,"close":100,"status":"verified","source_id":"synthetic-test",
+               "available_at":"2025-01-04T18:00:00+00:00"} if d==DAYS[-1]
+              else {"date":d,"close":100} for d in DAYS]
+        with self.assertRaisesRegex(ValueError,"price_available_before_session"):
+            run_unified_portfolio_event_ledger(
+                initial_cash=1000,initial_holdings={},trades=[],corporate_actions=[],
+                price_rows_by_symbol={"ABC":rows},portfolio_sessions=DAYS,
+                as_of_date=DAYS[-1],evidence_cutoff="2025-01-10T00:00:00+00:00")
+
+    def test_date_close_only_prices_are_explicitly_unverified(self):
+        result=replay([])
+        self.assertEqual(result["price_availability_status"],"UNVERIFIED_DATE_CLOSE_ONLY")
+
+    def test_benchmark_after_evidence_cutoff_is_rejected(self):
+        benchmark=[{"date":d,"close":100,"status":"verified","source_id":"synthetic-test",
+                    "available_at":"2025-01-11T00:00:00+00:00"} for d in DAYS]
+        with self.assertRaisesRegex(ValueError,"benchmark_lookahead"):
+            run_unified_portfolio_event_ledger(
+                initial_cash=1000,initial_holdings={},trades=[],
+                corporate_actions=[],
+                price_rows_by_symbol={"ABC":[{"date":d,"close":100} for d in DAYS]},
+                portfolio_sessions=DAYS,as_of_date=DAYS[-1],
+                evidence_cutoff="2025-01-10T00:00:00+00:00",
+                benchmark_rows=benchmark,benchmark_symbol="NEPSE")

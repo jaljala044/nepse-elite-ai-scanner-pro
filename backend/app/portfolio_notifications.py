@@ -308,8 +308,13 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
         return {"ok": False, "error": f"provider_http_{exc.code}"}
     except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
+        # A refused TCP connection proves that no HTTP request reached the
+        # provider. Other transport failures may occur after request bytes
+        # were sent and must remain ambiguous to prevent duplicate delivery.
+        definite_non_submission = isinstance(reason, ConnectionRefusedError)
         return {"ok": False,
-                "error": f"provider_unreachable:{type(reason).__name__}", "ambiguous": True}
+                "error": f"provider_unreachable:{type(reason).__name__}",
+                "ambiguous": not definite_non_submission}
     if 200 <= status < 300:
         return {"ok": True, "receipt": f"http:{status}", "delivered": False}
     return {"ok": False, "error": f"provider_http_{status}"}
@@ -345,7 +350,8 @@ def _smtp_send(cfg: dict, notification: dict) -> dict:
             submission_started = True
             server.send_message(msg)
     except (smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused,
-            smtplib.SMTPDataError, smtplib.SMTPHeloError) as exc:
+            smtplib.SMTPDataError, smtplib.SMTPHeloError,
+            smtplib.SMTPNotSupportedError) as exc:
         # An explicit SMTP rejection proves the server did not accept the
         # message. Keep it eligible for bounded retry after provider recovery.
         return {"ok": False, "error": f"smtp_rejected:{type(exc).__name__}",
@@ -540,7 +546,6 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                             or not callable(getattr(adapter, "recover", None))):
                 con.execute("""UPDATE notification_outbox
                     SET delivery_state='recovery_required', claimed_until=NULL,
-                        claim_token=NULL, claimed_by=NULL,
                         last_error='provider_result_unconfirmed'
                     WHERE id=?""", (cand["id"],))
                 continue

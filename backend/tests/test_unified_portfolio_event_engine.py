@@ -65,17 +65,21 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
                 risk_limits={"max_position_pct": 0.6, "max_positions": 2})
 
     def test_split_adjusts_prior_close_before_same_session_risk_check(self):
-        rows = [{"date": d, "close": 100 if i < 2 else 50} for i, d in enumerate(DAYS)]
+        days = DAYS + ["2025-01-12", "2025-01-13"]
+        rows = [{"date": d, "close": 100 if i < 3 else 50} for i, d in enumerate(days)]
         action = dict(action_id="SPLIT", symbol="ABC", action_type="split",
-                      record_date=DAYS[0], listing_date=DAYS[2], ratio=2,
+                      record_date=days[0], listing_date=days[2], ratio=2,
                       status="verified", source_id="synthetic-test",
                       available_at="2025-01-05T00:00:00+00:00")
-        buy = dict(trade("BUY", 2, 4), trade_id="POST-SPLIT", quantity=2, price=50)
+        buy = dict(trade_id="POST-SPLIT", symbol="ABC", side="BUY", quantity=2,
+                   price=50, fees=0, trade_date=days[3], settlement_date=days[5],
+                   status="verified", source_id="synthetic-test",
+                   available_at="2025-01-08T00:00:00+00:00")
         result = run_unified_portfolio_event_ledger(
             initial_cash=500, initial_holdings={"ABC": {"quantity": 5, "average_cost": 100}},
             trades=[buy], corporate_actions=[action],
-            price_rows_by_symbol={"ABC": rows}, portfolio_sessions=DAYS,
-            as_of_date=DAYS[-1], evidence_cutoff="2025-01-10T00:00:00+00:00",
+            price_rows_by_symbol={"ABC": rows}, portfolio_sessions=days,
+            as_of_date=days[-1], evidence_cutoff="2025-01-14T00:00:00+00:00",
             risk_limits={"max_position_pct": 0.6, "max_positions": 2})
         self.assertEqual(result["equity_curve"][-1]["holdings"]["ABC"], 12)
         self.assertEqual(result["ending_equity"], 1000)
@@ -89,7 +93,10 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
                      record_date=days[2], listing_date=days[4], ratio=1,
                      status="verified", source_id="synthetic-test",
                      available_at="2025-01-05T00:00:00+00:00")
-        exit_a = dict(trade("SELL", 4, 6), trade_id="EXIT-A", exit_entry_id="ENTRY-A")
+        exit_a = dict(trade_id="EXIT-A", symbol="ABC", side="SELL", quantity=5, price=50, fees=0,
+                       trade_date=days[4], settlement_date=days[6], status="verified",
+                       source_id="synthetic-test", available_at="2025-01-14T00:00:00+00:00",
+                       exit_entry_id="ENTRY-A")
         result = run_unified_portfolio_event_ledger(
             initial_cash=5000, initial_holdings={}, trades=[first, later, exit_a],
             corporate_actions=[bonus],
@@ -101,10 +108,16 @@ class UnifiedPortfolioEventTests(unittest.TestCase):
     def test_unlinked_sale_invalidates_linked_entry_before_reuse(self):
         days = DAYS + ["2025-01-12", "2025-01-13", "2025-01-14", "2025-01-15"]
         rows = [{"date": d, "close": 100} for d in days]
-        entry_a = dict(trade("BUY", 0, 2), trade_id="ENTRY-A", quantity=10)
-        unlinked_sale = dict(trade("SELL", 3, 5), trade_id="UNLINKED-SALE", quantity=10)
-        entry_b = dict(trade("BUY", 4, 6), trade_id="ENTRY-B", quantity=10)
-        stale_exit = dict(trade("SELL", 6, 8), trade_id="STALE-EXIT", exit_entry_id="ENTRY-A")
+        def make_trade(trade_id, side, start, settle, quantity):
+            return dict(trade_id=trade_id, symbol="ABC", side=side, quantity=quantity,
+                        price=100, fees=0, trade_date=days[start], settlement_date=days[settle],
+                        status="verified", source_id="synthetic-test",
+                        available_at="2025-01-13T00:00:00+00:00")
+        entry_a = make_trade("ENTRY-A", "BUY", 0, 2, 10)
+        unlinked_sale = make_trade("UNLINKED-SALE", "SELL", 3, 5, 10)
+        entry_b = make_trade("ENTRY-B", "BUY", 4, 6, 10)
+        stale_exit = make_trade("STALE-EXIT", "SELL", 6, 8, 10)
+        stale_exit["exit_entry_id"] = "ENTRY-A"
         with self.assertRaisesRegex(ValueError, "linked_exit_entry_unavailable"):
             run_unified_portfolio_event_ledger(
                 initial_cash=5000, initial_holdings={},

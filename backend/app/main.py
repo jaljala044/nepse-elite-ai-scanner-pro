@@ -997,7 +997,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
     import os
     out = {"staging_db": "not_connected", "symbols_with_price_history": None,
            "loaded_price_bars": None, "certification_rows": None,
-           "eligible_records": None, "held_records": None,
+           "eligible_records": None, "generation_audit_rows": None,
+           "held_records": None,
            "restricted_or_quarantined": None, "latest_session": None,
            "turnover_rows": None, "gap_fill_rows": None,
            "active_generation": None, "previous_generation": None,

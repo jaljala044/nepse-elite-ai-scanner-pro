@@ -33,22 +33,29 @@ class PortfolioRouteTests(unittest.TestCase):
         )
 
     def test_private_storage_failure_read_and_delete_routes_return_503(self):
-        from app.private_paths import PrivatePathError
         cases = [
-            ("GET", "/v1/portfolios", "app.portfolio_service.list_portfolios"),
-            ("GET", "/v1/portfolios/example", "app.portfolio_service.get_portfolio"),
-            ("DELETE", "/v1/portfolios/example", "app.portfolio_service.delete_portfolio"),
-            ("GET", "/v1/portfolios/example/positions", "app.portfolio_service.portfolio_positions"),
-            ("GET", "/v1/portfolios/example/transactions", "app.portfolio_service.portfolio_transactions"),
-            ("GET", "/v1/portfolios/example/preferences", "app.portfolio_service.list_holding_preferences"),
-            ("GET", "/v1/account/watchlist", "app.main.watchlist"),
+            ("GET", "/v1/portfolios"),
+            ("GET", "/v1/portfolios/example"),
+            ("DELETE", "/v1/portfolios/example"),
+            ("GET", "/v1/portfolios/example/positions"),
+            ("GET", "/v1/portfolios/example/transactions"),
+            ("GET", "/v1/portfolios/example/preferences"),
+            ("GET", "/v1/account/watchlist"),
         ]
-        for method, url, target in cases:
-            with self.subTest(url=url, method=method), patch(target, side_effect=PrivatePathError("private path")):
-                response = self.client.request(method, url, headers=self.headers)
-                self.assertEqual(response.status_code, 503, response.text)
-                self.assertNotIn("private path", response.text)
-                self.assertEqual(self.client.request(method, url).status_code, 401)
+        # Exercise the actual private-path refusal rather than patching
+        # app.main globals: other suites reload main, so a module-name patch
+        # may target a different app than this TestClient serves.
+        unsafe = Path(self.tmp.name) / "secret-path" / ".." / "private.sqlite3"
+        with patch.dict(os.environ, {"NEPSE_PRIVATE_DB": str(unsafe),
+                                    "NEPSE_PORTFOLIO_DB": str(unsafe)}):
+            for method, url in cases:
+                with self.subTest(url=url, method=method):
+                    response = self.client.request(method, url, headers=self.headers)
+                    self.assertEqual(response.status_code, 503, response.text)
+                    self.assertNotIn("secret-path", response.text)
+                    self.assertIn("no-store", response.headers["cache-control"])
+                    self.assertEqual(self.client.request(method, url).status_code, 401)
+        self.assertFalse((Path(self.tmp.name) / "private.sqlite3").exists())
 
     def test_authentication_required(self):
         response = self.client.get("/v1/portfolios")

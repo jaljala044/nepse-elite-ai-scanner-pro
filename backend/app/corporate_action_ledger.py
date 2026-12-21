@@ -444,6 +444,6 @@ def is_suspended(symbol, day, suspensions):
             end = date.fromisoformat(str(item.get("end_date")).strip()[:10])
         except (TypeError, ValueError):
             return True
-        if start <= current <= end:
+        if end < start or start <= current <= end:
             return True
     return False

@@ -112,6 +112,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
         bars[symbol] = lookup
     seen_trade, seen_action = set(), set()
     trades_by_day = defaultdict(list)
+    buys_by_settlement = defaultdict(list)
     for trade in trades or []:
         if not isinstance(trade, dict):
             raise ValueError("trade_record_invalid")
@@ -135,8 +136,11 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             raise ValueError("trade_dates_must_be_verified_portfolio_sessions")
         if days.index(settle_day) - days.index(trade_day) != 2:
             raise ValueError("trade_settlement_must_be_t_plus_two")
-        trades_by_day[trade_day].append({**trade, "_qty": qty, "_price": price,
-                                         "_fees": fees, "_trade_day": trade_day, "_settle": settle_day})
+        normalized_trade = {**trade, "_qty": qty, "_price": price,
+                            "_fees": fees, "_trade_day": trade_day, "_settle": settle_day}
+        trades_by_day[trade_day].append(normalized_trade)
+        if side == "BUY":
+            buys_by_settlement[settle_day].append(normalized_trade)
     actions_by_day = defaultdict(list)
     entitlement_by_action = {}
     for action in corporate_actions or []:
@@ -189,26 +193,25 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
     receivables = 0.0
     rights_paid = 0.0
     audit = []
+    settlement_audit = []
     sized_trades = []
     executed_trades = []
     linked_entries = {}
     pending_buys = defaultdict(float)
+    pending_buy_exposure = defaultdict(float)
     for day in valuation_days:
-        # Settlement of purchases adds shares; sale proceeds become spendable cash.
-        for trade in trades_by_day.get(day, []):
-            if trade["side"] == "BUY" and trade["_settle"] == day:
-                pass
-        for trade_day, records in list(trades_by_day.items()):
-            for trade in records:
-                if trade["side"] == "BUY" and trade["_settle"] == day:
-                    symbol = trade["symbol"]
-                    pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
-                    pending_buys[symbol] -= trade["_qty"]
-                    pos["quantity"] += trade["_qty"]
-                    pos["cost_basis"] += trade["_qty"] * trade["_price"] + trade["_fees"]
-                    pending_events[day].append({"type": "buy_shares_settled", "trade_id": trade["trade_id"],
-                                                "symbol": symbol, "quantity": trade["_qty"],
-                                                "source_id": trade["source_id"]})
+        split_adjustments = defaultdict(lambda: 1.0)
+        # Settlement lookup is indexed once by effective date; avoid rescanning every trade each session.
+        for trade in buys_by_settlement.get(day, []):
+            symbol = trade["symbol"]
+            pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
+            pending_buys[symbol] -= trade["_qty"]
+            pending_buy_exposure[symbol] -= trade["_qty"] * trade["_price"]
+            pos["quantity"] += trade["_qty"]
+            pos["cost_basis"] += trade["_qty"] * trade["_price"] + trade["_fees"]
+            pending_events[day].append({"type": "buy_shares_settled", "trade_id": trade["trade_id"],
+                                        "symbol": symbol, "quantity": trade["_qty"],
+                                        "source_id": trade["source_id"]})
         # Corporate-action entitlement is determined from settled holdings at record-date close.
         for action in actions_by_day.get(day, []):
             symbol = action["symbol"]
@@ -250,12 +253,15 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             if event["type"] == "sell_proceeds_settled":
                 cash += event["cash_delta"]
                 receivables -= event["cash_delta"]
+                settlement_audit.append({**event, "effective_date": day.isoformat()})
                 continue
             if event["type"] in ("trade_settlement_audit", "buy_shares_settled"):
+                settlement_audit.append({**event, "effective_date": day.isoformat()})
                 continue
             symbol = event["symbol"]
             pos = positions.setdefault(symbol, {"quantity": 0.0, "cost_basis": 0.0})
             if event["type"] == "split_conversion":
+                split_adjustments[symbol] *= event["factor"]
                 if abs(pending_buys[symbol]) > 1e-8 or any(t["symbol"] == symbol for t in trades_by_day.get(day, [])):
                     raise ValueError("split_with_overlapping_trade_requires_custody_reconciliation")
                 converted = pos["quantity"] * event["factor"]
@@ -283,7 +289,10 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                     lot = linked_entries[lot_id]
                     if lot["closed"] or abs(pending_buys[symbol]) > 1e-8:
                         raise ValueError("corporate_action_lot_changed_before_credit")
-                    lot["quantity"] = pos["quantity"]
+                    if event["type"] == "split_conversion":
+                        lot["quantity"] = round(lot["quantity"] * event["factor"])
+                    else:
+                        lot["quantity"] += event["quantity"]
                     lot["pending_actions"].discard(event["action_id"])
             if event["type"] != "dividend_cash":
                 pos["average_cost"] = pos["cost_basis"] / pos["quantity"] if pos["quantity"] else 0.0
@@ -306,7 +315,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                         if any(p["quantity"] > 0 for p in positions.values()):
                             raise ValueError("opening_risk_marks_required")
                         sizing_equity = starting_cash
-                        exposure = {sym: n * bars[sym][day] for sym, n in pending_buys.items() if n > 1e-8}
+                        exposure = {sym: value for sym, value in pending_buy_exposure.items() if value > 1e-8}
                     else:
                         sizing_equity = curve[-1]["equity"]
                         previous = days[days.index(day) - 1]
@@ -316,7 +325,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                             if held > 1e-8:
                                 if previous not in bars.get(sym, {}):
                                     raise ValueError("prior_risk_mark_missing:" + sym)
-                                exposure[sym] = held * bars[sym][previous]
+                                exposure[sym] = held * (bars[sym][previous] / split_adjustments.get(sym, 1.0))
                     if trade.get("auto_size") is True:
                         if any(not sectors.get(sym) for sym in set(exposure) | {symbol}):
                             raise ValueError("sector_mapping_required")
@@ -355,16 +364,17 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                     raise ValueError("insufficient_cash_for_buy:" + trade["trade_id"])
                 cash -= debit
                 pending_buys[symbol] += qty
-                linked_entries[trade["trade_id"]] = {"symbol": symbol, "quantity": qty, "settlement": trade["_settle"], "closed": False, "pending_actions": set()}
+                pending_buy_exposure[symbol] += gross
+                linked_entries[trade["trade_id"]] = {"symbol": symbol, "quantity": qty, "settlement": trade["_settle"], "closed": False, "unavailable": False, "pending_actions": set()}
                 # Shares enter holdings only on settlement date.
             else:
                 if trade.get("exit_entry_id") is not None:
                     entry = linked_entries.get(trade["exit_entry_id"])
-                    if not entry or entry["symbol"] != symbol or entry["settlement"] > day or entry["closed"]:
+                    if not entry or entry["symbol"] != symbol or entry["settlement"] > day or entry["closed"] or entry.get("unavailable"):
                         raise ValueError("linked_exit_entry_unavailable")
                     if entry["pending_actions"]:
                         raise ValueError("linked_exit_pending_corporate_action")
-                    if any(a.get("symbol") == symbol for a in corporate_actions or []) and abs(positions.get(symbol, {}).get("quantity", 0) - entry["quantity"]) > 1e-8:
+                    if entry["quantity"] > positions.get(symbol, {}).get("quantity", 0) + 1e-8:
                         raise ValueError("linked_exit_corporate_action_requires_lot_reconciliation")
                     qty = entry["quantity"]
                     gross = qty * trade["_price"]
@@ -373,6 +383,15 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                 if qty > pos["quantity"] + 1e-8:
                     raise ValueError("sell_exceeds_settled_holdings:" + trade["trade_id"])
                 old_qty = pos["quantity"]
+                if trade.get("exit_entry_id") is None:
+                    active_entries = [entry for entry in linked_entries.values()
+                                      if entry["symbol"] == symbol and not entry["closed"]
+                                      and entry["settlement"] <= day and not entry.get("unavailable")]
+                    linked_qty = sum(entry["quantity"] for entry in active_entries)
+                    unlinked_qty = max(0.0, old_qty - linked_qty)
+                    if qty > unlinked_qty + 1e-8:
+                        for entry in active_entries:
+                            entry["unavailable"] = True
                 average_cost = pos["cost_basis"] / old_qty if old_qty else 0.0
                 allocated_cost = average_cost * qty
                 pos["quantity"] -= qty
@@ -477,6 +496,7 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
             for aid, v in entitlement_by_action.items() if "quantity" in v
         ],
         "corporate_action_audit": audit,
+        "settlement_audit": settlement_audit,
         "trade_count": len(seen_trade), "corporate_action_count": len(seen_action),
         "limitations": [
             "Trade, settlement, entitlement and corporate-action evidence is caller supplied and not independently verified against NEPSE/CDSC/custodian records.",

@@ -17,10 +17,17 @@ def portfolio_dashboard_review(*,holding,quote,snapshot,limits,distribution,mark
         raise ValueError("holding_snapshot_mismatch")
     trail=None
     if trailing_inputs is not None:
-        if trailing_inputs["remaining_quantity"]!=holding["quantity"]:
+        if _number(trailing_inputs["remaining_quantity"])!=_number(holding["quantity"]):
             raise ValueError("trailing_quantity_mismatch")
-        if not trailing_inputs["rows"] or _number(max(trailing_inputs["rows"],key=lambda r:r["date"])["close"])!=_number(quote["close"]):
+        if not trailing_inputs["rows"]:
             raise ValueError("trailing_quote_mismatch")
+        latest=max(trailing_inputs["rows"],key=lambda r:r["date"])
+        if _number(latest["close"])!=_number(quote["close"]):
+            raise ValueError("trailing_quote_mismatch")
+        if (latest.get("basis_id")!=holding.get("basis_id")
+            or latest["date"]!=quote.get("as_of_session")
+            or latest["date"]!=holding.get("as_of_session")):
+            raise ValueError("trailing_evidence_basis_or_session_mismatch")
         if personal["effective_stop"] is None or _number(trailing_inputs["previous_stop"])!=_number(personal["effective_stop"]):
             raise ValueError("trailing_stop_mismatch")
         trail=dynamic_exit_plan(symbol=holding["symbol"],horizon=holding["horizon"],

@@ -260,23 +260,26 @@ class PortfolioNotificationTests(unittest.TestCase):
         self.assertEqual(len(keys), 2)
         self.assertEqual(keys[0], keys[1])
 
-    def test_hold_fences_expired_worker_completion(self):
+    def test_expired_dispatch_does_not_discard_inflight_provider_ack(self):
         self._enqueue_one()
         now = datetime.now(timezone.utc) + timedelta(seconds=1)
         owner = self.owner
+        nested = []
 
         class Adapter:
             def send(self, notification):
                 notifications.register_adapter("email", _OkAdapter())
-                notifications.dispatch_pending(owner=owner, now=now + timedelta(minutes=3))
-                return {"ok": False, "error": "late rejection"}
+                nested.append(notifications.dispatch_pending(
+                    owner=owner, now=now + timedelta(minutes=3)))
+                return {"ok": True, "receipt": "accepted-before-expired-worker-return"}
 
         notifications.register_adapter("email", Adapter())
         result = notifications.dispatch_pending(owner=self.owner, now=now)
-        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(nested[0]["processed"], 0)
+        self.assertEqual(result["sent"], 1)
         with service._session() as con:
-            row = con.execute("SELECT delivery_state, claim_token, claimed_by FROM notification_outbox").fetchone()
-        self.assertEqual(tuple(row), ("recovery_required", None, None))
+            row = con.execute("SELECT status, delivery_state, claim_token, claimed_by FROM notification_outbox").fetchone()
+        self.assertEqual(tuple(row), ("sent", "provider_accepted", None, None))
 
     def test_first_result_is_durable_before_second_send(self):
         for destination in ("a@example.com", "b@example.com"):

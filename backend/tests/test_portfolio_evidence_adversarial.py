@@ -175,7 +175,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         with patch.dict(os.environ, scrub, clear=True):
             r = evidence.resolve_price_mark(
                 "e1", "NABIL", record_provider=provider,
-                security_master=_master())
+                security_master=_master(), as_of="2026-11-28")
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 

@@ -42,12 +42,25 @@ def record(kind, number):
                 }
             })
         if number==7:
-            common["project_owner_context"]=HRL_PROJECT_CONTEXT
+            common.update({
+                "disposition":"resolved_with_owner_authorized_field_mapping",
+                "project_owner_context":HRL_PROJECT_CONTEXT,
+                "reviewer_rationale":"Owner selected Option A; map Low 480.00 and Close 483.90, preserving raw sources.",
+                "resolution_evidence":{
+                    "authority":"explicit_project_owner_option_a",
+                    "owner_decision":"A",
+                    "selected_fields":{"low":"480.00","close":"483.90"},
+                    "source_response_sha256":"5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
+                    "independent_review":"pending",
+                    "canonical_promotion_allowed":False,
+                    "raw_source_rows_modified":False
+                }
+            })
     return common
 
 def write_fixture(root, records, counts=None):
     jp,cp=root/"ledger.json",root/"ledger.csv"
-    counts = counts or {"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1332,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":2}
+    counts = counts or {"total_exception_records":1339,"invalid_ohlc_rows":1331,"cross_source_conflict_keys":8,"unresolved":1331,"resolved_with_user_authoritative_evidence":5,"resolved_with_nepse_field_evidence":2,"resolved_with_owner_authorized_field_mapping":1}
     jp.write_text(json.dumps({"counts":counts,"exceptions":records}),encoding="utf-8")
     fields=sorted({k for row in records for k in row})
     with cp.open("w",encoding="utf-8",newline="") as stream:
@@ -79,6 +92,7 @@ class LedgerValidationTests(unittest.TestCase):
             "unresolved": 1331,
             "resolved_with_user_authoritative_evidence": 0,
             "resolved_with_nepse_field_evidence": 1,
+            "resolved_with_owner_authorized_field_mapping": 0,
         }
         with tempfile.TemporaryDirectory() as tmp:
             jp, cp = write_fixture(Path(tmp), records, counts)
@@ -113,12 +127,13 @@ class LedgerValidationTests(unittest.TestCase):
                 self.assertIn("PASS:", output.getvalue())
                 self.assertIn("unique exceptions", output.getvalue())
 
-    def test_hrl_conflict_cannot_use_user_authority_disposition(self):
-        records=self.fixture();records[-1]["disposition"]="resolved_with_user_authoritative_evidence"
-        records[-1]["evidence_pointer"]="conversation-memory://user-final-authoritative-2025-07-28-records"
+    def test_hrl_option_a_requires_exact_owner_authority_and_field_mapping(self):
+        records=self.fixture()
+        records[-1]["resolution_evidence"]["selected_fields"]={"low":"483.90","close":"480.00"}
         with tempfile.TemporaryDirectory() as tmp:
             jp,cp=write_fixture(Path(tmp),records)
-            self.assertTrue(any("user-authoritative disposition outside" in e for e in validate(jp,cp)))
+            errors=validate(jp,cp)
+            self.assertTrue(any("incorrect HRL Option A field mapping" in e for e in errors))
 
     def test_csv_identity_fields_must_match_json_for_each_exception_id(self):
         records=self.fixture()

@@ -123,6 +123,19 @@ jobs:
           fi
           echo "Built simulator app: $APP_PATH"
           echo "$APP_PATH" > "$RUNNER_TEMP/nepse-ios-app-path"
+      - name: Boot iOS simulator and launch application
+        run: |
+          APP_PATH=$(cat "$RUNNER_TEMP/nepse-ios-app-path")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator device found" >&2
+            exit 1
+          fi
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID"
       - name: Upload iOS simulator application
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

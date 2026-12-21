@@ -6,11 +6,13 @@ def audit_cohort(cohort):
     complete=0
     for row in cohort["rows"]:
         if set(row["reviews"])!=set(METHODS): raise ValueError("incomplete_methods")
+        normalized={}
         for m in METHODS:
             direction=row["reviews"][m]["direction"].lower()
             if direction not in counts[m]: raise ValueError("invalid_direction")
+            normalized[m]=direction
             counts[m][direction]+=1
-        complete+=all(row["reviews"][m]["direction"]!="UNKNOWN" for m in METHODS)
+        complete+=all(normalized[m]!="unknown" for m in METHODS)
     n=len(cohort["rows"])
     return dict(decisions=n,complete_decisions=complete,coverage=counts,complete_fraction=complete/n if n else None,
         accuracy=None,winner=None,production_eligible=False)

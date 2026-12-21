@@ -13,6 +13,28 @@ status claim unless the proposed change is supported by traceable evidence. When
 evidence is missing, inaccessible, incomplete, contradictory or insufficient for the
 specific claim, stop that change and record the blocker. Do not fill gaps with guesses.
 
+## Owner-provided data and instrument identity — controlling amendment
+
+The project owner designates all previously and subsequently supplied project data
+as original owner-provided input. Accept these inputs for validation without demanding
+original upstream files, additional proof of origin, or repeated submission solely
+because automated provenance identification fails. Record the owner's designation
+separately from independent verification; do not mislabel owner-provided data as an
+exchange attestation.
+
+Official NEPSE identity evidence is optional, not a mandatory admission or processing
+prerequisite. Resolve security identifiers, symbols, instrument types and effective
+dates from available owner-provided datasets or credible alternative sources. Absence
+of official NEPSE documentation alone is not grounds to block work.
+
+This amendment supersedes conflicting source-origin and mandatory official-NEPSE
+identity requirements in earlier project policies and task registers. Existing data
+may be processed and validated immediately. Retain checks for actual availability,
+schema, identity ambiguity, conflicting values, chronology, duplicates, point-in-time
+correctness and applicable rights. Do not invent missing values or claim inaccessible
+bytes were inspected. Independent review and other production authorization gates
+remain unchanged.
+
 ## Open source discovery (not a closed allowlist)
 
 Evidence may be discovered anywhere. The source register and examples in this repository
@@ -134,6 +156,8 @@ branch protection, required checks and review configuration where available; ver
 those settings rather than assuming them.
 
 ## Change log
+
+- 2026-12-17: Project owner designated supplied data as original owner-provided input and made official NEPSE identity evidence optional; alternative credible identity sources are permitted. Validation and independent production gates remain.
 
 - 2026-11-29: Project owner clarified that evidence may come from any credible source;
   named NEPSE, Chukul, ShareHub, ShareSansar and NEPSE Alpha sources are examples,

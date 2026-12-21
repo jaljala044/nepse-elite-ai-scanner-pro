@@ -644,6 +644,21 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 )
         self.assertEqual(self.config.read_bytes(), original_config)
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+    def test_rotation_rejects_symlink_config_lock_sidecar(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-symlink-lock"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        lock_path.symlink_to(self.ledger)
+        with self.assertRaises(OSError):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="symlink-lock",
+                signing_key=b"symlink-lock-signing-key-material-at-least-32-bytes",
+            )
+
     def test_rotation_lock_is_stable_across_ledger_path_generations(self):
         from app.promotion_ledger_rotation import rotate_promotion_ledger
 

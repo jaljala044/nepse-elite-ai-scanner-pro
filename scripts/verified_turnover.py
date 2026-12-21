@@ -61,9 +61,13 @@ class VerifiedTurnover:
         self.index = {}
         if not self.path.is_file():
             raise ValueError(f"sidecar_missing:{self.path}")
+        if (not isinstance(expected_sha256, str)
+                or len(expected_sha256) != 64
+                or any(ch not in "0123456789abcdef" for ch in expected_sha256)):
+            raise ValueError("expected_sha256_required_or_malformed")
         actual = sha256_file(self.path)
         self.sha256 = actual
-        if expected_sha256 and actual != expected_sha256:
+        if actual != expected_sha256:
             raise ValueError(
                 f"sidecar_sha256_mismatch:{actual}!={expected_sha256}")
         seen = set()

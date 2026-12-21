@@ -48,3 +48,19 @@ class RotationTests(unittest.TestCase):
             result=freeze_pattern(cohort_inputs={"sessions":["2026-11-17","2026-11-18"],
                                                   "decision_time":"2026-11-19T17:00:00+05:45"})
         self.assertEqual(result,[])
+
+    def test_rotation_calendar_uses_nepal_local_assessment_date(self):
+        decision="2026-11-20T00:30:00+05:45"
+        m=dict(symbol="API",sector="Hydro Power",status="verified",source_id="synthetic",
+               available_at="2026-11-17T16:00:00+05:45")
+        rows=[
+            dict(symbol="API",session="2026-11-18",broker_ids=[1],coverage_complete=True,
+                 status="verified",source_id="synthetic",available_at="2026-11-18T16:00:00+05:45",
+                 buy_turnover=20,sell_turnover=100),
+            dict(symbol="API",session="2026-11-20",broker_ids=[1],coverage_complete=True,
+                 status="verified",source_id="synthetic",available_at="2026-11-20T00:15:00+05:45",
+                 buy_turnover=100,sell_turnover=20),
+        ]
+        args=dict(memberships=[m],previous_sessions=["2026-11-18"],current_sessions=["2026-11-20"],
+                  cohort=[1],decision_time=decision)
+        self.assertEqual(sector_rotation(records=rows,**args)["status"],"RESEARCH")

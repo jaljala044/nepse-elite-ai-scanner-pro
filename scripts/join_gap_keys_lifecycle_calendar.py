@@ -1,78 +1,131 @@
 #!/usr/bin/env python3
-"""Join per-key gap inventory with lifecycle coverage and session calendar.
+"""Read-only join of gap keys, verified lifecycle and session-calendar evidence.
 
-Read-only research join: each unresolved gap key is annotated with the
-symbol's lifecycle evidence status, its position relative to the verified
-trading start (pre_listing / within_verified_lifecycle / unverified), and
-the certified session status of the gap date. Nothing is promoted; the
-output prioritizes which gaps are lifecycle-bound vs calendar-bound.
+The utility never changes its inputs or promotes records. Its output is
+published create-only: an existing path is never overwritten.
 """
 from __future__ import annotations
 
 import argparse
 import csv
 import json
+import os
+import tempfile
 from collections import Counter
 from datetime import date
 from pathlib import Path
 
 
-def _day(value: str):
+def _day(value: str) -> date:
     return date.fromisoformat(value)
 
 
 def lifecycle_state(valid_from: str, evidence_status: str, day: date) -> str:
-    # evidence_status is verified_* for covered rows, 'unverified' otherwise.
-    if not evidence_status.startswith("verified") or not valid_from:
+    if not evidence_status.startswith("verified_") or not valid_from:
         return "unverified_lifecycle"
     start = _day(valid_from)
     return "pre_listing" if day < start else "within_verified_lifecycle"
 
 
+def _read_unique(path: Path, key_fields: tuple[str, ...]) -> dict[tuple[str, ...], dict[str, str]]:
+    result: dict[tuple[str, ...], dict[str, str]] = {}
+    with path.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or any(field not in reader.fieldnames for field in key_fields):
+            raise ValueError(f"{path}: missing required columns {key_fields}")
+        for row_number, row in enumerate(reader, start=2):
+            key = tuple((row.get(field) or "").strip() for field in key_fields)
+            if any(not value for value in key):
+                raise ValueError(f"{path}: blank key at row {row_number}")
+            if key in result:
+                raise ValueError(f"{path}: duplicate key {key!r}")
+            result[key] = row
+    return result
+
+
+def _publish_create_only(destination: Path, fields: list[str], rows: list[dict[str, str]]) -> None:
+    parent = destination.parent
+    if not parent.is_dir():
+        raise FileNotFoundError(f"output directory does not exist: {parent}")
+    fd, temporary = tempfile.mkstemp(prefix=".lifecycle-gap-join-", dir=parent)
+    temp_path = Path(temporary)
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=fields, extrasaction="raise")
+            writer.writeheader()
+            writer.writerows(rows)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Same-directory hard-link is atomic and refuses an existing target.
+        os.link(temp_path, destination)
+        dir_fd = os.open(parent, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    finally:
+        try:
+            temp_path.unlink()
+        except FileNotFoundError:
+            pass
+
+
 def join(gap_csv: Path, lifecycle_csv: Path, calendar_csv: Path, out_csv: Path):
-    life = {}
-    with lifecycle_csv.open(newline="", encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
-            life[r["symbol"]] = r
-    sessions = {}
-    with calendar_csv.open(newline="", encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
-            sessions[r["date"]] = r["status"]
-
-    counts = Counter()
-    fields = None
-    with gap_csv.open(newline="", encoding="utf-8-sig") as fin, \
-         out_csv.open("w", newline="") as fout:
-        reader = csv.DictReader(fin)
-        fields = reader.fieldnames + ["lifecycle_state", "valid_from",
-                                      "lifecycle_evidence_status", "session_status"]
-        writer = csv.DictWriter(fout, fieldnames=fields)
-        writer.writeheader()
-        for r in reader:
-            sym, day_text = r["symbol"], r["trade_date"]
-            lr = life.get(sym, {})
+    lifecycle = _read_unique(lifecycle_csv, ("symbol",))
+    calendar = _read_unique(calendar_csv, ("date",))
+    rows: list[dict[str, str]] = []
+    counts: Counter[tuple[str, str]] = Counter()
+    with gap_csv.open(newline="", encoding="utf-8-sig") as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or not {"symbol", "trade_date"} <= set(reader.fieldnames):
+            raise ValueError(f"{gap_csv}: required columns symbol and trade_date are missing")
+        fields = list(reader.fieldnames) + [
+            "lifecycle_state", "valid_from", "lifecycle_evidence_status", "session_status"
+        ]
+        seen_gaps: set[tuple[str, str]] = set()
+        for row_number, row in enumerate(reader, start=2):
+            symbol = (row.get("symbol") or "").strip()
+            day_text = (row.get("trade_date") or "").strip()
+            if not symbol or not day_text:
+                raise ValueError(f"{gap_csv}: blank symbol/trade_date at row {row_number}")
+            key = (symbol, day_text)
+            if key in seen_gaps:
+                raise ValueError(f"{gap_csv}: duplicate gap key {key!r}")
+            seen_gaps.add(key)
             day = _day(day_text)
-            state = lifecycle_state(lr.get("valid_from", ""),
-                                    lr.get("valid_from_evidence_status", ""), day)
-            sess = sessions.get(day_text, "NOT_IN_CALENDAR")
-            writer.writerow({**r, "lifecycle_state": state,
-                             "valid_from": lr.get("valid_from", ""),
-                             "lifecycle_evidence_status":
-                                 lr.get("valid_from_evidence_status", ""),
-                             "session_status": sess})
-            counts[(state, sess)] += 1
-    return {"rows": sum(counts.values()),
-            "by_state_session": {f"{s}|{t}": c for (s, t), c in sorted(counts.items())}}
+            life = lifecycle.get((symbol,), {})
+            state = lifecycle_state(
+                life.get("valid_from", ""),
+                life.get("valid_from_evidence_status", ""),
+                day,
+            )
+            session = calendar.get((day_text,), {}).get("status", "NOT_IN_CALENDAR")
+            rows.append({
+                **row,
+                "lifecycle_state": state,
+                "valid_from": life.get("valid_from", ""),
+                "lifecycle_evidence_status": life.get("valid_from_evidence_status", ""),
+                "session_status": session,
+            })
+            counts[(state, session)] += 1
+    _publish_create_only(out_csv, fields, rows)
+    return {
+        "rows": len(rows),
+        "by_state_session": {
+            f"{state}|{session}": count
+            for (state, session), count in sorted(counts.items())
+        },
+    }
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--gaps", type=Path, required=True)
-    p.add_argument("--lifecycle", type=Path, required=True)
-    p.add_argument("--calendar", type=Path, required=True)
-    p.add_argument("--out", type=Path, required=True)
-    a = p.parse_args()
-    print(json.dumps(join(a.gaps, a.lifecycle, a.calendar, a.out), indent=2))
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gaps", type=Path, required=True)
+    parser.add_argument("--lifecycle", type=Path, required=True)
+    parser.add_argument("--calendar", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    print(json.dumps(join(args.gaps, args.lifecycle, args.calendar, args.out), indent=2))
 
 
 if __name__ == "__main__":

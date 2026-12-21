@@ -73,6 +73,7 @@ class PortfolioBacktestTests(unittest.TestCase):
 
         portfolio = self.run_portfolio(scenario_runner=missing_buy_price)
         self.assertIsNone(portfolio["trades"][0]["entry_price"])
+        calls = 0
 
         inputs = dict(
             signals=[self.signal], rows_by_symbol=self.rows,

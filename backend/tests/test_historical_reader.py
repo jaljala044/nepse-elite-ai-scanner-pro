@@ -330,10 +330,10 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
                     " trading_date, open, high, low, close, volume,"
                     " generation_id, schema_version, source_provenance,"
                     " created_at_utc, eligibility_status, restriction_flags)"
-                    " VALUES ('100','2024-01-02',100,110,90,105,1000,"
+                    " VALUES ('NEPSE:NABIL:100','2024-01-02',100,110,90,105,1000,"
                     "'gen-a','1.0.0',?,now(),'RESEARCH_ONLY',?)",
                     [_j.dumps({"source_id":"t","source_payload_sha256":"ab"*32,
-                               "retrieved_at_utc":"2024-01-03T00:00:00Z"}),
+                               "retrieved_at_utc":"2024-01-03T00:00:00Z",\n                               "available_at":"2024-01-02T16:00:00Z"}),
                      _j.dumps([])])
         con.close()
 

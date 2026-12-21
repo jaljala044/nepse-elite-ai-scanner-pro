@@ -9,24 +9,26 @@ WINDOWS = ("1D","1W","1M","3M","6M","1Y","2Y")
 def review_holding_broker_flow(*, symbol, records, assessment_time, price_evidence=None):
     now = _time(assessment_time)
     windows = {}
+    seen_windows = set()
     for record in records:
         _available(record, now, "broker_flow")
         if record["symbol"] != symbol:
             raise ValueError("broker_symbol_mismatch")
         window = record["window"]
-        if window not in WINDOWS or window in windows:
+        if window not in WINDOWS or window in seen_windows:
             raise ValueError("invalid_or_duplicate_window")
+        seen_windows.add(window)
         start, end = _time(record["start_at"]), _time(record["end_at"])
         if not start < end <= _time(record["available_at"]) <= now:
             raise ValueError("invalid_broker_window_dates")
+        # Validate cohort identity even for incomplete/skipped windows.
+        cohort = record["broker_numbers"]
+        if (not isinstance(cohort,list) or not cohort
+                or any(type(b) is not int or b<=0 for b in cohort)
+                or len(set(cohort)) != len(cohort)):
+            raise ValueError("invalid_broker_cohort")
         if record.get("complete") is not True:
             continue
-        if window in windows:
-            raise ValueError("duplicate_window")
-        # Selected cohort, not all market brokers (aggregate buys equal sells).
-        cohort = record["broker_numbers"]
-        if not isinstance(cohort,list) or not cohort or len(set(cohort)) != len(cohort):
-            raise ValueError("invalid_broker_cohort")
         buy = _amount(record["buy_turnover"],"buy_turnover")
         sell = _amount(record["sell_turnover"],"sell_turnover")
         total = buy+sell

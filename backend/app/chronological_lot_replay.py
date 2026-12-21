@@ -1,11 +1,13 @@
 """Research chronological lot replay; explicit allocations, no statutory tax claims."""
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from .portfolio_lot_accounting import _amount,_qty
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _available,_day
 
 def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,opening_lots=None):
     now=_time(assessment_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
     days=[_day(d,"session") for d in sessions]
     if not days or days!=sorted(set(days)) or now.date() not in days: raise ValueError("invalid_calendar")
     lots={}
@@ -34,16 +36,16 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
         _available(e,now,"event")
         day=_day(e["date"],"event_date")
         eid=e["event_id"]
-        if not eid or eid in seen or eid in lots or day<days[0] or day>now.date() or _time(e["available_at"]).date()<day or (prior and day<prior):
+        if not eid or eid in seen or eid in lots or day<days[0] or day>now.date() or _time(e["available_at"]).astimezone(market_tz).date()<day or (prior and day<prior):
             raise ValueError("ambiguous_or_invalid_event_order")
         timestamp=None
         if daily_counts[day]>1 or "event_time" in e:
             if "event_time" not in e: raise ValueError("intraday_timestamp_required")
             timestamp=_time(e["event_time"])
-            if timestamp.date()!=day or timestamp>_time(e["available_at"]) or timestamp>now:
+            if timestamp.astimezone(market_tz).date()!=day or timestamp>_time(e["available_at"]) or timestamp>now:
                 raise ValueError("invalid_event_timestamp")
-            if prior==day and (prior_timestamp is None or timestamp<=prior_timestamp):
-                raise ValueError("ambiguous_intraday_order")
+            if prior_timestamp is not None and timestamp<=prior_timestamp:
+                raise ValueError("ambiguous_event_timestamp_order")
         seen.add(eid)
         prior=day
         prior_timestamp=timestamp
@@ -62,6 +64,9 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
         elif kind=="sell":
             settle=_day(e["settlement_date"],"settlement")
             if day not in days or settle not in days or days.index(settle)-days.index(day)!=2: raise ValueError("invalid_t_plus_two")
+            # Same-day record/sale ordering cannot establish custody at the record cutoff.
+            if any(a["symbol"]==symbol and a["record_date"]==day for a in entitlements.values()):
+                raise ValueError("ambiguous_record_date")
             # Conservative: do not dispose of lots with unresolved share entitlements.
             if any(a["symbol"]==symbol and a["kind"]!="dividend" and not a["closed"] for a in entitlements.values()): raise ValueError("pending_share_action")
             allocations=e["allocations"]
@@ -93,7 +98,7 @@ def replay_lot_events(*,events,sessions,assessment_time,initial_cash=None,openin
             if any(s["symbol"]==symbol and s["settlement"]>=day for s in realized): raise ValueError("ambiguous_record_date")
             if any(l["symbol"]==symbol and l["quantity"] and l["settled"]>=day for l in lots.values()): raise ValueError("unsettled_record_date_buy")
             if any(a["symbol"]==symbol and a["kind"]!="dividend" and not a["closed"] for a in entitlements.values()): raise ValueError("overlapping_share_actions")
-            entitlements[aid]=dict(symbol=symbol,kind=action,quantities={k:l["quantity"] for k,l in lots.items() if l["symbol"]==symbol and l["quantity"]},terms=e,closed=False,paid=False)
+            entitlements[aid]=dict(symbol=symbol,kind=action,record_date=day,quantities={k:l["quantity"] for k,l in lots.items() if l["symbol"]==symbol and l["quantity"]},terms=e,closed=False,paid=False)
         elif kind in ("rights_payment","credit"):
             a=entitlements[e["action_id"]]
             if a["symbol"]!=symbol or a["closed"]: raise ValueError("invalid_action_credit")

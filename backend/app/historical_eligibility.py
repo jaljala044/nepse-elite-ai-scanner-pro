@@ -198,14 +198,7 @@ def build_lifecycle_eligibility_manifest(
                     reasons.append("source_evidence_hash_or_id_missing")
                 else:
                     data_hashes.add(row["source_sha256"])
-                try:
-                    available = datetime.fromisoformat(str(row.get("available_at", "")).replace("Z", "+00:00"))
-                    if available.tzinfo is None or available.utcoffset() is None:
-                        raise ValueError
-                    if available > cutoff:
-                        reasons.append("lookahead_available_after_cutoff")
-                except ValueError:
-                    reasons.append("available_at_missing_or_invalid")
+                reasons.extend(_availability_reasons(row.get("available_at"), day, cutoff))
                 if not reasons:
                     traded_count += 1
             else:

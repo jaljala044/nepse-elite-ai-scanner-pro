@@ -92,6 +92,21 @@ class TestDashboardContract(unittest.TestCase):
         self.assertEqual(p["trade_ledger"][2]["outcome_status"],
                          "unresolved")
 
+    def test_censored_finite_return_is_excluded_from_metrics_and_groups(self):
+        trades = [
+            _trade(net_return_pct="10", exit_reason="target"),
+            _trade(symbol="BBB", net_return_pct="-10",
+                   exit_reason="censored", sector="INSURANCE"),
+        ]
+        p = bde.build_dashboard_payload(ledger=_ledger([], marks={}),
+                                        trades=trades)
+        self.assertEqual(p["completed_trades"], 1)
+        self.assertEqual(p["unresolved_trades"], 1)
+        self.assertAlmostEqual(p["win_rate_pct"], 100.0, places=6)
+        self.assertAlmostEqual(p["expectancy_pct"], 10.0, places=6)
+        self.assertNotIn("INSURANCE", p["by_sector"])
+        self.assertEqual(p["trade_ledger"][1]["outcome_status"], "unresolved")
+
     def test_unsettled_proceeds_visible(self):
         orders = [_order("u1", "BUY", 100, "500", "2026-01-05"),
                   _order("u2", "SELL", 50, "550", "2026-01-16")]  # last sess
@@ -114,7 +129,10 @@ class TestDashboardContract(unittest.TestCase):
         self.assertFalse(led["final_mark_certified"])
         # dashboard must not present certified equity silently
         self.assertEqual(p["data_coverage"]["equity_completeness"],
-                         "complete")  # equity obs exist; marks flagged in ledger
+                         "complete")  # numeric observations exist
+        self.assertEqual(p["data_coverage"]["valuation_completeness"],
+                         "incomplete")
+        self.assertEqual(p["data_coverage"]["unmarked_positions"], ["AAA"])
 
     def test_breakdown_groups(self):
         trades = [

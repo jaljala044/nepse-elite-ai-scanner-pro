@@ -86,6 +86,8 @@ class P158IntegrityFixTests(unittest.TestCase):
                 "canonical_metrics": {"net_profit": 100,
                                       "total_operating_income": 20},
                 "source_sha256": {"pdf": "donor-hash"},
+                "metric_provenance": {"total_operating_income": {
+                    "status": "extracted", "page": 2}},
                 "payload_path": "donor/payload.pdf",
                 "capture_id": "capture-donor",
             }
@@ -111,6 +113,9 @@ class P158IntegrityFixTests(unittest.TestCase):
             self.assertEqual(merged["canonical_metrics_artifacts"]
                              ["total_operating_income"]["capture_id"],
                              "capture-donor")
+            self.assertEqual(
+                merged["metric_provenance"]["total_operating_income"]
+                ["available_at"], "2026-12-03T00:00:00+00:00")
 
     def test_exact_numeric_variants_never_round_reported_values(self):
         variants = verifier.num_variants(1.23456)

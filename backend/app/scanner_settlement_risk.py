@@ -4,12 +4,15 @@ from datetime import date
 from .execution_constraints import settlement_date
 from .unified_portfolio_event_engine import _available
 from .corporate_action_trade_plan import _time
+from zoneinfo import ZoneInfo
 
 def review_locked_stop(*,entry_date,entry_price,stop,rows,sessions,assessment_time):
     entry,stop=Decimal(str(entry_price)),Decimal(str(stop))
     if not entry.is_finite() or not stop.is_finite() or not 0<stop<entry: raise ValueError("invalid_plan")
     days=list(sessions)
     if days!=sorted(set(days)) or entry_date not in days: raise ValueError("invalid_sessions")
+    now=_time(assessment_time)
+    as_of_market_date=now.astimezone(ZoneInfo("Asia/Kathmandu")).date()
     eligible=settlement_date(entry_date,days)
     base=dict(production_eligible=False,exit_fill=None,settlement_date=str(eligible) if eligible else None)
     if eligible is None: return dict(base,status="UNKNOWN")
@@ -17,6 +20,7 @@ def review_locked_stop(*,entry_date,entry_price,stop,rows,sessions,assessment_ti
     for r in rows:
         _available(r,_time(assessment_time),"bar")
         day=r["date"]
+        if day>as_of_market_date.isoformat(): raise ValueError("future_bar_session")
         if day in by_day or day not in days: raise ValueError("invalid_bar_date")
         low,close=Decimal(str(r["low"])),Decimal(str(r["close"]))
         if not low.is_finite() or not close.is_finite() or not 0<low<=close: raise ValueError("invalid_bar")

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import correction_impact as ci  # noqa: E402
 
-ROW = {"security_id": "1", "symbol": "AAA", "trade_date": "2026-01-05",
+ROW = {"security_id": "1", "generation": "gen-1", "symbol": "AAA", "trade_date": "2026-01-05",
        "affected_field": "open", "original_value": "100",
        "proposed_value": "98", "price_basis": "raw",
        "chronology_status": "session_verified",
@@ -76,6 +76,45 @@ class TestCorrectionImpact(unittest.TestCase):
         # independent: |98-100|=2, pct=-2%
         self.assertEqual(d["abs_delta"], "2")
         self.assertEqual(d["pct_delta"], "-2")
+
+    def test_security_and_generation_bindings_preserved(self):
+        path = self._write([ROW])
+        out = ci.load_correction_ledger(path)
+        self.assertEqual(out["records"][0]["security_id"], "1")
+        self.assertEqual(out["records"][0]["generation"], "gen-1")
+
+    def test_conflicting_proposals_have_no_selected_delta(self):
+        rows = [
+            _rec(original_value="100", proposed_value="101"),
+            _rec(original_value="100", proposed_value="102"),
+        ]
+        result = ci.impact_summary(rows)
+        cell = result["deltas"][0]
+        self.assertTrue(cell["conflicting_proposals"])
+        self.assertEqual(cell["proposed_value"], None)
+        self.assertEqual(cell["proposed_values"], ["101", "102"])
+        self.assertIsNone(cell["abs_delta"])
+        self.assertIsNone(cell["pct_delta"])
+
+    def test_identical_proposals_are_not_a_conflict(self):
+        result = ci.impact_summary([
+            _rec(original_value="100", proposed_value="101"),
+            _rec(original_value="100", proposed_value="101"),
+        ])
+        cell = result["deltas"][0]
+        self.assertFalse(cell["conflicting_proposals"])
+        self.assertEqual(cell["abs_delta"], "1")
+
+    def test_partial_ohlc_geometry_enforced(self):
+        self.assertEqual(ci._bar_geometry_ok({"low": "90", "high": "110",
+                                               "close": "100"}),
+                         (True, None))
+        self.assertEqual(ci._bar_geometry_ok({"low": "90", "high": "80"}),
+                         (False, "ohlc_geometry"))
+        self.assertEqual(ci._bar_geometry_ok({"low": "90", "close": "80"}),
+                         (False, "ohlc_geometry"))
+        self.assertEqual(ci._bar_geometry_ok({"open": "120", "high": "110"}),
+                         (False, "ohlc_geometry"))
 
     def test_non_proposed_status_rejected(self):
         bad = dict(ROW, admission_status="ADMITTED")
@@ -405,6 +444,15 @@ class TestStagedOnlyMode(unittest.TestCase):
         self.assertEqual(out["status"], "OK")
         self.assertEqual(len(out["records"]), 1)
         self.assertEqual(out["admitted_records"], 0)
+
+    def test_unreadable_correction_ledger_blocks_staged_mode(self):
+        out = ci.load_staged_corrections(
+            "/nonexistent/missing-ledger.csv",
+            excluded_keys_path=self._excl(),
+            expected_excluded_sha256=__import__("hashlib").sha256(
+                open(self._excl(), "rb").read()).hexdigest())
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertEqual(out["records"], [])
 
     def test_staged_key_set_equals_owner_package_1397(self):
         # exact equality with Agent-10's 1,397 staged keys — real

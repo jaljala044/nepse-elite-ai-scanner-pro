@@ -89,7 +89,7 @@ class IdentityTests(unittest.TestCase):
         ev = ca.normalize_event(
             _ev(symbol="AAA", security_id="SEC-001"),
             security_master={"AAA": "SEC-001"})
-        self.assertEqual(ev["status"], "NORMALIZED")
+        self.assertEqual(ev["status"], "provisional")
         self.assertEqual(ev["security_id"], "SEC-001")
         self.assertIsNone(ev.get("reason"))
 

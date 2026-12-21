@@ -79,11 +79,19 @@ class NormalizeTests(unittest.TestCase):
 
 
 class IdentityTests(unittest.TestCase):
-    def test_symbol_security_id_conflict_quarantined(self):
+    def test_symbol_security_id_conflict_quarantined_without_master(self):
         ev = ca.normalize_event(_ev(symbol="AAA", security_id="BBB"))
         self.assertEqual(ev["status"], "QUARANTINED")
         self.assertEqual(ev["reason"],
                          "identity_conflict_symbol_vs_security_id")
+
+    def test_security_master_matching_pair_is_authoritative(self):
+        ev = ca.normalize_event(
+            _ev(symbol="AAA", security_id="SEC-001"),
+            security_master={"AAA": "SEC-001"})
+        self.assertEqual(ev["status"], "NORMALIZED")
+        self.assertEqual(ev["security_id"], "SEC-001")
+        self.assertIsNone(ev.get("reason"))
 
     def test_security_master_resolves_identity(self):
         ev = ca.normalize_event(_ev(security_id=None),
@@ -96,6 +104,8 @@ class IdentityTests(unittest.TestCase):
             _ev(security_id="SEC-999"),
             security_master={"AAA": "SEC-001"})
         self.assertEqual(ev["status"], "QUARANTINED")
+
+
 
 
 class EventHistoryTests(unittest.TestCase):
@@ -127,6 +137,28 @@ class EventHistoryTests(unittest.TestCase):
                    evidence_id="ev-x")]
         h = ca.event_history("AAA", events=evs, decision_time=CUT)
         self.assertEqual(h["event_count"], 0)
+        self.assertEqual(h["unknown_availability_excluded"], 1)
+
+    def test_symbol_query_resolves_to_security_id(self):
+        evs = [_ev(symbol="AAA", security_id="SEC-001")]
+        h = ca.event_history("AAA", events=evs,
+                             security_master={"AAA": "SEC-001"},
+                             decision_time=CUT)
+        self.assertEqual(h["event_count"], 1)
+
+    def test_future_quarantined_event_is_excluded_from_pit_history(self):
+        h = ca.event_history(
+            "AAA", events=[_ev(available_at="2026-07-01T00:00:00Z",
+                               security_id="SEC-OTHER")],
+            decision_time=CUT)
+        self.assertEqual(h["event_count"], 0)
+        self.assertEqual(h["future_dated_excluded"], 1)
+
+    def test_announcement_does_not_substitute_for_availability(self):
+        ev = ca.normalize_event(_ev(available_at=None))
+        self.assertIsNone(ev["available_at"])
+        h = ca.event_history("AAA", events=[_ev(available_at=None)],
+                             decision_time=CUT)
         self.assertEqual(h["unknown_availability_excluded"], 1)
 
     def test_no_events_empty_history(self):
@@ -251,41 +283,29 @@ class CorrectionImpactTests(unittest.TestCase):
                          "no_bound_verified_corrections")
         self.assertEqual(r["corrections_rejected"], 1)
 
-    def test_unresolved_events_block(self):
+    def test_inline_values_never_authorize_correction_delta(self):
+        for correction in (self._corr(), self._corr(symbol="BBB"),
+                           self._corr(trade_date="2026-03-02")):
+            r = ca.correction_impact(
+                corrections=[correction],
+                trusted_source_sha256=[self.SRC],
+                events=[_ev()], symbol="AAA", session_date="2026-03-01",
+                decision_time=CUT)
+            self.assertEqual(r["status"], "NOT_COMPUTABLE")
+            self.assertEqual(r["reason"],
+                             "inline_corrections_unbound_to_verified_ledger")
+            self.assertEqual(r["corrections_accepted"], 0)
+            self.assertEqual(r["corrections_rejected"], 1)
+
+    def test_inline_correction_cannot_hide_unresolved_ca_event(self):
         r = ca.correction_impact(
             corrections=[self._corr()],
             trusted_source_sha256=[self.SRC],
             events=[_ev(status="provisional", effective_date=None)],
             decision_time=CUT)
         self.assertEqual(r["status"], "NOT_COMPUTABLE")
-        self.assertEqual(r["reason"], "unresolved_ca_events_present")
-
-    def test_verified_inputs_research_only(self):
-        r = ca.correction_impact(
-            corrections=[self._corr()],
-            trusted_source_sha256=[self.SRC],
-            events=[_ev()], symbol="aaa", decision_time=CUT)
-        self.assertEqual(r["status"], "RESEARCH_ONLY")
-        self.assertFalse(r["adjustment_applied"])
-        self.assertEqual(r["symbol"], "AAA")
-        self.assertEqual(r["corrections_accepted"], 1)
-
-    def test_symbol_binding_filters(self):
-        r = ca.correction_impact(
-            corrections=[self._corr(symbol="BBB")],
-            trusted_source_sha256=[self.SRC],
-            events=[_ev()], symbol="AAA", decision_time=CUT)
-        self.assertEqual(r["status"], "NOT_COMPUTABLE")
-        self.assertEqual(r["binding_skipped"], 1)
-
-    def test_session_binding_filters(self):
-        r = ca.correction_impact(
-            corrections=[self._corr(trade_date="2026-03-02")],
-            trusted_source_sha256=[self.SRC],
-            events=[_ev()], session_date="2026-03-01",
-            decision_time=CUT)
-        self.assertEqual(r["status"], "NOT_COMPUTABLE")
-        self.assertEqual(r["binding_skipped"], 1)
+        self.assertEqual(r["reason"],
+                         "inline_corrections_unbound_to_verified_ledger")
 
     def test_ledger_path_loads_engine_records(self, tmp=None):
         import json

@@ -361,9 +361,11 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                     raise ValueError("sell_exceeds_settled_holdings:" + trade["trade_id"])
                 old_qty = pos["quantity"]
                 average_cost = pos["cost_basis"] / old_qty if old_qty else 0.0
+                allocated_cost = average_cost * qty
                 pos["quantity"] -= qty
-                pos["cost_basis"] -= average_cost * qty
+                pos["cost_basis"] -= allocated_cost
                 proceeds = gross - trade["_fees"]
+                realized_pnl = proceeds - allocated_cost
                 if proceeds < 0:
                     raise ValueError("negative_sale_proceeds")
                 receivables += proceeds
@@ -371,7 +373,10 @@ def run_unified_portfolio_event_ledger(*, initial_cash, initial_holdings, trades
                                                           "trade_id": trade["trade_id"],
                                                           "symbol": symbol, "cash_delta": proceeds,
                                                           "source_id": trade["source_id"]})
-            executed_trades.append({"trade_id": trade["trade_id"], "signal_id": trade.get("signal_id"), "side": trade["side"], "symbol": symbol, "quantity": qty, "price": trade["_price"], "fees": trade["_fees"], "date": day.isoformat()})
+            executed = {"trade_id": trade["trade_id"], "signal_id": trade.get("signal_id"), "side": trade["side"], "symbol": symbol, "quantity": qty, "price": trade["_price"], "fees": trade["_fees"], "date": day.isoformat()}
+            if trade["side"] == "SELL":
+                executed.update(allocated_cost=allocated_cost, realized_pnl=realized_pnl)
+            executed_trades.append(executed)
             pending_events[trade["_settle"]].append({"type": "trade_settlement_audit",
                                                       "trade_id": trade["trade_id"], "symbol": symbol,
                                                       "side": trade["side"], "source_id": trade["source_id"]})

@@ -84,6 +84,19 @@ def make_pass_hash(password: str, iters: int = 200_000) -> str:
     return f"pbkdf2_sha256${iters}${salt.hex()}${digest.hex()}"
 
 
+def trusted_upstream_headers(incoming, *, subject: str, proxy_secret: str):
+    """Strip client-controlled identity/secret headers before injection."""
+    headers = {
+        k: v for k, v in incoming.items()
+        if k.lower() not in HOP_BY_HOP
+        and k.lower() not in {"authorization", "x-nepse-subject",
+                              "x-nepse-proxy-secret"}
+    }
+    headers["X-Nepse-Proxy-Secret"] = proxy_secret
+    headers["X-Nepse-Subject"] = subject
+    return headers
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "NepseOwnerStaging/1.0"
@@ -138,15 +151,10 @@ class Handler(BaseHTTPRequestHandler):
         upstream = os.environ.get("NEPSE_STAGING_UPSTREAM", "127.0.0.1:8000")
         host, _, port = upstream.partition(":")
         conn = http.client.HTTPConnection(host, int(port or 80), timeout=120)
-        headers = {
-            k: v for k, v in self.headers.items()
-            if k.lower() not in HOP_BY_HOP
-            and k.lower() not in {"authorization", "x-nepse-subject",
-                                  "x-nepse-proxy-secret"}
-        }
-        headers["X-Nepse-Proxy-Secret"] = os.environ["NEPSE_PROXY_SECRET"]
-        headers["X-Nepse-Subject"] = os.environ.get(
-            "NEPSE_STAGING_SUBJECT", "owner-review")
+        headers = trusted_upstream_headers(
+            self.headers,
+            subject=os.environ.get("NEPSE_STAGING_SUBJECT", "owner-review"),
+            proxy_secret=os.environ["NEPSE_PROXY_SECRET"])
         try:
             conn.request(self.command, self.path, body=body, headers=headers)
             resp = conn.getresponse()

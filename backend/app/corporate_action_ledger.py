@@ -291,8 +291,8 @@ def apply_corporate_actions(*, positions, cash, events,
                 ent_cost = (p["cost"] * Decimal(old_ent) / total
                             if total else Decimal(0))
                 pending_cost = p["cost"] - ent_cost
-                kept = (ent_cost * Decimal(whole) / Decimal(old_ent)
-                        if old_ent else Decimal(0))
+                kept = (ent_cost * Decimal(whole) / new_qty_d
+                        if new_qty_d else Decimal(0))
                 # pending shares keep their full basis untouched
                 p["cost"] = kept + pending_cost
             if cil:
@@ -387,10 +387,25 @@ def apply_corporate_actions(*, positions, cash, events,
                                  "reason":
                                  "fractional_entitlement_unpriced"})
                 continue
+            # Pending source shares cannot be assigned safely to the
+            # successor security without an explicit settlement mapping.
+            # Do not delete the source position or partially apply the merger.
+            if pend:
+                excluded.append({"action_id": ev.get("action_id"),
+                                 "reason": "merger_pending_holdings_unresolved"})
+                continue
             old_cost = p["cost"]
             del pos[sym]
-            tgt = pos.setdefault(new_sym, {"qty": 0, "cost": Decimal(0)})
-            tgt["qty"] += whole
+            tgt = pos.setdefault(new_sym, {
+                "qty": 0, "settled_qty": 0, "pending_qty": 0,
+                "cost": Decimal(0)})
+            target_pending = int(tgt.get("pending_qty") or 0)
+            target_settled = int(tgt.get("settled_qty")
+                                 if tgt.get("settled_qty") is not None
+                                 else int(tgt["qty"]) - target_pending)
+            tgt["qty"] = int(tgt["qty"]) + whole
+            tgt["settled_qty"] = target_settled + whole
+            tgt["pending_qty"] = target_pending
             tgt["cost"] += old_cost
             if cil:
                 cash_d += cil

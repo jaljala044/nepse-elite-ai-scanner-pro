@@ -17,7 +17,10 @@ from pathlib import Path
 
 
 def _day(value: str) -> date:
-    return date.fromisoformat(value)
+    parsed = date.fromisoformat(value)
+    if parsed.isoformat() != value:
+        raise ValueError(f"date must use canonical YYYY-MM-DD format: {value!r}")
+    return parsed
 
 
 def lifecycle_state(valid_from: str, evidence_status: str, day: date) -> str:
@@ -73,15 +76,23 @@ def _publish_create_only(destination: Path, fields: list[str], rows: list[dict[s
 def join(gap_csv: Path, lifecycle_csv: Path, calendar_csv: Path, out_csv: Path):
     lifecycle = _read_unique(lifecycle_csv, ("symbol",))
     calendar = _read_unique(calendar_csv, ("date",))
+    # Validate every supplied calendar key, not only dates that happen to join.
+    for (calendar_date,) in calendar:
+        _day(calendar_date)
+
     rows: list[dict[str, str]] = []
     counts: Counter[tuple[str, str]] = Counter()
     with gap_csv.open(newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
         if not reader.fieldnames or not {"symbol", "trade_date"} <= set(reader.fieldnames):
             raise ValueError(f"{gap_csv}: required columns symbol and trade_date are missing")
-        fields = list(reader.fieldnames) + [
+        derived_fields = [
             "lifecycle_state", "valid_from", "lifecycle_evidence_status", "session_status"
         ]
+        collisions = set(reader.fieldnames) & set(derived_fields)
+        if collisions:
+            raise ValueError(f"{gap_csv}: input already contains derived output columns {sorted(collisions)}")
+        fields = list(reader.fieldnames) + derived_fields
         seen_gaps: set[tuple[str, str]] = set()
         for row_number, row in enumerate(reader, start=2):
             symbol = (row.get("symbol") or "").strip()

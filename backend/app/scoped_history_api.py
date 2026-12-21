@@ -436,11 +436,20 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         blockers.extend(review["blockers"])
 
     coverage = dict(inputs["coverage"])
+    if review is None:
+        coverage_status = "lifecycle_unverified"
+    elif not inputs["scope"]["groups"]["verified_open"]:
+        coverage_status = "no_verified_open_sessions"
+    elif inputs["scope"]["groups"].get("unresolved"):
+        # Counts and ratios describe only verified sessions, not the full window.
+        coverage_status = "verified_open_subset"
+    else:
+        coverage_status = "classified"
     coverage.update({
         "in_window_expected_active_sessions": review.get("in_window_expected_active_sessions") if review else None,
         "in_window_classified_active_sessions": review.get("in_window_classified_active_sessions") if review else None,
         "in_window_classified_coverage": review.get("in_window_classified_coverage") if review else None,
-        "active_session_coverage_status": "classified" if review else "lifecycle_unverified",
+        "active_session_coverage_status": coverage_status,
     })
     review_candidate = bool(review and review["review_candidate"] and not blockers)
 

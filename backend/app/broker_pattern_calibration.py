@@ -2,6 +2,7 @@
 from .broker_pattern_outcomes import evaluate_broker_patterns
 from .corporate_action_trade_plan import _time
 from .unified_portfolio_event_engine import _day
+from zoneinfo import ZoneInfo
 
 def calibrate_broker_patterns(*, signals, price_rows_by_symbol, sessions,
                               assessment_time, test_start, horizon=5):
@@ -15,7 +16,7 @@ def calibrate_broker_patterns(*, signals, price_rows_by_symbol, sessions,
         sid=signal["signal_id"]
         if sid in seen: raise ValueError("duplicate_signal")
         seen.add(sid)
-        decision=_time(signal["decision_time"]).date()
+        decision=_time(signal["decision_time"]).astimezone(ZoneInfo("Asia/Kathmandu")).date()
         if decision>=boundary:
             test.append(signal)
         else:

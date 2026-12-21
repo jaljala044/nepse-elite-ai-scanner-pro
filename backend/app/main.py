@@ -1,3 +1,5 @@
+import duckdb
+import os
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -29,6 +31,7 @@ from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
+from .restricted_candidate_ingestion import integrity_report as restricted_integrity_report
 
 from .horizon_research_api import router as horizon_research_router
 from .chart_preferences_api import router as chart_preferences_router
@@ -413,6 +416,45 @@ def research_readiness():
         },
         "missing_evidence_policy": "UNKNOWN",
     }
+
+@app.get("/v1/research/restricted-candidates/status")
+def restricted_candidate_status(request: Request):
+    """Report restricted staging integrity without exposing candidate records.
+
+    Candidates are never admitted, certified or production-eligible, so this
+    endpoint intentionally returns counts and checks only, never price rows or
+    candidate payloads.
+    """
+    headers = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"}
+    try:
+        owner = principal(request)
+    except HTTPException as exc:
+        raise HTTPException(exc.status_code, exc.detail, headers=headers) from exc
+    admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
+    if owner not in admins:
+        raise HTTPException(403, "Administrator required", headers=headers)
+    path = Path(os.getenv(
+        "NEPSE_RESTRICTED_CANDIDATE_DB",
+        str(Path(__file__).resolve().parents[1] / "data" / "nepse-restricted-candidates.duckdb"),
+    )).expanduser()
+    try:
+        report = restricted_integrity_report(path)
+    except (OSError, ValueError, duckdb.Error) as exc:
+        raise HTTPException(503, "Restricted candidate staging unavailable", headers=headers) from exc
+    return JSONResponse(headers=headers, content={
+        "schema_version": 1,
+        "mode": "restricted_staging_only",
+        "production": "HOLD",
+        "ai_buy": "DISABLED",
+        "production_eligible": False,
+        "records_exposed": 0,
+        "rows_on_disk": report["rows_on_disk"],
+        "distinct_symbols": report["distinct_symbols"],
+        "certified": report["certified"],
+        "admitted": report["admitted"],
+        "checks": report["checks"],
+        "ok": report["ok"],
+    })
 
 @app.get("/v1/symbols")
 def symbols():
@@ -839,7 +881,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path == "/v1/chart-preferences"
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status"}
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

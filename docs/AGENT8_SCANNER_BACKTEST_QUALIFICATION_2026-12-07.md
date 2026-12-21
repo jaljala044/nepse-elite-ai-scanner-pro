@@ -173,7 +173,7 @@ appropriate date alignment. Missing inputs remain unavailable.
   stale-fixture failures; the Agent 8 qualification module passed 28/28 on
   that run. PR #717 fixture correction was later merged into the accepted
   integration base. PR #623 current head
-  `64b879bda1464a15f59952a143977e83f3e3d49a` now has 5/5 hosted workflow
+  `2073ac5f43ddcc85efdd2e0eb4c20b6d447ee6bb` now has 5/5 hosted workflow
   groups successful after the base retarget. Fresh CodeRabbit review and
   Agent 7's original 40-item independent acceptance remain outstanding.
 
@@ -210,10 +210,12 @@ cutoff-checked only when present. These limits are not promoted as
 end-to-end production guarantees.
 
 Current PR #623 head on 2026-12-21 is
-`64b879bda1464a15f59952a143977e83f3e3d49a`, based on
+`2073ac5f43ddcc85efdd2e0eb4c20b6d447ee6bb`, based on
 `agent9/final-application-integration` at
-`de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. Hosted PR workflows are
-5/5 SUCCESS on this exact head. The original Agent 7 40-item acceptance
+`de0a53ab998870b8b5c60f1ee7d0c6fb161bac7c`. Hosted PR workflows were 5/5 SUCCESS on parent head
+`64b879bda1464a15f59952a143977e83f3e3d49a`; the current documentation-only
+head `2073ac5f43ddcc85efdd2e0eb4c20b6d447ee6bb` requires its own exact-head
+workflow run. The original Agent 7 40-item acceptance
 and fresh CodeRabbit review are still pending; retain the 14/40 baseline.
 No real historical performance, data admission, BUY authorization or
 production deployment is established.

@@ -164,7 +164,8 @@ def load_excluded_geometry_keys(path, expected_sha256=None):
 
 
 def load_correction_ledger(path, excluded_keys_path=None,
-                           expected_excluded_sha256=None):
+                           expected_excluded_sha256=None,
+                           excluded_keys=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
@@ -179,8 +180,8 @@ def load_correction_ledger(path, excluded_keys_path=None,
     separately — the 1,397 staged corrections and the 21
     invalid-geometry experiments stay distinct populations.
     """
-    excluded, excl_err = (set(), None)
-    if excluded_keys_path:
+    excluded, excl_err = (set(excluded_keys), None) if excluded_keys is not None else (set(), None)
+    if excluded_keys is None and excluded_keys_path:
         excluded, excl_err = load_excluded_geometry_keys(
             excluded_keys_path,
             expected_sha256=expected_excluded_sha256)
@@ -245,8 +246,22 @@ def load_correction_ledger(path, excluded_keys_path=None,
         blockers = _restriction_blockers(r, field)
         if (sym, day, field) in excluded:
             blockers.append(EXCLUDED_GEOMETRY_BLOCKER)
+        security_id = r.get("security_id")
+        generation = r.get("generation")
+        if security_id is not None and (not isinstance(security_id, str)
+                                        or not security_id.strip()):
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": "security_id_malformed"})
+            continue
+        if generation is not None and (not isinstance(generation, str)
+                                       or not generation.strip()):
+            rejected.append({"row": i, "symbol": sym,
+                             "reason": "generation_malformed"})
+            continue
         records.append({
-            "symbol": sym, "trade_date": day, "field": field,
+            "symbol": sym, "security_id": security_id,
+            "generation": generation,
+            "trade_date": day, "field": field,
             "original_value": str(ov), "proposed_value": str(pv),
             "price_basis": r.get("price_basis"),
             "admission_status": status,
@@ -293,8 +308,8 @@ def load_correction_ledger(path, excluded_keys_path=None,
 
 def impact_summary(records):
     """Before/after deltas per (symbol, date, field) — research only.
-    Deltas are computed for replay-eligible proposals only;
-    inventory-only proposals are counted but never diffed."""
+    Conflicting proposals are reported without selecting a ledger-order
+    winner or emitting an arbitrary delta."""
     by_key, by_symbol, by_field = {}, {}, {}
     inventory_cells = set()
     for r in records or []:
@@ -302,25 +317,32 @@ def impact_summary(records):
         if r.get("replay_eligible") is not True:
             inventory_cells.add(k)
             continue
-        by_key.setdefault(k, {"original": r["original_value"],
-                              "proposed": r["proposed_value"],
-                              "count": 0})
-        by_key[k]["count"] += 1
+        cell = by_key.setdefault(k, {
+            "original_values": set(), "proposed_values": set(), "count": 0})
+        cell["original_values"].add(str(r["original_value"]))
+        cell["proposed_values"].add(str(r["proposed_value"]))
+        cell["count"] += 1
         by_symbol[r["symbol"]] = by_symbol.get(r["symbol"], 0) + 1
         by_field[r["field"]] = by_field.get(r["field"], 0) + 1
     deltas = []
-    for (sym, day, field), v in sorted(by_key.items()):
-        o, p = _d(v["original"]), _d(v["proposed"])
+    for (sym, day, field), values in sorted(by_key.items()):
+        originals = sorted(values["original_values"])
+        proposals = sorted(values["proposed_values"])
+        conflict = len(originals) != 1 or len(proposals) != 1
+        original = originals[0] if len(originals) == 1 else None
+        proposed = proposals[0] if len(proposals) == 1 else None
+        o, p = _d(original), _d(proposed)
         deltas.append({
             "symbol": sym, "trade_date": day, "field": field,
-            "original_value": v["original"],
-            "proposed_value": v["proposed"],
-            "abs_delta": _s(abs(p - o)) if o is not None
-            and p is not None else None,
-            "pct_delta": _s((p - o) / o * 100)
-            if o not in (None, Decimal(0)) and p is not None
-            else None,
-            "conflicting_proposals": v["count"] > 1})
+            "original_value": original,
+            "proposed_value": proposed,
+            "proposed_values": proposals,
+            "abs_delta": (_s(abs(p - o)) if not conflict and o is not None
+                          and p is not None else None),
+            "pct_delta": (_s((p - o) / o * 100)
+                          if not conflict and o not in (None, Decimal(0))
+                          and p is not None else None),
+            "conflicting_proposals": conflict})
     return {"label": "correction_impact_research_only",
             "distinct_cells": len(by_key),
             "inventory_only_cells": len(inventory_cells),
@@ -345,11 +367,19 @@ def _bar_geometry_ok(b):
     px = [vals[f] for f in PRICE_FIELDS if f in vals]
     if px and any(v <= 0 for v in px):
         return False, "nonpositive_price"
-    if {"open", "high", "low", "close"} <= set(vals):
-        o, h, l, c = (vals[f] for f in
-                      ("open", "high", "low", "close"))
-        if not (l <= o <= h and l <= c <= h):
-            return False, "ohlc_geometry"
+    # Enforce every available pairwise bound without requiring a
+    # complete candle. A partial bar cannot use missing fields to bypass
+    # a contradiction between the prices that are present.
+    if "low" in vals and "high" in vals and vals["low"] > vals["high"]:
+        return False, "ohlc_geometry"
+    if "low" in vals and "open" in vals and vals["low"] > vals["open"]:
+        return False, "ohlc_geometry"
+    if "open" in vals and "high" in vals and vals["open"] > vals["high"]:
+        return False, "ohlc_geometry"
+    if "low" in vals and "close" in vals and vals["low"] > vals["close"]:
+        return False, "ohlc_geometry"
+    if "close" in vals and "high" in vals and vals["close"] > vals["high"]:
+        return False, "ohlc_geometry"
     return True, None
 
 
@@ -410,7 +440,7 @@ def load_staged_corrections(ledger_path, excluded_keys_path,
                 "reason": "excluded_digest_required",
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
-    _, excl_err = load_excluded_geometry_keys(
+    verified_excluded, excl_err = load_excluded_geometry_keys(
         excluded_keys_path,
         expected_sha256=expected_excluded_sha256)
     if excl_err:
@@ -418,9 +448,14 @@ def load_staged_corrections(ledger_path, excluded_keys_path,
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
     out = load_correction_ledger(
-        ledger_path, excluded_keys_path=excluded_keys_path,
-        expected_excluded_sha256=expected_excluded_sha256)
-    staged = [r for r in out["replay_eligible"]]
+        ledger_path, excluded_keys=verified_excluded)
+    if any(str(row.get("reason", "")).startswith("ledger_unreadable:")
+           for row in out.get("rejected", [])):
+        return {"status": "BLOCKED", "reason": "ledger_unreadable",
+                "records": [], "key_set": set(),
+                "admitted_records": 0}
+    staged = [r for r in out.get("records", [])
+              if r.get("replay_eligible") is True]
     return {"status": "OK",
             "records": staged,
             "key_set": {(r["symbol"], r["trade_date"], r["field"])

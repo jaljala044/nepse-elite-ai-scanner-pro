@@ -43,6 +43,7 @@ def valid_ohlcv(row: dict[str, Any]) -> bool:
     return (
         min(open_, high, low, close) > 0
         and volume >= 0
+        and volume == volume.to_integral_value()
         and low <= min(open_, close)
         and max(open_, close) <= high
     )
@@ -71,10 +72,40 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
     if "MIT" not in license_text:
         raise ValueError("external source license must retain the MIT attribution")
     ledger_repositories = ledger.get("source_audit", {}).get("repositories", {})
-    external_lookup = {
-        (str(item.get("symbol", "")).upper(), str(item.get("date", ""))): item
-        for item in external_report.get("records", [])
-    }
+    external_lookup: dict[tuple[str, str], dict[str, Any]] = {}
+    duplicate_external_rows: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    ambiguous_external_keys: set[tuple[str, str]] = set()
+    for external_item in external_report.get("records", []):
+        key = (
+            str(external_item.get("symbol", "")).upper(),
+            str(external_item.get("date", "")),
+        )
+        if key in duplicate_external_rows:
+            duplicate_external_rows[key].append(external_item)
+        elif key in external_lookup:
+            ambiguous_external_keys.add(key)
+            duplicate_external_rows[key] = [external_lookup.pop(key), external_item]
+        else:
+            external_lookup[key] = external_item
+
+    # The producer may represent multiple raw CSV rows in one ambiguity
+    # record rather than emit repeated report records.
+    for key, record in list(external_lookup.items()):
+        if record.get("external_status") == "duplicate_symbol_rows":
+            ambiguous_external_keys.add(key)
+            duplicate_external_rows[key] = [external_lookup.pop(key)]
+    for key, reports in duplicate_external_rows.items():
+        evidence = []
+        for report in reports:
+            embedded = report.get("duplicate_external_rows")
+            if (report.get("external_status") == "duplicate_symbol_rows"
+                    and isinstance(embedded, list) and embedded):
+                # Keep the raw rows and their report-level source provenance.
+                evidence.extend({**report, "duplicate_external_rows": None,
+                                 "external_row": row} for row in embedded)
+            else:
+                evidence.append(report)
+        duplicate_external_rows[key] = evidence
 
     candidates: list[dict[str, Any]] = []
     unresolved: list[dict[str, Any]] = []
@@ -90,7 +121,16 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
         key = (symbol, day)
         external = external_lookup.get(key)
         reason = ""
-        if external is None:
+        source_commit_pin = item.get("source_commit_sha")
+        source_file_pin = item.get("source_file_sha256")
+        if key in ambiguous_external_keys:
+            reason = "external_crosscheck_duplicate_symbol_date_ambiguous"
+        elif (not isinstance(source_commit_pin, str)
+                or not re.fullmatch(r"[0-9a-f]{40}", source_commit_pin)
+                or not isinstance(source_file_pin, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", source_file_pin)):
+            reason = "source_commit_or_file_hash_pin_missing_or_invalid"
+        elif external is None:
             reason = "external_crosscheck_record_missing"
         elif external.get("external_status") != "matched_symbol" or not isinstance(external.get("external_row"), dict):
             reason = str(external.get("classification") or external.get("external_status") or "external_row_unavailable")
@@ -121,6 +161,8 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
                 "source_path": item.get("source_path"),
                 "source_file_sha256": item.get("source_file_sha256"),
                 "source_csv_line": item.get("source_csv_line"),
+                "external_duplicate_rows": duplicate_external_rows.get(key, []),
+                "external_duplicate_row_count": len(duplicate_external_rows.get(key, [])),
             })
             continue
 
@@ -179,6 +221,8 @@ def build_overlay(ledger: dict[str, Any], external_report: dict[str, Any]) -> di
             "invalid_source_rows": len(invalid_records),
             "candidate_rows": len(candidates),
             "unresolved_rows": len(unresolved),
+            "external_duplicate_symbol_dates": len(ambiguous_external_keys),
+            "external_duplicate_rows": sum(len(rows) for rows in duplicate_external_rows.values()),
             "candidate_status_counts": dict(sorted(statuses.items())),
         },
         "candidates": candidates,
@@ -198,7 +242,6 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
     overlay = build_overlay(ledger, external)
     json_path.parent.mkdir(parents=True, exist_ok=True)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     fields = [
         "exception_id", "symbol", "trade_date", "candidate_status",
         "source_repository", "source_commit_sha", "source_path", "source_file_sha256",
@@ -207,6 +250,12 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
         "volume", "changed_fields", "canonical_promotion_allowed",
         "training_use_allowed", "production_use_allowed",
     ]
+    if json_path.resolve() == csv_path.resolve():
+        raise ValueError("overlay JSON and CSV output paths must differ")
+    if json_path.resolve() in {ledger_path.resolve(), external_path.resolve()} or csv_path.resolve() in {ledger_path.resolve(), external_path.resolve()}:
+        raise ValueError("overlay outputs must not replace evidence inputs")
+    # A previous JSON receipt cannot remain visible while its CSV is replaced.
+    json_path.unlink(missing_ok=True)
     with csv_path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
@@ -225,6 +274,8 @@ def write_overlay(ledger_path: Path, external_path: Path, json_path: Path, csv_p
                 "canonical_promotion_allowed": "false", "training_use_allowed": "false",
                 "production_use_allowed": "false",
             })
+    # Publish the JSON sidecar only after the CSV is fully written.
+    json_path.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return overlay
 
 

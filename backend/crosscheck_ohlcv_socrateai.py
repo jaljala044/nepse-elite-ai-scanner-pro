@@ -65,6 +65,7 @@ def unmatched_classification(status: str) -> str:
         "download_error": "external_download_error",
         "not_published": "external_file_not_published",
         "symbol_not_in_external_file": "symbol_not_in_external_file",
+        "duplicate_symbol_rows": "external_duplicate_symbol_ambiguous",
     }.get(status, "unclassified_external_status")
 
 
@@ -144,16 +145,26 @@ def _fetch_external_day(
     )
     response = _get(client, url)
     if response.status_code == 404:
-        return {"date": day, "status": "not_published", "rows": {}, "url": url}
+        return {"date": day, "status": "not_published", "rows": {}, "duplicate_symbols": [], "url": url}
     content = response.content
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     rows = {}
+    duplicate_rows: dict[str, list[dict[str, Any]]] = {}
     for row in reader:
         symbol = str(row.get("symbol") or "").strip().upper()
-        if symbol:
-            rows[symbol] = {field: row.get(field) for field in FIELDS}
+        if not symbol:
+            continue
+        evidence_row = {field: row.get(field) for field in FIELDS}
+        if symbol in duplicate_rows:
+            duplicate_rows[symbol].append(evidence_row)
+        elif symbol in rows:
+            duplicate_rows[symbol] = [rows.pop(symbol), evidence_row]
+        else:
+            rows[symbol] = evidence_row
     return {
         "date": day, "status": "downloaded", "rows": rows,
+        "duplicate_rows": duplicate_rows,
+        "duplicate_symbols": sorted(duplicate_rows),
         "sha256": hashlib.sha256(content).hexdigest(),
         "bytes": len(content), "url": url,
     }
@@ -196,6 +207,15 @@ def crosscheck(
         elif external_day["status"] == "not_published":
             record = {**item, "external_status": "not_published",
                       "classification": unmatched_classification("not_published"), "source_comparisons": {}}
+        elif symbol in external_day.get("duplicate_symbols", []):
+            duplicate_rows = external_day.get("duplicate_rows", {}).get(symbol, [])
+            record = {
+                **item, "external_status": "duplicate_symbol_rows",
+                "classification": unmatched_classification("duplicate_symbol_rows"),
+                "duplicate_external_rows": duplicate_rows,
+                "duplicate_external_row_count": len(duplicate_rows),
+                "source_comparisons": {},
+            }
         elif symbol not in external_day["rows"]:
             record = {**item, "external_status": "symbol_not_in_external_file",
                       "classification": unmatched_classification("symbol_not_in_external_file"), "source_comparisons": {}}

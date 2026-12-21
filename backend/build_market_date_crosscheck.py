@@ -11,6 +11,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,7 +19,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -39,7 +40,13 @@ def index_path_date(path: str) -> str | None:
 
 
 def _get(client: httpx.Client, url: str) -> httpx.Response:
-    response = client.get(url)
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    parsed = urlsplit(url)
+    if token and parsed.scheme == "https" and parsed.netloc == "api.github.com":
+        # Scope the credential to the API origin; never forward it on redirects.
+        response = client.get(url, headers={"Authorization": f"Bearer {token}"}, follow_redirects=False)
+    else:
+        response = client.get(url)
     response.raise_for_status()
     return response
 

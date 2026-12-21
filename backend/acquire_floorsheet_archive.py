@@ -17,6 +17,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 DATE_RE = re.compile(r"(?P<date>\d{4}-\d{2}-\d{2})\.csv$", re.I)
 GITHUB_API = "https://api.github.com"
@@ -46,6 +47,11 @@ def request_json(url: str) -> dict[str, Any]:
             "User-Agent": "nepse-archive-auditor/1.0",
         },
     )
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    parsed = urlsplit(url)
+    if token and parsed.scheme == "https" and parsed.netloc == "api.github.com":
+        # Unredirected headers are not copied by urllib's redirect handler.
+        req.add_unredirected_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(req, timeout=60) as response:
         return json.loads(response.read().decode("utf-8"))
 

@@ -213,6 +213,24 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.assertIn("AAA", d["symbols"])
         self.assertGreater(d["record_count"], 0)
 
+        # Activation cutoff is durable, not only an in-memory cache filter.
+        import duckdb
+        con = duckdb.connect(str(self.db), read_only=True)
+        try:
+            persisted_cutoff = con.execute(
+                "SELECT decision_cutoff_utc FROM generation_state "
+                "WHERE generation_id=?", [gen]).fetchone()[0]
+        finally:
+            con.close()
+        self.assertIsNotNone(persisted_cutoff)
+        from app import storage
+        storage.GENERATION_DATA.pop(gen, None)
+        restarted = self.client.get(
+            f"/v1/research/consumer/data/{gen}",
+            headers=_headers("consumer:status")).json()
+        self.assertEqual(restarted["status"], "ok")
+        self.assertEqual(restarted["record_count"], d["record_count"])
+
         ds = self.client.get(
             f"/v1/research/consumer/data/{gen}",
             params={"symbol": "AAA"},

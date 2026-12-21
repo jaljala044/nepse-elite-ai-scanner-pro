@@ -27,10 +27,10 @@
   "metric_level_unit_maps_present": 0,
   "metric_level_unit_maps_missing": 300,
   "interpretation": {
-    "statement_unit": "Source-declared Rs. '000 bound to a source class and SHA-256 lineage.",
-    "normalization_factor": "Exposed as recorded; not reapplied by dashboard.",
+    "statement_unit": "Stored Rs. '000 labels counted on observations; the counts do not prove that each source declared this unit. The 260 republisher observations lack a declared normalization factor and remain unresolved. The 40 official-filing observations also lack metric-level unit maps.",
+    "normalization_factor": "Recorded normalization metadata only: 40 observations have explicit factors (26 at 1, 10 at 100, 4 at 1000); 260 republisher observations have no factor. The dashboard does not reapply these factors. Missing factors do not establish source-unit semantics.",
     "metric_level_units": "No per-metric unit map exists in these 300 fundamental records; no units are inferred from metric names.",
-    "provenance": "Manifest-bound store integrity is not independent source authentication."
+    "provenance": "Manifest-bound store integrity is not independent source authentication; stored unit labels and parser-assigned defaults are not treated as verified source declarations."
   },
-  "status": "SOURCE_STATEMENT_UNIT_AND_SCALE_METADATA_VERIFIED; METRIC_LEVEL_UNIT_MAPPING_UNAVAILABLE"
+  "status": "STORED_UNIT_LABELS_COUNTED; SOURCE_UNIT_DECLARATION_UNVERIFIED; METRIC_LEVEL_UNIT_MAPPING_UNAVAILABLE"
 }

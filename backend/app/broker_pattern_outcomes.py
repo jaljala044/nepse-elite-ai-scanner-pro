@@ -1,12 +1,15 @@
 """Descriptive forward returns, not executable strategy backtests."""
 from collections import defaultdict
+from zoneinfo import ZoneInfo
 from .corporate_action_trade_plan import _time, _number
 from .unified_portfolio_event_engine import _available, _day
 
 def evaluate_broker_patterns(*, signals, price_rows_by_symbol, sessions, assessment_time, horizon=5):
     now=_time(assessment_time)
+    market_tz=ZoneInfo("Asia/Kathmandu")
+    as_of_market_date=now.astimezone(market_tz).date()
     days=[_day(d,"session") for d in sessions]
-    if not days or days!=sorted(set(days)) or days[-1]>now.date() or type(horizon) is not int or horizon<1:
+    if not days or days!=sorted(set(days)) or days[-1]>as_of_market_date or type(horizon) is not int or horizon<1:
         raise ValueError("invalid_calendar_or_horizon")
     bars={}
     for symbol,rows in price_rows_by_symbol.items():
@@ -14,7 +17,7 @@ def evaluate_broker_patterns(*, signals, price_rows_by_symbol, sessions, assessm
         for row in rows:
             _available(row,now,"price")
             day=_day(row["date"],"price_date")
-            if day in lookup or day not in days or _time(row["available_at"]).date()<day:
+            if day in lookup or day not in days or _time(row["available_at"]).astimezone(market_tz).date()<day:
                 raise ValueError("invalid_price_date")
             lookup[day]=row
         bars[symbol]=lookup
@@ -32,7 +35,7 @@ def evaluate_broker_patterns(*, signals, price_rows_by_symbol, sessions, assessm
         kind=s["pattern"]
         if kind not in ("ACCUMULATION_PATTERN","DISTRIBUTION_PATTERN"):
             raise ValueError("unsupported_pattern")
-        future=[d for d in days if d>decision.date()]
+        future=[d for d in days if d>decision.astimezone(market_tz).date()]
         lookup=bars.get(s["symbol"],{})
         result=dict(signal_id=sid,pattern=kind,status="UNKNOWN",forward_return=None)
         if len(future)>horizon:

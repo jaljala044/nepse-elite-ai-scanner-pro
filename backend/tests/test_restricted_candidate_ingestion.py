@@ -44,6 +44,12 @@ def _row(index: int, **overrides):
     return base
 
 
+STATUS_PATH = "/v1/research/restricted-candidates/status"
+STATUS_SECRET = "synthetic-test-proxy-secret-at-least-32-bytes"
+STATUS_ENV = {"NEPSE_PROXY_SECRET": STATUS_SECRET, "NEPSE_ADMIN_SUBJECTS": "status-admin"}
+STATUS_HEADERS = {"x-nepse-proxy-secret": STATUS_SECRET, "x-nepse-subject": "status-admin"}
+
+
 class RestrictedCandidateIngestionTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -260,16 +266,41 @@ class RestrictedCandidateIngestionTests(unittest.TestCase):
         self.assertNotEqual(candidate_id(first), candidate_id(second))
         self.assertEqual(len(candidate_id(first)), 64)
 
+    def test_status_endpoint_rejects_unauthorized_before_database_access(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        for mode in ("", "private"):
+            with self.subTest(mode=mode), patch.dict("os.environ", {
+                **STATUS_ENV, "NEPSE_DEPLOYMENT_MODE": mode,
+            }), patch("app.main.restricted_integrity_report") as integrity:
+                with TestClient(app) as client:
+                    for headers, expected in (
+                        ({}, 401),
+                        ({"x-nepse-subject": "status-admin"}, 401),
+                        ({**STATUS_HEADERS, "x-nepse-proxy-secret": "wrong"}, 401),
+                        ({**STATUS_HEADERS, "x-nepse-subject": "ordinary-user"}, 403),
+                    ):
+                        response = client.get(STATUS_PATH, headers=headers)
+                        self.assertEqual(response.status_code, expected)
+                        self.assertIn("no-store", response.headers["cache-control"])
+                    with patch.dict("os.environ", {"NEPSE_ADMIN_SUBJECTS": ""}):
+                        response = client.get(STATUS_PATH, headers=STATUS_HEADERS)
+                        self.assertEqual(response.status_code, 403)
+                        self.assertIn("no-store", response.headers["cache-control"])
+                integrity.assert_not_called()
+
     def test_status_endpoint_exposes_counts_only(self):
         from unittest.mock import patch
         from fastapi.testclient import TestClient
         from app.main import app
 
         self.run_import()
-        with patch.dict("os.environ", {"NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
+        with patch.dict("os.environ", {**STATUS_ENV, "NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
             with TestClient(app) as client:
-                response = client.get("/v1/research/restricted-candidates/status")
+                response = client.get(STATUS_PATH, headers=STATUS_HEADERS)
         self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["cache-control"])
         body = response.json()
         self.assertEqual(body["mode"], "restricted_staging_only")
         self.assertEqual(body["production"], "HOLD")
@@ -390,10 +421,11 @@ class RestrictedCandidateIngestionTests(unittest.TestCase):
         from fastapi.testclient import TestClient
         from app.main import app
 
-        with patch.dict("os.environ", {"NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
+        with patch.dict("os.environ", {**STATUS_ENV, "NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
             with TestClient(app) as client:
-                response = client.get("/v1/research/restricted-candidates/status")
+                response = client.get(STATUS_PATH, headers=STATUS_HEADERS)
         self.assertEqual(response.status_code, 503)
+        self.assertIn("no-store", response.headers["cache-control"])
         self.assertNotIn("candidate_id", response.text)
 
     def test_atomic_rollback_when_insert_fails_mid_batch(self):
@@ -492,9 +524,9 @@ class RestrictedCandidateIngestionTests(unittest.TestCase):
         from app.main import app
 
         self.run_import()
-        with patch.dict("os.environ", {"NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
+        with patch.dict("os.environ", {**STATUS_ENV, "NEPSE_RESTRICTED_CANDIDATE_DB": str(self.target)}):
             with TestClient(app) as client:
-                body = client.get("/v1/research/restricted-candidates/status").json()
+                body = client.get(STATUS_PATH, headers=STATUS_HEADERS).json()
         serialized = json.dumps(body)
         for candidate in self.rows:
             self.assertNotIn(candidate["floorsheet_source_sha256"], serialized)

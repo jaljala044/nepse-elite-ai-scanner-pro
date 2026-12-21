@@ -417,13 +417,21 @@ def research_readiness():
     }
 
 @app.get("/v1/research/restricted-candidates/status")
-def restricted_candidate_status():
+def restricted_candidate_status(request: Request):
     """Report restricted staging integrity without exposing candidate records.
 
     Candidates are never admitted, certified or production-eligible, so this
     endpoint intentionally returns counts and checks only, never price rows or
     candidate payloads.
     """
+    headers = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"}
+    try:
+        owner = principal(request)
+    except HTTPException as exc:
+        raise HTTPException(exc.status_code, exc.detail, headers=headers) from exc
+    admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
+    if owner not in admins:
+        raise HTTPException(403, "Administrator required", headers=headers)
     path = Path(os.getenv(
         "NEPSE_RESTRICTED_CANDIDATE_DB",
         str(Path(__file__).resolve().parents[1] / "data" / "nepse-restricted-candidates.duckdb"),
@@ -431,8 +439,8 @@ def restricted_candidate_status():
     try:
         report = restricted_integrity_report(path)
     except (OSError, ValueError, duckdb.Error) as exc:
-        raise HTTPException(503, "Restricted candidate staging unavailable") from exc
-    return {
+        raise HTTPException(503, "Restricted candidate staging unavailable", headers=headers) from exc
+    return JSONResponse(headers=headers, content={
         "schema_version": 1,
         "mode": "restricted_staging_only",
         "production": "HOLD",
@@ -445,7 +453,7 @@ def restricted_candidate_status():
         "admitted": report["admitted"],
         "checks": report["checks"],
         "ok": report["ok"],
-    }
+    })
 
 @app.get("/v1/symbols")
 def symbols():
@@ -816,7 +824,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path == "/v1/chart-preferences"
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status"}
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"

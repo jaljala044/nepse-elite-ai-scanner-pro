@@ -74,7 +74,11 @@ python3 import_restricted_candidates.py \
 
 Add `--verify-only` to recompute integrity without importing.
 
-Read-only API status: `GET /v1/research/restricted-candidates/status`
+Read-only administrator API status: `GET /v1/research/restricted-candidates/status`.
+Requires the existing trusted reverse-proxy identity and membership in
+`NEPSE_ADMIN_SUBJECTS` in every deployment mode. Anonymous and non-admin
+requests are rejected before opening the staging database; all responses
+are private/no-store.
 (configure `NEPSE_RESTRICTED_CANDIDATE_DB`; defaults to the staged database in
 `backend/data`). It returns `production: HOLD`, `ai_buy: DISABLED`,
 `production_eligible: false` and `records_exposed: 0`.

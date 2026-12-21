@@ -377,8 +377,14 @@ def financial_symbols() -> dict[str, Any]:
         return {"schema": "nepse-financial-symbols/1",
                 "research_only": True, "production_eligible": False,
                 "symbols": _unavailable("fundamentals_store_missing")}
-    reviews = _load_reviews()
-    q, c, _ = _quarantine_counts()
+    try:
+        reviews = _load_reviews()
+        q, c, _ = _quarantine_counts()
+    except FinancialDashboardIntegrityError as exc:
+        return {"schema": "nepse-financial-symbols/1",
+                "research_only": True, "production_eligible": False,
+                "symbols": _unavailable(f"auxiliary_integrity_{exc}"),
+                "manifest_verification": _manifest_verification()}
     syms = set()
     try:
         for rt in ("fundamental_observation", "valuation"):
@@ -456,18 +462,26 @@ def financial_overview(symbol: str, as_of: str | None = None
         base["review"] = _unavailable("not_evaluated")
         base["manifest_verification"] = _manifest_verification()
         return base
-    reviews = _load_reviews()
-    q, c, qsummary = _quarantine_counts()
+    auxiliary_error = None
+    try:
+        reviews = _load_reviews(as_of)
+        q, c, qsummary = _quarantine_counts()
+    except FinancialDashboardIntegrityError as exc:
+        reviews, q, c, qsummary = {}, {}, {}, {}
+        auxiliary_error = f"auxiliary_integrity_{exc}"
     base.update({
         "manifest_verification": _manifest_verification(),
         "fundamentals": _fundamentals_view(fund_rec),
         "valuation": _valuation_view(val_rec),
-        "review": reviews.get(sym) or _unavailable("no_review_record"),
-        "quarantine": {
+        "review": (_unavailable(auxiliary_error) if auxiliary_error
+                   else reviews.get(sym) or _unavailable(
+                       "review_not_available_as_of" if as_of and not reviews
+                       else "no_review_record")),
+        "quarantine": (_unavailable(auxiliary_error) if auxiliary_error else {
             "status": "OK",
             "quarantined_metrics": q.get(sym, 0),
             "prior_conflicts": c.get(sym, 0),
             "dataset": qsummary,
-        },
+        }),
     })
     return base

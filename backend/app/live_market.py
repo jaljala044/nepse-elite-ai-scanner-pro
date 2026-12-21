@@ -51,6 +51,7 @@ MIN_REFRESH_INTERVAL = 30.0
 
 _cache: dict[str, tuple[float, object]] = {}
 _errors: dict[str, str] = {}
+_assembly_guard = threading.RLock()
 _provenance: dict[str, dict] = {}
 _last_refresh_attempt = 0.0
 
@@ -168,20 +169,22 @@ def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
                     (proc.stderr or b"").decode()[:160] or f"curl rc={proc.returncode}")
             raw = proc.stdout
             payload = json.loads(raw.decode("utf-8"))
-            _cache[path] = (now, payload)
-            _neg_cache.pop(path, None)
-            _provenance[path] = {
-                "sha256": hashlib.sha256(raw).hexdigest(),
-                "retrieved_at_utc": datetime.now(timezone.utc)
-                .isoformat(timespec="seconds"),
-                "bytes": len(raw)}
-            _errors.pop(path, None)
+            with _assembly_guard:
+                _cache[path] = (now, payload)
+                _neg_cache.pop(path, None)
+                _provenance[path] = {
+                    "sha256": hashlib.sha256(raw).hexdigest(),
+                    "retrieved_at_utc": datetime.now(timezone.utc)
+                    .isoformat(timespec="seconds"),
+                    "bytes": len(raw)}
+                _errors.pop(path, None)
             return payload, None, 0.0
         except Exception as exc:  # noqa: BLE001 - report, keep serving cache
             err = f"{type(exc).__name__}: {exc}"[:200]
-            _errors[path] = err
-            if ttl > 0:
-                _neg_cache[path] = (now, err)
+            with _assembly_guard:
+                _errors[path] = err
+                if ttl > 0:
+                    _neg_cache[path] = (now, err)
             if stale is not None:
                 return stale[1], err, now - stale[0]
             return None, err, -1.0
@@ -432,34 +435,65 @@ _ASSEMBLY_PATHS = (
     "market/live.json", "market/supply_demand.json",
 )
 
-# Assembled-payload memo (QA-A9-02 T11): every input to live_market()
-# comes from the TTL cache, so the assembled dict can only change when
-# a constituent cache entry is refetched (timestamp moves) or an error
-# state appears/disappears. The key captures exactly that — freshness
-# granularity is unchanged (still per-path TTL). Single slot; the
-# payload is never mutated after assembly.
+# Versioned assembled-payload memo. The guard makes the cache timestamp
+# snapshot and the payload/body slot one atomic identity; a concurrent
+# refetch can never pair old values with a new key or serialized body.
 _live_assembly: dict = {"key": None, "payload": None, "body": None}
 
 
 def _assembly_key() -> tuple:
     monthly = f"indices/monthly/{_npt_now().strftime('%Y-%m')}.json"
-    return tuple((p, _cache.get(p, (0.0, None))[0], _errors.get(p))
-                 for p in _ASSEMBLY_PATHS + (monthly,))
+    source_key = tuple((p, _cache.get(p, (0.0, None))[0], _errors.get(p))
+                       for p in _ASSEMBLY_PATHS + (monthly,))
+    # Freshness ages are time-dependent even when source bytes are unchanged.
+    return source_key + (("freshness_bucket", int(_npt_now().timestamp() // 30)),)
+
+
+def _inputs_match_cache(payloads, monthly) -> bool:
+    names = ("market/summary.json", "market/indices.json",
+             "market/sector_indices.json", "market/top_stocks.json",
+             "market/live.json", "market/supply_demand.json")
+    with _assembly_guard:
+        for name, payload in zip(names, payloads):
+            cached = _cache.get(name)
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if cached is not None and data is not cached[1]:
+                return False
+            if cached is None and data is not None:
+                return False
+        month_path = f"indices/monthly/{_npt_now().strftime('%Y-%m')}.json"
+        cached_month = _cache.get(month_path)
+        if cached_month is not None and monthly is not cached_month[1]:
+            return False
+        if cached_month is None and monthly is not None:
+            return False
+    return True
 
 
 def live_market() -> dict:
     """Dashboard payload: summary, indices, sectors, breadth, top lists."""
-    summary = _payload("summary.json")
-    indices = _payload("indices.json")
-    sectors = _payload("sector_indices.json")
-    tops = _payload("top_stocks.json")
-    live = _payload("live.json")
-    supply = _payload("supply_demand.json")
-    monthly = _monthly_indices()
-
-    key = _assembly_key()
-    if _live_assembly["key"] == key and _live_assembly["payload"] is not None:
-        return _live_assembly["payload"]
+    payloads = None
+    monthly = None
+    key = None
+    for _attempt in range(3):
+        payloads = (
+            _payload("summary.json"), _payload("indices.json"),
+            _payload("sector_indices.json"), _payload("top_stocks.json"),
+            _payload("live.json"), _payload("supply_demand.json"))
+        monthly = _monthly_indices()
+        if not _inputs_match_cache(payloads, monthly):
+            continue
+        with _assembly_guard:
+            key = _assembly_key()
+            if (_live_assembly["key"] == key
+                    and _live_assembly["payload"] is not None):
+                return _live_assembly["payload"]
+        break
+    if payloads is None:
+        payloads = tuple(_payload(name) for name in (
+            "summary.json", "indices.json", "sector_indices.json",
+            "top_stocks.json", "live.json", "supply_demand.json"))
+    summary, indices, sectors, tops, live, supply = payloads
 
     # Validate index arithmetic on every returned row.
     if indices.get("status") == "ok" and isinstance(indices.get("data"), list):
@@ -524,9 +558,10 @@ def live_market() -> dict:
         # itself is reported by the `freshness` block per symbol.
         "generated_at_npt": _npt_now().isoformat(timespec="seconds"),
     }
-    _live_assembly["key"] = key
-    _live_assembly["payload"] = result
-    _live_assembly["body"] = None
+    with _assembly_guard:
+        # Do not publish a memo if any constituent changed during assembly.
+        if key is not None and _assembly_key() == key:
+            _live_assembly.update({"key": key, "payload": result, "body": None})
     return result
 
 
@@ -538,15 +573,23 @@ def live_market_response():
     once per request. Falls back to the plain dict if serialization
     fails (e.g. non-finite upstream floats)."""
     payload = live_market()
-    body = _live_assembly["body"]
+    with _assembly_guard:
+        # Serialize/cache only on the exact entry that supplied this payload.
+        if _live_assembly["payload"] is not payload:
+            body = None
+        else:
+            body = _live_assembly["body"]
+            if body is None:
+                try:
+                    body = json.dumps(payload, ensure_ascii=False,
+                                      allow_nan=False,
+                                      separators=(",", ":")).encode("utf-8")
+                except (ValueError, TypeError, OverflowError):
+                    return payload
+                if _live_assembly["payload"] is payload:
+                    _live_assembly["body"] = body
     if body is None:
-        try:
-            body = json.dumps(payload, ensure_ascii=False,
-                              allow_nan=False,
-                              separators=(",", ":")).encode("utf-8")
-        except (ValueError, TypeError, OverflowError):
-            return payload
-        _live_assembly["body"] = body
+        return payload
     from fastapi.responses import Response
     return Response(content=body, media_type="application/json")
 

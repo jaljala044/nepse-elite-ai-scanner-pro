@@ -15,3 +15,11 @@ class BridgeTests(unittest.TestCase):
         self.assertIn("ACCUMULATION_PATTERN",r["histories"][0]["observations"][-1]["flags"])
         args["daily_inputs"]=inputs[::2]
         self.assertEqual(review_cohort(**args)["histories"][0]["latest_streak"],1)
+
+    def test_cohort_freeze_uses_nepal_local_date(self):
+        days=["2026-11-16","2026-11-17","2026-11-18"]
+        selection=dict(symbol="API",broker_numbers=[1],status="verified",
+            source_id="synthetic-selection",available_at="2026-11-15T18:45:00Z")
+        with self.assertRaisesRegex(ValueError,"cohort_not_frozen_before_window"):
+            review_cohort(symbol="API",sessions=days,selection=selection,
+                          daily_inputs=[],decision_time="2026-11-19T17:00:00+05:45")

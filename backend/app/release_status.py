@@ -269,8 +269,9 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                     best = v
             if best is not None:
                 out["latest_loaded_session"] = str(best)
-                if out["latest_certified_session"] == UNKNOWN:
-                    out["latest_certified_session"] = str(best)
+            # Do not promote a loaded producer session into the legacy
+            # certified-session field. That field is ledger coverage only;
+            # without a dated certification ledger it remains UNKNOWN.
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()

@@ -143,3 +143,15 @@ class ChronologicalLotTests(unittest.TestCase):
         events[1]["available_at"]="2024-01-03T18:40:00Z"
         result=self.run_events(events)
         self.assertEqual(result["record_entitlements"]["D"],10)
+
+    def test_utc_assessment_uses_nepal_local_settlement_date(self):
+        sessions=self.days+["2024-01-21"]
+        events=[
+            self.event(0,"buy",quantity=100,total_cost=20000,settlement_date=self.days[2]),
+            self.event(17,"sell",quantity=10,price=250,fees=0,
+                       allocations=[dict(lot_id="0",quantity=10)],settlement_date=self.days[19]),
+        ]
+        result=replay_lot_events(events=events,sessions=sessions,
+            assessment_time="2024-01-20T20:00:00Z",initial_cash=30000)
+        self.assertEqual(Decimal(result["available_cash"]),Decimal("12500"))
+        self.assertEqual(Decimal(result["sale_receivables"]),Decimal("0"))

@@ -243,31 +243,27 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.assertEqual(pos.status_code, 200)
         self.assertIn("valuation_status", pos.text)
 
-    def test_partial_vs_complete_valuation_via_post_dashboard(self):
+    def test_http_dashboard_does_not_promote_unregistered_fixture_evidence(self):
         self.client.post(f"/v1/portfolios/{self.pid}/transactions", headers=self.headers,
                          json={"symbol": "HAL", "side": "BUY", "quantity": "5",
                                "price": "50", "fees": "0", "trade_date": "2026-06-01"})
         rid_n = self._seed_admitted_mark("NABIL", "200")
         rid_h = self._seed_admitted_mark("HAL", "60")
-        # partial coverage: only NABIL resolves
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
-                                headers=self.headers,
-                                json={"marks": {"NABIL": rid_n}, "as_of": "2026-11-30"})
-        self.assertEqual(dash.status_code, 200)
-        totals = dash.json()["totals"]
-        self.assertEqual(totals["valuation_status"], "partial_verified_valuation")
-        self.assertIsNone(totals["market_value"])
-        self.assertIsNotNone(totals["partial_market_value"])
-        self.assertEqual(totals["valuation_coverage"], "1/2")
-        self.assertEqual(totals["missing_price_count"], 1)
-        # complete coverage: both resolve
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
-                                headers=self.headers,
-                                json={"marks": {"NABIL": rid_n, "HAL": rid_h}, "as_of": "2026-11-30"})
-        totals = dash.json()["totals"]
-        self.assertEqual(totals["valuation_status"], "complete_verified_valuation")
-        self.assertIsNotNone(totals["market_value"])
-        self.assertIsNotNone(totals["unrealized_pnl"])
+        # Caller-supplied identifiers are resolved only against the runtime
+        # pinned registry and effective-dated security master. A fixture row
+        # alone cannot manufacture a trusted price mark.
+        for marks in ({"NABIL": rid_n}, {"NABIL": rid_n, "HAL": rid_h}):
+            dash = self.client.post(
+                f"/v1/portfolios/{self.pid}/dashboard", headers=self.headers,
+                json={"marks": marks, "as_of": "2026-11-30"})
+            self.assertEqual(dash.status_code, 200)
+            totals = dash.json()["totals"]
+            self.assertEqual(totals["valuation_status"],
+                             "cost_basis_only_valuation_unavailable")
+            self.assertIsNone(totals["market_value"])
+            self.assertIsNone(totals["partial_market_value"])
+            self.assertEqual(totals["valuation_coverage"], "0/2")
+            self.assertEqual(totals["missing_price_count"], 2)
 
     def test_evidence_runtime_diagnostics_endpoint(self):
         self.assertEqual(self.client.get("/v1/portfolios/evidence-runtime").status_code, 401)

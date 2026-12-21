@@ -1002,7 +1002,11 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
            "turnover_rows": None, "gap_fill_rows": None,
            "active_generation": None, "previous_generation": None,
            "quarantined_records": None, "generation_states": None,
-           "symbols_with_price_history_all": None}
+           "symbols_with_price_history_all": None,
+           "interactive_upload_rows": None,
+           "interactive_upload_symbols_all": None,
+           "interactive_upload_candidate_symbols": None,
+           "interactive_upload_latest_session": None}
     cands = sorted({str(s).upper() for s in (candidate_symbols or [])})
     path = (os.environ.get("NEPSE_STAGING_DB") or "").strip() or \
         (os.environ.get("NEPSE_API_DATABASE") or "").strip()
@@ -1146,8 +1150,8 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                         out["loaded_price_bars"], out["latest_session"] = \
                             int(r[0]), str(r[3]) if r[3] is not None else None
                         out["symbols_with_price_history_all"] = int(r[1])
-                        out["symbols_with_price_history"] = int(
-                            r[2] if cand_filter else r[1])
+                        out["symbols_with_price_history"] = (
+                            int(r[2]) if cand_filter else None)
                     # Restricted observations with domain adjudication flags.
                     # Do not interpret absent columns as zero: keep UNKNOWN.
                     restricted = 0
@@ -1209,11 +1213,16 @@ def _staging_db_counts(candidate_symbols=None) -> dict:
                          if cand_filter else "")
                       + ", max(trading_date) FROM daily_ohlcv")
                 if r:
-                    out["loaded_price_bars"], out["latest_session"] = \
-                        int(r[0]), str(r[3]) if r[3] is not None else None
-                    out["symbols_with_price_history_all"] = int(r[1])
-                    out["symbols_with_price_history"] = (
+                    # Legacy daily_ohlcv is an interactive upload
+                    # store, not an active certified/research generation.
+                    # Keep its counts separately; never use it to satisfy
+                    # active-generation history coverage.
+                    out["interactive_upload_rows"] = int(r[0])
+                    out["interactive_upload_symbols_all"] = int(r[1])
+                    out["interactive_upload_candidate_symbols"] = (
                         int(r[2]) if cand_filter else None)
+                    out["interactive_upload_latest_session"] = (
+                        str(r[3]) if r[3] is not None else None)
         # discover generation-suffixed certification/turnover tables
         cert_t = turnover_t = None
         for (t,) in con.execute(

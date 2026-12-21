@@ -19,6 +19,14 @@ class CrossLedgerTests(unittest.TestCase):
         self.assertTrue(result["balance_checks_passed"],result["differences"])
         self.assertEqual(result["chronological"]["record_entitlements"]["A"],10)
         self.assertFalse(result["production_eligible"])
+    def test_future_record_action_is_not_compared_as_a_current_entitlement(self):
+        inputs, events = self.scenario()
+        inputs["corporate_actions"][0]["record_date"] = "2025-01-14"
+        inputs["corporate_actions"][0]["listing_date"] = "2025-01-15"
+        result = reconcile_chronological_ledger(ledger_inputs=inputs, events=events[:1])
+        self.assertTrue(result["balance_checks_passed"], result["differences"])
+        self.assertEqual(result["chronological"]["record_entitlements"], {})
+
     def test_cost_discrepancy(self):
         inputs,events=self.scenario()
         events[0]["total_cost"]=1001

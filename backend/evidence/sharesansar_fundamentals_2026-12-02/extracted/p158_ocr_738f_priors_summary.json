@@ -1,18 +1,37 @@
 {
- "prior_records": 14,
- "symbols": 2,
+ "prior_records": 26,
+ "symbols": 6,
  "rejected": {
-  "not_extracted": 95,
-  "missing_period": 14,
-  "missing_unit": 128,
-  "missing_growth_input": 0
+  "not_extracted": 217,
+  "missing_period": 32,
+  "missing_unit": 356,
+  "missing_growth_input": 6
  },
  "by_symbol_periods": {
+  "EBL": [
+   "1st Quarter 2080/2081",
+   "3rd Quarter 2079/2080",
+   "3rd Quarter 2080/2081",
+   "4th Quarter 2080/2081"
+  ],
+  "GBIME": [
+   "1st Quarter 2079/2080"
+  ],
+  "NABBC": [
+   "1st Quarter 2079/2080"
+  ],
+  "NABIL": [
+   "1st Quarter 2079/2080",
+   "1st Quarter 2080/2081",
+   "3rd Quarter 2079/2080",
+   "3rd Quarter 2081/2082",
+   "3rd Quarter 2082/2083"
+  ],
   "UNL": [
    "1st Quarter 2080/2081",
    "1st Quarter 2083/2084",
    "2nd Quarter 2079/2080",
-   "4th Quarter 2078/2079"
+   "3rd Quarter 2079/2080"
   ],
   "SBI": [
    "1st Quarter 2078/2079",

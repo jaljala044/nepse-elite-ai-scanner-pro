@@ -576,7 +576,7 @@ def correction_impact(*, ledger_path: str | None = None,
         if want_sym and rsym != want_sym:
             skipped_binding += 1
             continue
-        if want_sid and rsid and rsid != want_sid:
+        if want_sid and rsid != want_sid:
             skipped_binding += 1
             continue
         if security_master and rsym:
@@ -587,8 +587,7 @@ def correction_impact(*, ledger_path: str | None = None,
         if session_date and str(r.get("trade_date")) != str(session_date):
             skipped_binding += 1
             continue
-        if generation and r.get("generation") \
-                and str(r["generation"]) != str(generation):
+        if generation and str(r.get("generation") or "") != str(generation):
             skipped_binding += 1
             continue
         bound.append(r)

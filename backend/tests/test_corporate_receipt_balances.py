@@ -35,6 +35,17 @@ class ReceiptBalanceTests(unittest.TestCase):
             results=list(pool.map(lambda _:self.ledger.apply(**self.args),range(8)))
         self.assertEqual(sum(r["status"]=="RECORDED" for r in results),1)
         self.assertEqual(self.ledger.balances("P"),{"cash:NPR":"9500"})
+    def test_cutover_includes_totals_only_portfolio(self):
+        source=Path(self.path.parent)/"legacy.sqlite"
+        with sqlite3.connect(source) as db:
+            db.execute("CREATE TABLE corporate_receipts (portfolio_id TEXT, action_id TEXT, payload_hash TEXT, payload TEXT)")
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO receipt_balance_totals VALUES (?,?,?)",("Q","cash:NPR","500"))
+        result=self.ledger.verify_cutover(source,self.args["assessment_time"])
+        self.assertIn("Q",result["portfolio_reports"])
+        self.assertFalse(result["portfolio_reports"]["Q"]["reconciled"])
+        self.assertFalse(result["research_cutover_checks_passed"])
+
     def test_conflict(self):
         self.ledger.apply(**self.args)
         self.args["confirmation"]["net_amount"]=9000

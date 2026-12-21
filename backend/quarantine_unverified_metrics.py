@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
@@ -33,7 +34,8 @@ def main() -> int:
     for line in Path(args.verification).read_text().splitlines():
         if line.strip():
             v = json.loads(line)
-            verdicts[v.get("capture_id")] = v
+            key = (v.get("capture_id"), v.get("sha256"))
+            verdicts.setdefault(key, []).append(v)
 
     kept = dropped = records_touched = 0
     out = Path(args.out)
@@ -44,46 +46,91 @@ def main() -> int:
                 continue
             rec = json.loads(line)
             cid = rec.get("capture_id")
-            v = verdicts.get(cid)
+            source_sha = rec.get("sha256")
+            matches = verdicts.get((cid, source_sha), [])
+            is_ocr = bool(rec.get("ocr_engine")) or rec.get("source") == "p158-ocr"
             rec["verification_coverage"] = (
-                "text_pdf_verified" if v is not None else
-                "not_text_verified")
-            if v is None or rec.get("status") != "extracted":
-                fh.write(json.dumps(rec) + "\n")
+                "not_text_verified" if is_ocr else "verification_missing")
+            if rec.get("status") != "extracted":
+                fh.write(json.dumps(rec) + "\\n")
                 continue
-            checks = v.get("metric_checks") or {}
+
             cm = dict(rec.get("canonical_metrics") or {})
-            quarantined = dict(rec.get("verification_quarantined_metrics")
-                               or {})
+            quarantined = dict(rec.get("verification_quarantined_metrics") or {})
+            if not matches:
+                if not is_ocr:
+                    for name, value in cm.items():
+                        quarantined[name] = {
+                            "reported": value,
+                            "reason": "verification_artifact_missing_or_hash_mismatch",
+                        }
+                        dropped += 1
+                    rec["canonical_metrics"] = {}
+                    rec["verification_quarantined_metrics"] = quarantined
+                    rec["verification_coverage"] = "verification_missing"
+                    records_touched += 1
+                fh.write(json.dumps(rec) + "\\n")
+                continue
+
+            verdict = matches[0] if len(matches) == 1 else None
+            valid_verdict = (
+                verdict is not None
+                and verdict.get("hash_ok") is True
+                and verdict.get("sha256") == source_sha)
+            checks = (verdict.get("metric_checks") or {}) if valid_verdict else {}
+            prov = dict(rec.get("metric_provenance") or {})
             touched = False
+            kept_this_record = 0
+            original_count = len(cm)
             for name in list(cm):
                 chk = checks.get(name) or {}
-                if chk.get("literal_present"):
+                reported = chk.get("reported")
+                try:
+                    same_value = (
+                        not isinstance(reported, bool)
+                        and Decimal(str(reported)) == Decimal(str(cm[name])))
+                except (InvalidOperation, TypeError, ValueError):
+                    same_value = False
+                verified = (
+                    valid_verdict
+                    and chk.get("literal_present") is True
+                    and same_value
+                    and chk.get("page_evidence") != "page_mismatch")
+                if verified:
                     kept += 1
+                    kept_this_record += 1
                     continue
+                reason = (
+                    "verification_artifact_hash_mismatch" if not valid_verdict
+                    else "verified_value_mismatch" if not same_value
+                    else "claimed_page_mismatch" if
+                        chk.get("page_evidence") == "page_mismatch"
+                    else chk.get("error") or "source_value_not_verified")
                 quarantined[name] = {
                     "reported": cm.pop(name),
-                    "reason": (chk.get("error")
-                               or "source_value_not_verified"),
+                    "reason": reason,
+                    "literal_present": chk.get("literal_present"),
                     "literal_pages": chk.get("literal_pages"),
                     "near_label_pages": chk.get("near_label_pages"),
                     "claimed_pages": chk.get("claimed_pages"),
                     "page_evidence": chk.get("page_evidence"),
                 }
+                if name in prov:
+                    prov[name] = dict(prov[name])
+                    prov[name]["verification_status"] = "quarantined"
+                    prov[name]["verification_reason"] = reason
                 dropped += 1
                 touched = True
-            if touched:
-                rec["canonical_metrics"] = cm
-                prov = dict(rec.get("metric_provenance") or {})
-                for name in quarantined:
-                    if name in prov:
-                        prov[name] = dict(prov[name])
-                        prov[name]["verification_status"] = "quarantined"
-                rec["metric_provenance"] = prov
-                records_touched += 1
+            rec["canonical_metrics"] = cm
+            rec["metric_provenance"] = prov
+            rec["verification_coverage"] = (
+                "text_pdf_verified" if original_count > 0
+                and kept_this_record == original_count
+                else "text_pdf_partial_or_quarantined")
+            if touched or quarantined:
                 rec["verification_quarantined_metrics"] = quarantined
-            fh.write(json.dumps(rec) + "\n")
-
+                records_touched += 1
+            fh.write(json.dumps(rec) + "\\n")
     summary = {"records": sum(1 for _ in out.open()),
                "metrics_kept_verified": kept,
                "metrics_quarantined": dropped,

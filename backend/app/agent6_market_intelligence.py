@@ -166,39 +166,38 @@ class Agent6MarketIntelligenceStore:
             except UnicodeDecodeError:
                 return {"status": "withheld", "reason": "invalid_utf8", "rows": {}}
             reader = csv.DictReader(io.StringIO(csv_text, newline=""))
-                if reader.fieldnames is None:
-                    return {"status": "withheld", "reason": "empty_file", "rows": {}}
-                missing_cols = expected_cols - set(reader.fieldnames)
-                if missing_cols:
-                    return {"status": "withheld",
-                            "reason": f"missing_columns:{sorted(missing_cols)}",
-                            "rows": {}}
-                for lineno, record in enumerate(reader, start=2):
-                    key_raw = tuple(str(record.get(k, "")).strip()
-                                    for k in key_fields)
-                    if any(not part for part in key_raw):
-                        errors.append(f"line_{lineno}:empty_key")
-                        continue
-                    # M89-C: every date component of the key must parse
-                    parsed_key = []
-                    bad_date = False
-                    for k_field, k in zip(key_fields, key_raw):
-                        if k_field in ("date", "trade_date"):
-                            pd_ = _valid_date(k)
-                            if pd_ is None:
-                                bad_date = True
-                                break
-                            parsed_key.append(pd_)
-                        else:
-                            parsed_key.append(k)
-                    if bad_date:
-                        errors.append(f"line_{lineno}:invalid_date:{key_raw}")
-                        continue
-                    parsed_key = tuple(parsed_key)
-                    if parsed_key in rows:
-                        errors.append(f"line_{lineno}:duplicate_key:{parsed_key}")
-                        continue
-                    rows[parsed_key] = record
+            if reader.fieldnames is None:
+                return {"status": "withheld", "reason": "empty_file", "rows": {}}
+            missing_cols = expected_cols - set(reader.fieldnames)
+            if missing_cols:
+                return {"status": "withheld",
+                        "reason": f"missing_columns:{sorted(missing_cols)}",
+                        "rows": {}}
+            for lineno, record in enumerate(reader, start=2):
+                key_raw = tuple(str(record.get(k, "")).strip()
+                                for k in key_fields)
+                if any(not part for part in key_raw):
+                    errors.append(f"line_{lineno}:empty_key")
+                    continue
+                parsed_key = []
+                bad_date = False
+                for k_field, k in zip(key_fields, key_raw):
+                    if k_field in ("date", "trade_date"):
+                        parsed = _valid_date(k)
+                        if parsed is None:
+                            bad_date = True
+                            break
+                        parsed_key.append(parsed)
+                    else:
+                        parsed_key.append(k)
+                if bad_date:
+                    errors.append(f"line_{lineno}:invalid_date:{key_raw}")
+                    continue
+                parsed_key = tuple(parsed_key)
+                if parsed_key in rows:
+                    errors.append(f"line_{lineno}:duplicate_key:{parsed_key}")
+                    continue
+                rows[parsed_key] = record
         except OSError as exc:
             return {"status": "withheld", "reason": f"unreadable:{type(exc).__name__}", "rows": {}}
         # semantic validation pass
@@ -253,10 +252,10 @@ class Agent6MarketIntelligenceStore:
                 return set()
             text = raw_bytes.decode("utf-8")
             for rec in csv.DictReader(io.StringIO(text, newline="")):
-                    d = _valid_date(rec.get("date"))
-                    if d and str(rec.get("status", "")).strip() in \
-                            self._CALENDAR_OPEN:
-                        sessions.add(d)
+                d = _valid_date(rec.get("date"))
+                if d and str(rec.get("status", "")).strip() in \
+                        self._CALENDAR_OPEN:
+                    sessions.add(d)
         except (OSError, UnicodeDecodeError, csv.Error):
             return set()
         return sessions

@@ -41,7 +41,7 @@ def reconcile_ledger_lots(*,ledger_inputs,lots,sales,marks):
     expected={s:(Decimal(str(v["quantity"])),Decimal(str(v["quantity"]))*Decimal(str(v["average_cost"])))
               for s,v in ledger_inputs["initial_holdings"].items() if v["quantity"]}
     if opening!=expected: raise ValueError("opening_lot_mismatch")
-    result=reconcile_lots(lots=lots,sales=sales,marks=marks,assessment_time=ledger_inputs["evidence_cutoff"])
+    result=reconcile_lots(lots=lots,sales=sales,marks=marks,assessment_time=ledger_inputs["evidence_cutoff"],valuation_date=ledger_inputs["as_of_date"])
     quantities={}
     for lot in result["remaining_lots"]:
         if lot["settled"]: quantities[lot["symbol"]]=quantities.get(lot["symbol"],0)+lot["quantity"]

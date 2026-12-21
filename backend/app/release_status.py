@@ -243,6 +243,7 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         # Loaded history is independent of ledger and admitted sessions.
         if active_views:
             best = None
+            best_ohlcv = None
             price_prefixes = ("ohlcv_",)
             price_exact = {
                 "agent6_deduplicated_history",
@@ -267,11 +268,16 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 v = _scalar(con, f'SELECT MAX("{dc}") FROM "{t}"')
                 if v is not None and (best is None or str(v) > str(best)):
                     best = v
+                if (name.startswith(price_prefixes) and v is not None
+                        and (best_ohlcv is None or str(v) > str(best_ohlcv))):
+                    best_ohlcv = v
             if best is not None:
                 out["latest_loaded_session"] = str(best)
-            # Do not promote a loaded producer session into the legacy
-            # certified-session field. That field is ledger coverage only;
-            # without a dated certification ledger it remains UNKNOWN.
+            # Legacy fallback is limited to canonical OHLCV cohort views;
+            # later Agent-6 producer history remains only "loaded" and must
+            # never advance the certified-session compatibility field.
+            if out["latest_certified_session"] == UNKNOWN and best_ohlcv is not None:
+                out["latest_certified_session"] = str(best_ohlcv)
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()

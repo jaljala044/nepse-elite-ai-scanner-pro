@@ -162,10 +162,18 @@ def _load_keyring(path: str | None, repo_root: Path) -> dict[str, bytes]:
         return {}
     out = {}
     for k in keys:
+        if not isinstance(k, dict) or k.get("usage") != "release_gate":
+            continue  # operator keys cannot sign release-gate approvals
         try:
-            out[str(k["key_id"])] = bytes.fromhex(str(k["key_hex"]))
-        except (KeyError, ValueError):
+            kid = str(k["key_id"]).strip()
+            key = bytes.fromhex(str(k["key_hex"]))
+        except (KeyError, ValueError, TypeError):
             continue
+        if not kid or len(key) < 16 or k.get("revoked") is True:
+            continue
+        if kid in out:
+            return {}
+        out[kid] = key
     return out
 
 

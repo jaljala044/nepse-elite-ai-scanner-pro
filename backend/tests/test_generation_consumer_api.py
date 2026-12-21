@@ -184,6 +184,18 @@ class TestGenerationConsumerAPI(unittest.TestCase):
             headers=_headers("consumer:status")).json()
         self.assertEqual(d["status"], "not_activated")
 
+        # Caller-supplied release identity cannot be paired with another
+        # generation, even when the generation_id itself exists.
+        mismatch = self.client.post(
+            "/v1/research/consumer/activate",
+            json={"release_id": rel + "-forged", "generation_id": gen,
+                  "decision_cutoff": CUTOFF},
+            headers=_headers("consumer:activate"))
+        self.assertEqual(mismatch.status_code, 200, mismatch.text)
+        self.assertEqual(mismatch.json()["status"], "blocked")
+        self.assertEqual(mismatch.json()["reason"],
+                         "release_id_generation_mismatch")
+
         # activate (PIT cutoff required)
         a = self.client.post(
             "/v1/research/consumer/activate",
@@ -218,6 +230,16 @@ class TestGenerationConsumerAPI(unittest.TestCase):
                   "decision_cutoff": CUTOFF},
             headers=_headers("consumer:activate")).json()
         self.assertEqual(a2["status"], "already_activated")
+
+        # A mismatched release identifier cannot roll back this generation.
+        mismatch_rb = self.client.post(
+            "/v1/research/consumer/rollback",
+            json={"release_id": rel + "-forged", "generation_id": gen},
+            headers=_headers("consumer:rollback"))
+        self.assertEqual(mismatch_rb.status_code, 200, mismatch_rb.text)
+        self.assertEqual(mismatch_rb.json()["status"], "blocked")
+        self.assertEqual(mismatch_rb.json()["reason"],
+                         "release_id_generation_mismatch")
 
         # rollback -> data no longer served
         rb = self.client.post(

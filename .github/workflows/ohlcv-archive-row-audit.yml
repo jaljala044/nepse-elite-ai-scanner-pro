@@ -392,7 +392,7 @@ jobs:
             echo "Optional YONEPSE comparison skipped: no market-date report."
           fi
       - name: Export 137-weekday session candidate and closure-evidence register
-        if: always() && hashFiles('data/reports/market-date-crosscheck.json', 'data/reports/yonepse-index-crosscheck.json') != ''
+        if: always() && hashFiles('data/reports/market-date-crosscheck.json') != '' && hashFiles('data/reports/yonepse-index-crosscheck.json') != ''
         continue-on-error: true
         run: |
           if test -f data/reports/market-date-crosscheck.json && test -f data/reports/yonepse-index-crosscheck.json; then

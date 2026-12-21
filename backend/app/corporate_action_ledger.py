@@ -77,7 +77,7 @@ def _visible(event, decision_time):
         return False, "available_at_missing_or_naive"
     if at > cutoff:
         return False, "not_yet_available"
-    if event.get("status", "confirmed") != "confirmed":
+    if event.get("status") != "confirmed":
         return False, "not_confirmed"
     return True, None
 
@@ -126,10 +126,10 @@ def apply_corporate_actions(*, positions, cash, events,
     applied, excluded, suspensions, flows = [], [], [], []
     for ev in events or []:
         ok, why = _visible(ev, decision_time)
-        typ = str((ev or {}).get("action_type", "")).lower()
+        action_id = ev.get("action_id") if isinstance(ev, dict) else None
+        typ = str(ev.get("action_type", "")).lower() if isinstance(ev, dict) else ""
         if not ok:
-            excluded.append({"action_id": (ev or {}).get("action_id"),
-                             "reason": why})
+            excluded.append({"action_id": action_id, "reason": why})
             continue
         if typ not in ACTION_TYPES:
             excluded.append({"action_id": ev.get("action_id"),
@@ -140,6 +140,20 @@ def apply_corporate_actions(*, positions, cash, events,
         rec = {"action_id": ev.get("action_id"), "symbol": sym,
                "action_type": typ, "ex_date": ex,
                "price_adjustment_factor": None}
+        # Position/cash mutations occur on the ex-date, not when the
+        # announcement becomes visible. Suspensions are informational and
+        # may be reported ahead of their future start window.
+        cutoff_dt = _time(decision_time)
+        if typ != "trading_suspension":
+            if exd := _iso_day(ex):
+                if cutoff_dt is not None and exd > cutoff_dt.date():
+                    excluded.append({"action_id": action_id,
+                                     "reason": "not_yet_effective"})
+                    continue
+            else:
+                excluded.append({"action_id": action_id,
+                                 "reason": "effective_date_missing_or_invalid"})
+                continue
         # T06: optional record/payment/subscription-window dates —
         # all must be valid ISO dates when supplied; record_date may
         # not post-date the ex date.
@@ -242,7 +256,7 @@ def apply_corporate_actions(*, positions, cash, events,
                 flows.append({"type": "cash_in_lieu", "symbol": sym,
                               "amount": _s(cil), "ex_date": ex})
             rec["price_adjustment_factor"] = _s(Decimal(1) / mult)
-            rec["qty_before"], rec["qty_after"] = old_qty, whole
+            rec["qty_before"], rec["qty_after"] = old_qty, p["qty"]
             # cost basis total unchanged (bonus/split conserve cost)
             applied.append({**rec, "status": "applied",
                             "effect": f"{typ}_adjustment",

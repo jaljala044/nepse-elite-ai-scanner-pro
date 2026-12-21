@@ -243,8 +243,16 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         # Loaded history is independent of ledger and admitted sessions.
         if active_views:
             best = None
+            price_prefixes = ("ohlcv_",)
+            price_exact = {
+                "agent6_deduplicated_history",
+                "agent6_floorsheet_reconstructed_ohlcv",
+                "daily_ohlcv_extension",
+                "lifecycle_unverified_history",
+            }
             for name, info in active_views.items():
-                if not name.startswith("ohlcv_") or not info.get("table"):
+                if not (name.startswith(price_prefixes) or name in price_exact) \
+                        or not info.get("table"):
                     continue
                 t = info["table"]
                 if not _table_exists(con, t):
@@ -252,7 +260,8 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 cols = {r[0] for r in _q(
                     con, "SELECT column_name FROM information_schema.columns"
                          " WHERE table_name=?", [t])}
-                dc = "trade_date" if "trade_date" in cols else None
+                dc = next((col for col in ("trade_date", "trading_date")
+                           if col in cols), None)
                 if not dc:
                     continue
                 v = _scalar(con, f'SELECT MAX("{dc}") FROM "{t}"')

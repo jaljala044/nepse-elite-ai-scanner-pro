@@ -389,7 +389,8 @@ class Agent6MarketIntelligenceStore:
             out["status"] = "withheld"
             out["withheld_reasons"] = [
                 f"cross_dataset_decision_date_mismatch:{sorted(core_days)}"]
-            out["freshness"] = self._freshness(cutoff)
+            out["freshness"] = self._freshness(
+            cutoff, producer_decision_date=(next(iter(core_days)) if len(core_days) == 1 else None))
             return out
         # M89-I: exposure classification must not contradict risk level
         risk_row = ((out.get("risk_dashboard") or {}).get("row")) or {}
@@ -436,29 +437,36 @@ class Agent6MarketIntelligenceStore:
         }
         return out
 
-    def _freshness(self, cutoff: str) -> dict[str, Any]:
-        """Freshness against certified completed trading sessions.
+    def _freshness(self, cutoff: str, *,
+                   producer_decision_date: str | None = None) -> dict[str, Any]:
+        """Compare producer data with the completed session applicable to cutoff.
 
-        UNKNOWN when no certified calendar is bound (production
-        eligibility stays blocked); HISTORICAL for intentional past
-        cutoffs; STALE when the requested decision date is beyond the
-        latest certified session; CURRENT otherwise.
+        An explicit historical cutoff is HISTORICAL only when producer data
+        reaches the latest certified session on or before that cutoff. A
+        current calendar date must never make older producer rows CURRENT.
         """
+        producer_date = producer_decision_date or self.latest_decision_date()
         base = {
             "requested_cutoff": cutoff,
-            "latest_producer_decision_date": self.latest_decision_date(),
+            "latest_producer_decision_date": producer_date,
             "production_eligible": False,
         }
         if not self.certified_sessions:
             return {**base, "status": "UNKNOWN",
                     "reason": "certified_calendar_unavailable"}
+        applicable = [d for d in self.certified_sessions if d <= cutoff]
+        if not applicable:
+            return {**base, "status": "UNKNOWN",
+                    "reason": "no_certified_session_on_or_before_cutoff"}
+        expected_session = max(applicable)
         latest_certified = max(self.certified_sessions)
-        if cutoff > latest_certified:
+        if not producer_date or producer_date < expected_session:
             status = "STALE"
         elif cutoff < latest_certified:
             status = "HISTORICAL"
         else:
             status = "CURRENT"
         return {**base, "status": status,
+                "expected_completed_session": expected_session,
                 "latest_certified_session": latest_certified,
                 "certified_sessions_loaded": len(self.certified_sessions)}

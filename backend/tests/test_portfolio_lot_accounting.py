@@ -113,3 +113,23 @@ class LotDividendReplayTests(unittest.TestCase):
         args["sales"][0]["available_at"]="2024-05-05T17:00:00+05:45"
         with self.assertRaisesRegex(ValueError,"sale_evidence_predates_trade"):
             reconcile_lots(**args)
+
+    def test_default_valuation_date_uses_nepal_local_timezone(self):
+        fixture=LotAccountingTests()
+        fixture.setUp()
+        args=deepcopy(fixture.args)
+        args["assessment_time"]="2024-05-06T20:00:00Z"
+        result=reconcile_lots(**args)
+        self.assertEqual(result["remaining_lots"][0]["unrealized_pnl"],"20000")
+
+    def test_dividend_payment_status_uses_nepal_local_assessment_date(self):
+        days=["2025-01-05","2025-01-06","2025-01-07","2025-01-08","2025-01-09","2025-01-10"]
+        now="2025-01-09T20:00:00Z"
+        evidence=dict(status="verified",source_id="synthetic",available_at=now)
+        lots=[dict(evidence,lot_id="L1",symbol="ABC",quantity=10,total_cost=1000,
+                   acquisition_date="2025-01-02",settlement_date="2025-01-03")]
+        actions=[dict(evidence,action_id="D1",symbol="ABC",action_type="dividend",
+                      record_date=days[0],payment_date=days[5],cash_per_share=2)]
+        result=replay_lot_dividends(lots=lots,sales=[],actions=actions,
+                                    sessions=days,assessment_time=now)
+        self.assertEqual(result["entitlements"][0]["status"],"PAYMENT_DUE_OR_PAST_UNCONFIRMED")

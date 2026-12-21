@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import stat
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -485,6 +486,40 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
             finally:
                 os.close(root_fd)
             self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+    def test_rotation_artifact_publication_fsyncs_directory_entries(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            root_info = os.fstat(root_fd)
+            real_fsync = os.fsync
+            synced_directories = []
+
+            def recording_fsync(fd):
+                info = os.fstat(fd)
+                if stat.S_ISDIR(info.st_mode):
+                    synced_directories.append((info.st_dev, info.st_ino))
+                return real_fsync(fd)
+
+            try:
+                with patch("app.promotion_ledger_rotation.os.fsync",
+                           side_effect=recording_fsync):
+                    _write_immutable_at(root_fd, "archive-g1.jsonl", b"durable-payload")
+                self.assertGreaterEqual(
+                    synced_directories.count((root_info.st_dev, root_info.st_ino)),
+                    2,
+                    "root directory must be synced after staging mkdir and final link",
+                )
+                staging_info = (root / ".rotation-tmp").stat()
+                self.assertIn(
+                    (staging_info.st_dev, staging_info.st_ino),
+                    synced_directories,
+                    "staging directory must be synced after temp entry cleanup",
+                )
+                self.assertEqual((root / "archive-g1.jsonl").read_bytes(), b"durable-payload")
+            finally:
+                os.close(root_fd)
+
 
     def test_rotation_artifact_temp_is_removed_when_write_fails(self):
         with TemporaryDirectory() as directory:

@@ -102,7 +102,8 @@ class LiveMarketValidationTests(unittest.TestCase):
                                         "scheduled_session": "CLOSED"}), \
              patch.object(live, "_npt_now", return_value=now), \
              patch.dict(live._errors, {
-                 "floor_sheet/daily/2026-12-21.json": "upstream timeout"}):
+                 "floor_sheet/daily/2026-12-21.json": "upstream timeout"},
+                        clear=True):
             result = live.live_status()
         self.assertFalse(result["stale"])
         self.assertIn("source_errors", result)

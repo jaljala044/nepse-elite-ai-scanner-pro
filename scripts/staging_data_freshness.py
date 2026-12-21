@@ -34,7 +34,14 @@ def classify_readiness(
             saw_invalid_value = True
             continue
         try:
-            session_date = date.fromisoformat(value[:10])
+            if len(value) == 10:
+                session_date = date.fromisoformat(value)
+            else:
+                timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+                    raise ValueError("timestamp_timezone_required")
+                session_date = timestamp.astimezone(
+                    ZoneInfo("Asia/Kathmandu")).date()
         except ValueError:
             saw_invalid_value = True
             continue

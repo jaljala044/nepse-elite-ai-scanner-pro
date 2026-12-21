@@ -104,3 +104,10 @@ class LotDividendReplayTests(unittest.TestCase):
         self.assertEqual(result["remaining_lots"][0]["unrealized_pnl"],"20000")
         with self.assertRaisesRegex(ValueError,"invalid_mark"):
             reconcile_lots(**args)
+
+    def test_sale_evidence_cannot_predate_trade_date(self):
+        args=deepcopy(self.args)
+        args["sales"][0]["trade_date"]="2024-05-06"
+        args["sales"][0]["available_at"]="2024-05-05T17:00:00+05:45"
+        with self.assertRaisesRegex(ValueError,"sale_evidence_predates_trade"):
+            reconcile_lots(**args)

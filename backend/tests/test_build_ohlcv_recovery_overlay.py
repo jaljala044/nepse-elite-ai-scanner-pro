@@ -1,3 +1,6 @@
+import csv
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -282,9 +285,17 @@ class RecoveryOverlayTests(unittest.TestCase):
                 "extra_contract_ids": 0, "field_mismatches": 0, "matched_trade_count": 2,
             },
         }
-        with self.assertRaisesRegex(ValueError, "not present in audited invalid-row inventory"):
+        with self.assertRaisesRegex(ValueError, "floorsheet source occurrence csv_line mismatch"):
             build_overlay(
-                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": []},
+                {"source": {"smc_commit": smc, "commit_sha": sarojrana}, "rows": [{
+                    "symbol": "AAA", "trade_date": "2026-04-24",
+                    "status": "secondary_date_row_missing", "secondary_values": {},
+                    "smc_source_commit": smc,
+                    "smc_source_path": "03_stock_charts_ohlcv/AAA_OHLCV.csv",
+                    "smc_source_file_sha256": "b" * 64,
+                    "smc_source_csv_line": 13,
+                    "smc_raw_ohlcv": {"Open": "7", "High": "6", "Low": "5", "Close": "5.5", "Volume": "100"},
+                }]},
                 {"external_source": {"commit_sha": socrateai}, "candidates": []},
                 {
                     "source_repositories": {"socrateai": {"commit_sha": socrateai}, "samir": {"commit_sha": samir}},
@@ -298,28 +309,66 @@ class RecoveryOverlayTests(unittest.TestCase):
                 require_complete_inventory=False,
             )
 
-    def test_recovery_csv_failure_does_not_leave_json_completion_marker(self):
+    def test_recovery_outputs_publish_complete_checksummed_pair_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "ohlcv-recovery-evidence-overlay.json"
+            unresolved_path = output.with_name("ohlcv-recovery-unresolved.csv")
+            manifest_path = output.with_name(output.stem + ".manifest.json")
+            report = {"rows": [
+                {"symbol": "AAA", "trade_date": "2026-04-24",
+                 "disposition": "unresolved", "research_candidate_ohlcv": None},
+                {"symbol": "BBB", "trade_date": "2026-04-27",
+                 "disposition": "candidate", "research_candidate_ohlcv": {"open": "1"}},
+            ]}
+            write_recovery_outputs(report, output)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema"], "nepse_ohlcv_recovery_artifact_manifest.v1")
+            self.assertIs(manifest["complete"], True)
+            self.assertEqual(manifest["row_count"], 2)
+            self.assertEqual(manifest["unresolved_row_count"], 1)
+            for path in (output, unresolved_path):
+                self.assertGreater(path.stat().st_size, 0)
+                entry = manifest["files"][path.name]
+                self.assertEqual(entry["size_bytes"], path.stat().st_size)
+                self.assertEqual(entry["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            with unresolved_path.open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([(row["symbol"], row["trade_date"]) for row in rows],
+                             [("AAA", "2026-04-24")])
+
+    def test_recovery_csv_staging_failure_preserves_previous_verified_pair(self):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "ohlcv-recovery-evidence-overlay.json"
             csv_output = output.with_name("ohlcv-recovery-unresolved.csv")
-            output.write_text("previous JSON", encoding="utf-8")
-            csv_output.write_text("previous CSV", encoding="utf-8")
+            manifest_output = output.with_name(output.stem + ".manifest.json")
+            previous_report = {"rows": [{
+                "symbol": "OLD", "trade_date": "2026-04-23",
+                "disposition": "unresolved", "research_candidate_ohlcv": None,
+            }]}
+            write_recovery_outputs(previous_report, output)
+            previous_json = output.read_bytes()
+            previous_csv = csv_output.read_bytes()
+            previous_manifest = manifest_output.read_bytes()
+
             report = {"rows": [{
-                "symbol": "AAA", "trade_date": "2026-04-24",
+                "symbol": "NEW", "trade_date": "2026-04-24",
                 "disposition": "unresolved", "research_candidate_ohlcv": None,
             }]}
             original_open = Path.open
 
             def fail_csv_temp(path, *args, **kwargs):
                 if path.name == "ohlcv-recovery-unresolved.csv.tmp":
-                    raise OSError("injected CSV publication failure")
+                    raise OSError("injected CSV staging failure")
                 return original_open(path, *args, **kwargs)
 
             with patch.object(Path, "open", new=fail_csv_temp):
-                with self.assertRaisesRegex(OSError, "injected CSV publication failure"):
+                with self.assertRaisesRegex(OSError, "injected CSV staging failure"):
                     write_recovery_outputs(report, output)
-            self.assertFalse(output.exists())
-            self.assertEqual(csv_output.read_text(encoding="utf-8"), "previous CSV")
+
+            # A failure before publication must not destroy the last verified pair.
+            self.assertEqual(output.read_bytes(), previous_json)
+            self.assertEqual(csv_output.read_bytes(), previous_csv)
+            self.assertEqual(manifest_output.read_bytes(), previous_manifest)
 
     def test_non_open_conflict_is_not_accepted(self):
         candidate = {"candidate_evidence": {"values": {

@@ -166,7 +166,7 @@ class TestBundleGate(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         base = Path(self.tmp.name)
         self.root = base / "repo"       # bundle repo root
-        self.ext = base / "keys"        # operator keyring OUTSIDE repo
+        self.ext = base / "keys"        # release-gate keyring OUTSIDE repo
         self.kr = _write_keyring(self.ext)
 
     def tearDown(self):
@@ -183,6 +183,24 @@ class TestBundleGate(unittest.TestCase):
         return chc.load_certified_ohlcv_bars(
             bp, self.root, decision_cutoff="2026-02-01T00:00:00+00:00",
             **kw)
+
+    def test_release_loader_rejects_operator_usage_key(self):
+        operator_path = self.ext / "operator.json"
+        operator_path.write_text(json.dumps({"keys": [{
+            "key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+            "usage": "operator"}]}))
+        self.assertEqual(chc._load_keyring(operator_path, self.root), {})
+        self.assertEqual(chc._load_keyring(self.kr, self.root)[TEST_KEY_ID],
+                         TEST_KEY)
+
+    def test_release_loader_rejects_duplicate_signer_ids(self):
+        duplicate_path = self.ext / "duplicate.json"
+        duplicate_path.write_text(json.dumps({"keys": [
+            {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+             "usage": "release_gate"},
+            {"key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+             "usage": "release_gate"}]}))
+        self.assertEqual(chc._load_keyring(duplicate_path, self.root), {})
 
     # ---------- happy path ----------
     def test_admitted_bundle_loads_eligible_rows(self):

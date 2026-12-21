@@ -207,9 +207,39 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(result["coverage"]["in_window_expected_active_sessions"], 0)
         self.assertEqual(result["coverage"]["in_window_classified_active_sessions"], 0)
         self.assertIsNone(result["coverage"]["in_window_classified_coverage"])
-        self.assertEqual(result["coverage"]["active_session_coverage_status"], "classified")
+        self.assertEqual(result["coverage"]["active_session_coverage_status"], "no_verified_open_sessions")
         self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["canonical_promotion_allowed"])
+        self.assertFalse(result["training_allowed"])
+        self.assertFalse(result["buy_authorized"])
+
+    def test_real_adapter_keeps_partial_calendar_diagnostics_blocked(self):
+        cutoff = "2026-11-30T12:00:00Z"
+        calendar = {date(2026, 11, 30): {
+            "status": "verified_open", "verified_at_utc": "2026-11-30T10:00:00Z",
+        }}
+        scope = api.audit_scope(calendar, available_as_of=cutoff, years=3)
+        inputs = {
+            "calendar": calendar, "calendar_sha256": "a" * 64,
+            "lifecycle_sha256": "b" * 64, "canonical_rows_sha256": "c" * 64,
+            "security_id": "999",
+            "lifecycle": {"listing_date": "2020-01-01", "delisting_date": None,
+                          "suspensions": []},
+            "records": [], "scope": scope,
+            "blockers": ["canonical_reviewed_ohlcv_unavailable",
+                         "unresolved_calendar_dates"],
+            "coverage": {"canonical_reviewed_rows": 0},
+        }
+        with patch.object(api, "_load_inputs", return_value=inputs):
+            result = api.evaluate_scoped_history("NABIL", cutoff)
+        coverage = result["coverage"]
+        self.assertEqual(coverage["in_window_expected_active_sessions"], 1)
+        self.assertEqual(coverage["in_window_classified_active_sessions"], 0)
+        self.assertEqual(coverage["in_window_classified_coverage"], 0.0)
+        self.assertEqual(coverage["active_session_coverage_status"], "verified_open_subset")
+        self.assertIn("canonical_reviewed_ohlcv_unavailable", result["blockers"])
+        self.assertFalse(result["review_candidate"])
+        self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["training_allowed"])
         self.assertFalse(result["buy_authorized"])
 

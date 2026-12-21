@@ -94,3 +94,11 @@ class LotDividendReplayTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"record_date_lot_settlement_ambiguous"):
             replay_lot_dividends(lots=lots,sales=[],actions=actions,
                                  sessions=days,assessment_time=now)
+
+    def test_valuation_date_is_separate_from_evidence_cutoff(self):
+        args=deepcopy(self.args)
+        args["assessment_time"]="2024-05-08T17:00:00+05:45"
+        result=reconcile_lots(**args,valuation_date="2024-05-07")
+        self.assertEqual(result["remaining_lots"][0]["unrealized_pnl"],"20000")
+        with self.assertRaisesRegex(ValueError,"invalid_mark"):
+            reconcile_lots(**args)

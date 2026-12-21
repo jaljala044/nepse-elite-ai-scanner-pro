@@ -408,7 +408,8 @@ class Agent6MarketIntelligenceStore:
                                      "reason": "exposure_contradicts_risk_level"}
             withhold_reasons.append("exposure_rules:exposure_contradicts_risk_level")
         # freshness vs certified completed sessions (M89-F/G/H)
-        out["freshness"] = self._freshness(cutoff)
+        out["freshness"] = self._freshness(
+            cutoff, producer_decision_date=(next(iter(core_days)) if len(core_days) == 1 else None))
         if withhold_reasons:
             out["status"] = "partial" if any(
                 out[n].get("status") == "ok" for n in REQUIRED_DATASETS) else "withheld"

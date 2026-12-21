@@ -652,12 +652,21 @@ def _valid_transactions(payload: dict) -> tuple[list[dict], dict]:
     for t in payload.get("transactions") or []:
         try:
             cid, sid, buyer, seller, qty, rate, amount, tm = t
-            cid_i, sid_i = int(cid), int(sid)
-            buyer_i, seller_i = int(buyer), int(seller)
-            qty_i = int(qty)
-            rate_f, amount_f = float(rate), float(amount or 0)
+            ids = [Decimal(str(value)) for value in
+                   (cid, sid, buyer, seller)]
+            qty_d = Decimal(str(qty))
+            rate_d = Decimal(str(rate))
+            amount_d = Decimal(str(amount or 0))
+            if any(not value.is_finite()
+                   or value != value.to_integral_value() for value in ids):
+                raise ValueError("non_integral_id")
+            if (not qty_d.is_finite()
+                    or qty_d != qty_d.to_integral_value()):
+                raise ValueError("non_integral_quantity")
+            cid_i, sid_i, buyer_i, seller_i = map(int, ids)
+            qty_i = int(qty_d)
             tm_s = str(tm)
-        except (TypeError, ValueError, IndexError):
+        except (TypeError, ValueError, IndexError, InvalidOperation):
             rejected["total"] += 1
             rejected["reasons"]["malformed_row"] = \
                 rejected["reasons"].get("malformed_row", 0) + 1
@@ -669,12 +678,19 @@ def _valid_transactions(payload: dict) -> tuple[list[dict], dict]:
             reason = "invalid_ids"
         elif qty_i <= 0:
             reason = "nonpositive_qty"
-        elif not (rate_f > 0) or rate_f != rate_f:
+        elif not rate_d.is_finite() or rate_d <= 0:
             reason = "invalid_rate"
-        elif amount_f < 0 or abs(amount_f - qty_i * rate_f) > max(1.0, 0.01 * qty_i * rate_f):
+        elif (not amount_d.is_finite() or amount_d < 0
+              or abs(amount_d - Decimal(qty_i) * rate_d) >
+              max(Decimal("1"), Decimal("0.01") * Decimal(qty_i) * rate_d)):
             reason = "amount_mismatch"
-        elif not _TIME_RE.match(tm_s):
+        elif not _TIME_RE.fullmatch(tm_s):
             reason = "invalid_time"
+        else:
+            try:
+                datetime.strptime(tm_s, "%H:%M:%S")
+            except ValueError:
+                reason = "invalid_time"
         if reason:
             rejected["total"] += 1
             rejected["reasons"][reason] = rejected["reasons"].get(reason, 0) + 1
@@ -686,7 +702,7 @@ def _valid_transactions(payload: dict) -> tuple[list[dict], dict]:
         prev_key = key if prev_key is None or key > prev_key else prev_key
         rows.append({"contract_id": cid_i, "stock_id": sid_i,
                      "buyer_id": buyer_i, "seller_id": seller_i,
-                     "qty": qty_i, "rate": rate_f, "amount": amount_f,
+                     "qty": qty_i, "rate": float(rate_d), "amount": float(amount_d),
                      "time": tm_s})
     if out_of_order:
         rejected["out_of_order_rows"] = out_of_order

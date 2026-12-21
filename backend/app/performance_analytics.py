@@ -270,8 +270,26 @@ def turnover_metrics(records, *, equity_curve=None):
     execution_missing = 0
     execution_invalid = 0
     n = 0
+    try:
+        record_rows = list(records) if records is not None else None
+    except TypeError:
+        record_rows = None
+    if record_rows == []:
+        eq_vals = [v for v in (_f(x) for x in (equity_curve or []))
+                   if v is not None and v > 0]
+        mean_eq = (sum(eq_vals) / len(eq_vals)) if eq_vals else None
+        return {
+            "orders_counted": 0, "execution_records_seen": 0,
+            "execution_missing_count": 0, "execution_invalid_count": 0,
+            "execution_evidence_status": "empty",
+            "gross_notional": "0", "partial_gross_notional": "0",
+            "total_fees": "0", "fee_evidence_incomplete": False,
+            "fee_missing_count": 0, "mean_equity": mean_eq,
+            "turnover_ratio": 0.0 if mean_eq else None,
+            "cost_drag_pct": 0.0 if mean_eq else None, "reason": None,
+        }
     total_records = 0
-    for r in records or []:
+    for r in record_rows or []:
         total_records += 1
         if not isinstance(r, dict):
             execution_invalid += 1

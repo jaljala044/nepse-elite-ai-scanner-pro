@@ -5,6 +5,7 @@ from .wyckoff_features import wyckoff_event_features
 from .volume_vsa_features import volume_vsa_features
 from .smc_features import smc_features
 from .corporate_action_trade_plan import _time
+from decimal import Decimal
 
 def review_liquidity_trap(*,symbol,rows,benchmark_rows,sessions,assessment_time,
                           broker_records,broker_numbers):
@@ -22,7 +23,13 @@ def review_liquidity_trap(*,symbol,rows,benchmark_rows,sessions,assessment_time,
     broker=matches[0] if matches else None
     broker_known=bool(broker and broker["coverage"]==1 and broker["observations"][-1]["date"]==latest)
     selling=bool(broker_known and broker["latest_streak"]<=-3)
-    selling_strength=bool(broker_known and "SELLING_INTO_STRENGTH" in broker["observations"][-1]["flags"])
+    broker_last=broker["observations"][-1] if broker_known else None
+    chart_last=bars[-1]
+    price_basis_aligned=bool(broker_last and broker_last.get("basis_id")
+        and broker_last.get("basis_id")==chart_last.get("basis_id")
+        and Decimal(str(broker_last["close"]))==Decimal(str(chart_last["close"])))
+    selling_strength=bool(broker_known and price_basis_aligned
+        and "SELLING_INTO_STRENGTH" in broker_last["flags"])
     upthrust=any(e["event"]=="upthrust" and e["session_date"]==latest for e in wyckoff.get("events",[]))
     sweep=any(e["event"]=="buy_side_liquidity_sweep" and e["session_date"]==latest for e in smc.get("liquidity_sweeps",[]))
     supply=volume.get("interpretation")=="supply_response_observed"

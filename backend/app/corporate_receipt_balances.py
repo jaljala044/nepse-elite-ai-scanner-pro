@@ -108,12 +108,13 @@ class ReceiptBalanceLedger:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN")
             target={(p,a):(h,v) for p,a,h,v in db.execute("SELECT portfolio,action,digest,payload FROM receipt_balance_events")}
+            totals_portfolios={p for (p,) in db.execute("SELECT DISTINCT portfolio FROM receipt_balance_totals")}
         missing=[]
         conflicts=[]
         for p,a,h,v in rows:
             if (p,a) not in target: missing.append([p,a])
             elif target[p,a]!=(h,v) or hashlib.sha256(v.encode()).hexdigest()!=h: conflicts.append([p,a])
-        portfolios=sorted({p for p,a in target}|{p for p,a,h,v in rows})
+        portfolios=sorted({p for p,a in target}|{p for p,a,h,v in rows}|totals_portfolios)
         reports={p:self.reconcile(p,assessment_time) for p in portfolios}
         ready=retired and not missing and not conflicts and all(r["reconciled"] for r in reports.values())
         return dict(source_writer_retired=retired,source_count=len(rows),destination_count=len(target),

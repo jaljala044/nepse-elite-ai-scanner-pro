@@ -1,5 +1,6 @@
 import unittest
-from app.scanner_broker_rotation_bridge import sector_rotation
+from unittest.mock import patch
+from app.scanner_broker_rotation_bridge import sector_rotation, freeze_pattern
 class RotationTests(unittest.TestCase):
     def test_rotation(self):
         t="2026-11-19T17:00:00+05:45"
@@ -38,3 +39,12 @@ class RotationTests(unittest.TestCase):
                   cohort=[True],decision_time=t)
         with self.assertRaisesRegex(ValueError,"invalid_cohort"):
             sector_rotation(records=[row],**args)
+
+    def test_stale_accumulation_flag_is_not_frozen_after_zero_final_session(self):
+        history={"missing_sessions":[],"selection_source":"selection",
+                 "histories":[{"symbol":"API","broker_numbers":[1],"observations":[
+                     {"date":"2026-11-17","flags":["ACCUMULATION_PATTERN"]}]}]}
+        with patch("app.scanner_broker_rotation_bridge.review_cohort",return_value=history):
+            result=freeze_pattern(cohort_inputs={"sessions":["2026-11-17","2026-11-18"],
+                                                  "decision_time":"2026-11-19T17:00:00+05:45"})
+        self.assertEqual(result,[])

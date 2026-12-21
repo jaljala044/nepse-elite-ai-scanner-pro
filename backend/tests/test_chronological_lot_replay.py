@@ -70,6 +70,14 @@ class ChronologicalLotTests(unittest.TestCase):
         events=self.same_day_buys()
         events[1]["event_time"]=self.days[0]+"T18:00:00+05:45"
         with self.assertRaisesRegex(ValueError,"invalid_event_timestamp"): self.run_events(events)
+    def test_t_plus_two_proceeds_remain_receivable_on_settlement_day(self):
+        events = self.history()[:2]
+        result = replay_lot_events(events=events, sessions=self.days[:6],
+                                   assessment_time=self.days[5] + "T12:00:00+05:45",
+                                   initial_cash=30000)
+        self.assertEqual(Decimal(result["available_cash"]), Decimal("10000"))
+        self.assertEqual(Decimal(result["sale_receivables"]), Decimal("9900"))
+
     def test_settlement_day_cash_not_available(self):
         events=self.history()[:2]+[self.event(5,"buy",quantity=1,total_cost=1,settlement_date=self.days[7])]
         with self.assertRaisesRegex(ValueError,"insufficient_purchase_cash"): self.run_events(events,20000)

@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const chart = fs.readFileSync(path.join(root, "chart.js"), "utf8");
 const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
 
 for (const id of [

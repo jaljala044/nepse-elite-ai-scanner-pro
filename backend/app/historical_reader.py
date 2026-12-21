@@ -216,6 +216,9 @@ def assemble(symbol, security_id, rows, calendar, master_row,
                     key=lambda g: elig_rank.get(
                         g.get("eligibility_status", "RESEARCH_ONLY"), 2))
         peer_elig = worst.get("eligibility_status", "RESEARCH_ONLY")
+        if peer_elig not in (None, "", "ELIGIBLE", "RESEARCH_ONLY"):
+            withheld["typed_eligibility_restricted"] += 1
+            continue
         accepted.append({
             "date": day.isoformat(),
             "open": str(_dec(r["open"])), "high": str(_dec(r["high"])),
@@ -235,21 +238,35 @@ def assemble(symbol, security_id, rows, calendar, master_row,
             "calendar_status": calendar.get(day),
             "restriction_flags": flags,
             "data_class": "research_candidate",
-            "eligibility_status": ("RESEARCH_ONLY"
-                                   if peer_elig in (None, "")
-                                   else peer_elig),
+            "source_eligibility_status": peer_elig or "UNKNOWN",
+            "eligibility_status": "RESEARCH_ONLY",
         })
 
-    # Missing sessions over the REQUESTED verified-open range when a
-    # range is given, else the observed span. Rejected rows never count.
+    # Apply requested bounds to the returned observations as well as to
+    # missing-session reporting. The decision cutoff remains independent.
     missing = []
-    lo = hi = None
-    if start:
-        try: lo = date.fromisoformat(str(start))
-        except ValueError: pass
-    if end:
-        try: hi = date.fromisoformat(str(end))
-        except ValueError: pass
+    try:
+        lo = date.fromisoformat(str(start)) if start else None
+        hi = date.fromisoformat(str(end)) if end else None
+    except ValueError:
+        return {"symbol": symbol, "security_id": str(security_id),
+                "status": "UNAVAILABLE", "data_class": "research_candidate",
+                "certified": False, "admitted_records": 0,
+                "production_promotion_allowed": False, "decision_cutoff": cutoff,
+                "rows": [], "row_count": 0, "withheld_by_reason": {},
+                "reasons": ["invalid_requested_date_range"],
+                "missing_sessions_in_range": [], "missing_session_count": 0}
+    if lo and hi and lo > hi:
+        return {"symbol": symbol, "security_id": str(security_id),
+                "status": "UNAVAILABLE", "data_class": "research_candidate",
+                "certified": False, "admitted_records": 0,
+                "production_promotion_allowed": False, "decision_cutoff": cutoff,
+                "rows": [], "row_count": 0, "withheld_by_reason": {},
+                "reasons": ["invalid_requested_date_range"],
+                "missing_sessions_in_range": [], "missing_session_count": 0}
+    accepted = [row for row in accepted
+                if (lo is None or date.fromisoformat(row["date"]) >= lo)
+                and (hi is None or date.fromisoformat(row["date"]) <= hi)]
     if lo is None and accepted:
         lo = date.fromisoformat(accepted[0]["date"])
     if hi is None and accepted:
@@ -349,21 +366,23 @@ def _generation_rows(symbol, security_id, generation_id, release_id):
             "FROM gen_historical_ohlcv "
             "WHERE security_id = ? AND generation_id = ? "
             "ORDER BY trading_date",
-            [str(security_id), generation_id]).fetchall()
+            [f"NEPSE:{symbol.upper()}:{security_id}", generation_id]).fetchall()
     except Exception as exc:
         con.close()
         return [], f"generation_query_failed:{type(exc).__name__}"
     con.close()
     out = []
     for sec, d, o, h, l, c, v, elig, rflags, prov, created in rows:
-        if str(sec) != str(security_id):
+        if str(sec) != f"NEPSE:{symbol.upper()}:{security_id}":
             continue
         try:
             prov_d = json.loads(prov) if isinstance(prov, str) else (prov or {})
         except Exception:
             prov_d = {}
-        avail = (prov_d.get("retrieved_at_utc")
-                 or (created.isoformat() if created else None))
+        # Evidence availability is distinct from import/retrieval time.
+        # Unknown source availability remains unknown; never substitute a
+        # later ingestion timestamp for point-in-time eligibility.
+        avail = prov_d.get("available_at")
         out.append({
             "trade_date": str(d), "open": str(o), "high": str(h),
             "low": str(l), "close": str(c), "volume": str(v),
@@ -390,7 +409,24 @@ def read_daily(symbol, security_id=None, start=None, end=None,
     are withheld.
     """
     symbol = symbol.upper()
-    cal, master = _verified_calendar_master()
+    if release_id is not None and generation_id is None:
+        return {"symbol": symbol, "security_id": str(security_id or ""),
+                "status": "UNAVAILABLE", "data_class": "research_candidate",
+                "certified": False, "admitted_records": 0,
+                "production_promotion_allowed": False,
+                "reasons": ["generation_id_required_for_release_scope"],
+                "rows": [], "row_count": 0, "withheld_by_reason": {},
+                "missing_sessions_in_range": [], "missing_session_count": 0}
+    try:
+        cal, master = _verified_calendar_master()
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
+        return {"symbol": symbol, "security_id": str(security_id or ""),
+                "status": "UNAVAILABLE", "data_class": "research_candidate",
+                "certified": False, "admitted_records": 0,
+                "production_promotion_allowed": False,
+                "reasons": [f"reference_integrity_unavailable:{type(exc).__name__}"],
+                "rows": [], "row_count": 0, "withheld_by_reason": {},
+                "missing_sessions_in_range": [], "missing_session_count": 0}
     m = master.get(symbol, {})
     master_sid = str(m.get("security_id") or "")
     sid = str(security_id or master_sid)

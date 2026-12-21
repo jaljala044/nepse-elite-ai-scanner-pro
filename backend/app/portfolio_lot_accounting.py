@@ -12,8 +12,9 @@ def _qty(value):
     if type(value) is not int or value<=0: raise ValueError("invalid_whole_share_quantity")
     return value
 
-def reconcile_lots(*,lots,sales,marks,assessment_time):
+def reconcile_lots(*,lots,sales,marks,assessment_time,valuation_date=None):
     now=_time(assessment_time)
+    valuation=_day(valuation_date,"valuation_date") if valuation_date else now.date()
     state={}
     for lot in lots:
         _available(lot,now,"lot")
@@ -22,7 +23,7 @@ def reconcile_lots(*,lots,sales,marks,assessment_time):
         qty=_qty(lot["quantity"])
         acquired=_day(lot["acquisition_date"],"acquisition")
         settled=_day(lot["settlement_date"],"settlement")
-        if acquired>settled or acquired>now.date(): raise ValueError("invalid_lot_dates")
+        if acquired>settled or acquired>valuation: raise ValueError("invalid_lot_dates")
         state[lid]=dict(symbol=lot["symbol"],quantity=qty,cost=_amount(lot["total_cost"]),settled=settled)
     seen=set()
     realized=[]
@@ -31,7 +32,7 @@ def reconcile_lots(*,lots,sales,marks,assessment_time):
         _available(sale,now,"sale")
         sid=sale["sale_id"]
         day=_day(sale["trade_date"],"sale_date")
-        if not sid or sid in seen or day>now.date() or (prior and day<prior): raise ValueError("invalid_sale_sequence")
+        if not sid or sid in seen or day>valuation or (prior and day<prior): raise ValueError("invalid_sale_sequence")
         seen.add(sid)
         prior=day
         qty=_qty(sale["quantity"])
@@ -58,10 +59,10 @@ def reconcile_lots(*,lots,sales,marks,assessment_time):
         pnl=None
         if mark is not None:
             _available(mark,now,"mark")
-            if mark["symbol"]!=lot["symbol"] or _day(mark["date"],"mark_date")!=now.date(): raise ValueError("invalid_mark")
+            if mark["symbol"]!=lot["symbol"] or _day(mark["date"],"mark_date")!=valuation: raise ValueError("invalid_mark")
             pnl=str(_amount(mark["close"])*lot["quantity"]-lot["cost"])
         remaining.append(dict(lot_id=lid,symbol=lot["symbol"],quantity=lot["quantity"],remaining_cost=str(lot["cost"]),
-            settled=lot["settled"]<=now.date(),unrealized_pnl=pnl))
+            settled=lot["settled"]<=valuation,unrealized_pnl=pnl))
     return dict(realized=realized,remaining_lots=remaining,production_eligible=False,
         limitations=["Explicit caller-supplied allocation; no statutory tax-lot assumption.",
                      "Opening lots must already reflect corporate actions; no settlement cash ledger or tax calculation.",

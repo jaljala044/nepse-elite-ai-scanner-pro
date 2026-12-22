@@ -2,12 +2,12 @@
 
 ## Decision status
 
-**OWNER OPTION A AUTHORIZED — FIELD MAPPING RECORDED; INDEPENDENT REVIEW PENDING.**
+**OWNER OPTION A AUTHORIZED — FIELD MAPPING RECORDED; INDEPENDENT REVIEW APPROVED.**
 
 On 2026-12-20, the project owner explicitly authorized Option A: adopt the source Low of NPR 480.00 and retain NPR 483.90 as Close. The historical project assertion that labelled 483.90 as Low is preserved as audit context, not silently rewritten.
 
 - Ledger disposition: `resolved_with_owner_authorized_field_mapping`
-- Independent reviewer confirmation: **pending**
+- Independent reviewer confirmation: **APPROVED** by `yagya18124-cyber` on PR #778, exact reviewed head `edfded303f6c7f5d7d5aed772a000aa50439b344` (2026-12-21 10:43:13 UTC).
 - Canonical promotion: **NOT ALLOWED**
 - Training/backtest/scanner eligibility: **NOT ALLOWED**
 - Raw source modification, deletion, merge or forward-fill: **NOT ALLOWED**

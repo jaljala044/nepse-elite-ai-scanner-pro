@@ -10,8 +10,8 @@ the mandatory functional inventory.
 Producer under test: Agent 3 `backend/app/backtesting_engine.py`,
 `performance_analytics.py`, `scanner_backtest.py`, `scanner_strategy_lab.py`.
 Tested head: `b9c93a73` (v5) / repair `25880264` / PR #556 head `0ce793b4`.
-Test command: `python3 -m unittest tests.test_agent11_isa_bt`
-(evidence copy: `evidence/agent11_qa/test_agent11_isa_bt.py`).
+Test command (from the repository root): `cd backend && PYTHONPATH=. python3 ../evidence/agent11_qa/test_agent11_isa_bt.py`.
+Producer revision under test is recorded separately above; the evidence file is not a `tests.*` package module.
 
 ## ISA-BT001 — Single authoritative engine
 Requirement: exactly one execution/accounting engine; no parallel engines.

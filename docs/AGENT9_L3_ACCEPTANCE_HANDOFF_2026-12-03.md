@@ -62,7 +62,7 @@ python3 scripts/release_rehearsal.py --producer-root /path/to/Nepse-master-data 
 
 ## P341 import disposition
 
-REAL research bundle imported and verified (20 tables / 549,805 rows);
+REAL research bundle imported and verified (20 typed tables / 549,804 typed rows plus one certification-summary JSON row; 549,805 total bundle entries);
 eligible=0, admitted=0; generation switch + rollback verified; API
 readback confirmed on canonical NBL series. Original handoff rejection
 reproduced and explained (fail-closed live_chain, no owner approval).

@@ -4,7 +4,7 @@ Status `BACKTEST_BLOCKED_DATA`. The acceptance command exercises the scanner, im
 
 ## Runner availability
 
-<badge color="warning">UNAVAILABLE IN THIS CHECKOUT</badge>
+**Status: UNAVAILABLE IN THIS CHECKOUT.**
 
 The documented runner and test module are not present in this repository revision:
 `backend/app/backtest_acceptance.py` and

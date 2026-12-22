@@ -53,6 +53,45 @@ class MarketHealthLiveTest(unittest.TestCase):
         self.assertEqual(result["value"]["advance_decline_ratio"], 0.0)
         self.assertEqual(result["value"]["advance_pct"], 0.0)
 
+    def test_sector_participation_unavailable_without_comparable_closes(self):
+        class FakeConnection:
+            def execute(self, sql, params=None):
+                self.sql = sql
+                return self
+            def fetchone(self):
+                if "WITH latest" in self.sql:
+                    return (4, 0, None, None)
+                return ("2026-12-21",)
+        with mock.patch.object(mhl, "_table_exists", return_value=True):
+            result = mhl._component_sector_participation(FakeConnection())
+        self.assertEqual(result["status"], "UNAVAILABLE")
+        self.assertEqual(result["reason"], "no_comparable_sector_closes")
+
+    def test_sector_participation_uses_comparable_sector_denominator(self):
+        class FakeConnection:
+            def execute(self, sql, params=None):
+                self.sql = sql
+                return self
+            def fetchone(self):
+                if "WITH latest" in self.sql:
+                    return (4, 2, 1, 1)
+                return ("2026-12-21",)
+        with mock.patch.object(mhl, "_table_exists", return_value=True):
+            result = mhl._component_sector_participation(FakeConnection())
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(result["value"]["sectors_tracked"], 4)
+        self.assertEqual(result["value"]["sectors_compared"], 2)
+        self.assertEqual(result["value"]["participation_pct_up"], 50.0)
+        self.assertEqual(result["coverage"], 0.5)
+
+    def test_latest_session_uses_maximum_across_available_sources(self):
+        with mock.patch.object(mhl, "_table_exists", return_value=True), \
+             mock.patch.object(mhl, "_scalar", side_effect=[
+                 ("2026-12-19",), ("2026-12-21",), ("2026-12-20",)
+             ]):
+            result = mhl._latest_session(object())
+        self.assertEqual(result, "2026-12-21")
+
     def test_fail_closed_without_db_env(self):
         saved = {k: os.environ.pop(k, None)
                  for k in ("NEPSE_STAGING_DB", "NEPSE_API_DATABASE")}

@@ -32,14 +32,18 @@ can run Docker, and a domain or private hostname the owner controls.
 
 ### Option A — owner LAN / tailnet (recommended, zero exposure)
 
-1. `cp deploy/staging/env.staging.example .env.staging` and fill:
-   - `NEPSE_PROXY_SECRET` → `openssl rand -hex 32`
-   - `NEPSE_ADMIN_SUBJECTS` → leave empty or list only a separate
-     trusted administrator; the owner subject must NOT be listed.
-2. `docker compose -f deploy/staging/compose.staging.yaml up -d --build`
-3. Serve via Caddy on the LAN/tailnet address:
-   `NEPSE_STAGING_DOMAIN=<host> NEPSE_STAGING_USER=owner
-   NEPSE_STAGING_PASSWORD_HASH=$(caddy hash-password) caddy run`
+1. Copy the template beside the Compose file: `cp deploy/staging/env.staging.example deploy/staging/.env.staging`. Edit it and set `NEPSE_PROXY_SECRET` to the output of `openssl rand -hex 32`. Keep the owner subject (default `staging-reviewer`) out of `NEPSE_ADMIN_SUBJECTS`; leave that list empty or use a separate administrator identity.
+2. Start the single staging container with Compose interpolation loaded: `docker compose --env-file deploy/staging/.env.staging -f deploy/staging/compose.staging.yaml up -d --build`.
+3. Export the same proxy secret and Caddy variables, then explicitly load the shipped Caddyfile:
+   ```bash
+   set -a
+   . deploy/staging/.env.staging
+   set +a
+   export NEPSE_STAGING_DOMAIN=<host>
+   export NEPSE_STAGING_USER=owner
+   export NEPSE_STAGING_PASSWORD_HASH="$(caddy hash-password)"
+   caddy run --config deploy/staging/Caddyfile.example
+   ```
 4. Owner opens `https://<host>/` (or `http://<lan-ip>:<port>/` if TLS
    is terminated locally), enters the basic-auth credentials once.
 

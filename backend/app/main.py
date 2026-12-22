@@ -2199,6 +2199,16 @@ def financial_overview(symbol: str = "", as_of: str = ""):
 # Server-owned immutable history connection. No arbitrary client-supplied
 # paths or release approval. Candidate observations never enter DATA.
 from . import canonical_runtime as _canonical_runtime
+from . import runtime_cache as _runtime_cache
+from fastapi import Response as _FastAPIResponse
+
+
+def _research_json(payload):
+    """Reuse cached serialized bytes for immutable research payloads."""
+    return _FastAPIResponse(
+        content=_runtime_cache.json_bytes(payload),
+        media_type="application/json",
+        headers={"Cache-Control": "private, no-store"})
 
 @app.get("/v1/research/broker-windows")
 def recovered_broker_windows(request: Request, window: str = "1M"):
@@ -2207,7 +2217,7 @@ def recovered_broker_windows(request: Request, window: str = "1M"):
     from fastapi.responses import JSONResponse
     if window not in WINDOWS:
         raise HTTPException(422, "Unsupported broker window")
-    return JSONResponse(window_report(window), headers={"Cache-Control": "private, no-store"})
+    return _research_json(window_report(window))
 
 
 @app.get("/v1/research/broker-overview")
@@ -2254,7 +2264,7 @@ def canonical_history_status(request: Request):
     principal(request)
     response = _canonical_runtime.status()
     from fastapi.responses import JSONResponse
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(response)
 
 @app.get("/v1/research/candidate-history/{symbol}")
 def candidate_history(symbol: str, request: Request):

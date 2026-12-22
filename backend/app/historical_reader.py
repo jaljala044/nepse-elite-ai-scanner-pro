@@ -313,6 +313,9 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
     the typed bytes are intact or that activation was approved. Legacy
     unreceipted generations are excluded without mutating their audit data.
     """
+    if not security_id or not str(security_id).strip():
+        return [], "security_identity_unverified", None
+
     try:
         from .database import connect
         from .storage import (_generation_operation_lock,
@@ -386,9 +389,7 @@ def _generation_rows(symbol, security_id, generation_id, release_id,
                 # persist_generation stores a typed, symbol-bound identity
                 # key: a bare producer numeric SID must never match a
                 # different security in another generation.
-                typed_sid = (f"NEPSE:{str(symbol).upper()}:{security_id}"
-                             if security_id else
-                             f"NEPSE:{str(symbol).upper()}")
+                typed_sid = f"NEPSE:{str(symbol).upper()}:{security_id}"
                 rows = con.execute(
                     "SELECT security_id, trading_date, open, high, low, "
                     "close, volume, eligibility_status, restriction_flags, "
@@ -460,8 +461,11 @@ def read_daily(symbol, security_id=None, start=None, end=None,
     gen_error = None
     gen_cutoff = None
     if generation_id:
-        rows, gen_error, gen_cutoff = _generation_rows(
-            symbol, sid, generation_id, release_id, decision_cutoff)
+        if not master_sid.strip():
+            gen_error = "security_identity_unverified"
+        else:
+            rows, gen_error, gen_cutoff = _generation_rows(
+                symbol, master_sid, generation_id, release_id, decision_cutoff)
         if gen_error:
             return {"symbol": symbol, "security_id": sid,
                     "status": "UNAVAILABLE", "data_class":

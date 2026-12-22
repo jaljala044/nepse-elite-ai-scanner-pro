@@ -12,10 +12,7 @@ Date: 2026-12-03 · Branch: `agent9/l3-final-application-qualification`
 
 ## Local benchmark results (durable raw evidence)
 
-`scripts/load_benchmark.py` — 11 endpoints × 60 requests × 10/50/100
-concurrent users = **1,980 requests, 0 unexpected errors** (404/422
-deliberate client rejections classified separately). Raw per-request
-latencies: `deploy/staging/evidence/load/load_benchmark_raw_requests.csv`;
+`scripts/load_benchmark.py` — Historical CI matrix: 11 endpoints × 60 requests at worker limits of 10, 50 and 100 = **1,980 requests**. These are worker limits, not verified counts of simultaneous in-flight requests; in particular, 60 total requests cannot establish 100 simultaneous users. The historical run recorded 0 unexpected errors (404/422 deliberate client rejections classified separately). Raw per-request latencies: `deploy/staging/evidence/load/load_benchmark_raw_requests.csv`;
 aggregates + environment: `load_benchmark_summary.json`.
 
 Local bare-metal latencies are ~5–10× the CI container numbers
@@ -28,7 +25,7 @@ latency claims remain bound to the CI container numbers below.
 
 ### CI container numbers (run 47077645487, committed)
 
-Per-endpoint p50/p95/p99/max at 10/50/100 users — all cells 60×HTTP
+Per-endpoint p50/p95/p99/max at worker limits 10/50/100 — all cells 60×HTTP
 200 except deliberate `invalid_symbol`→404×60 and `malformed_post`→
 422×60 at every level; zero 5xx. Worst endpoint `scan_post`:
 p50 30/76/81 ms, p95 41/88/100 ms, p99 44/96/**101 ms**, max 101 ms.
@@ -70,6 +67,6 @@ unchanged.
 
 - Raw requests: `deploy/staging/evidence/load/load_benchmark_raw_requests.csv`
 - Summary + env: `deploy/staging/evidence/load/load_benchmark_summary.json`
-- Regenerate: `python3 scripts/load_benchmark.py`
+- Current local regeneration command: `python3 scripts/load_benchmark.py` runs 11 endpoints × 400 requests at a 16-worker limit (4,400 requests total). It does **not** regenerate the historical 10/50/100-worker, 60-request CI matrix; do not compare its output as if it reproduced those cells.
 - CI raw artifacts: workflow artifact `load-benchmark-raw-<sha>`
   (uploaded `if: always()` from the load-test job).

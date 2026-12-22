@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
 from .structure_timeframes import evaluate_timeframes
@@ -20,6 +20,7 @@ from .backtest import run_walk_forward_backtest
 from .execution_backtest import simulate_execution_scenario, aggregate_execution_scenarios
 from .portfolio_backtest import run_portfolio_backtest
 from .corporate_action_benchmark import adjust_ohlcv_for_corporate_actions, compare_portfolio_to_benchmark
+from .corporate_action_portfolio_ledger import apply_corporate_actions_to_portfolio
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
@@ -110,6 +111,21 @@ class PortfolioBacktestRequest(BaseModel):
     max_drawdown_pct: float = Field(default=0.15, gt=0, le=1)
     cost_assumptions_by_symbol: dict[str, dict]
     execution_config_by_symbol: dict[str, dict]
+
+
+class CorporateActionPortfolioLedgerRequest(BaseModel):
+    holdings: dict[str, dict]
+    cash: float = Field(ge=0)
+    actions: list[dict] = Field(default_factory=list)
+    as_of_date: date
+    evidence_cutoff: str
+
+    @field_validator("cash", mode="before")
+    @classmethod
+    def reject_boolean_cash(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("invalid_cash")
+        return value
 
 
 class CorporateActionBenchmarkRequest(BaseModel):
@@ -539,6 +555,16 @@ def research_portfolio_backtest(request: PortfolioBacktestRequest):
         raise HTTPException(422, str(exc)) from exc
 
 
+@app.post("/v1/research/portfolio/corporate-actions/apply")
+def research_apply_portfolio_corporate_actions(request: CorporateActionPortfolioLedgerRequest):
+    """Replay custody-reconciled corporate-action events against holdings snapshot."""
+    try:
+        return apply_corporate_actions_to_portfolio(
+            holdings=request.holdings, cash=request.cash, actions=request.actions,
+            as_of_date=request.as_of_date.isoformat(), evidence_cutoff=request.evidence_cutoff,
+        )
+    except (ValueError, TypeError, KeyError) as exc:
+        raise HTTPException(422, str(exc)) from exc
 @app.post("/v1/research/backtest/corporate-action-benchmark")
 def research_corporate_action_benchmark(request: CorporateActionBenchmarkRequest):
     """Return point-in-time adjusted OHLCV plus exact-date benchmark comparison.

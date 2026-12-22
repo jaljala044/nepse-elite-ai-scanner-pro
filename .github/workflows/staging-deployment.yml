@@ -19,6 +19,17 @@ permissions:
   contents: read
 
 jobs:
+  proxy-security-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test staging proxy mutation, identity and upstream gates
+        run: python -m unittest scripts.test_owner_staging_proxy -v
+
   compose-config:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -134,12 +145,36 @@ jobs:
           for i in $(seq 1 90); do curl -fsS http://127.0.0.1:8000/health && break; sleep 2; done
       - name: Run actual staging_backup.sh (backup path)
         run: ./scripts/staging_backup.sh /tmp/bk-clean
+      - name: Verify private volume and operator-owned backup permissions
+        run: |
+          test "$(stat -c '%u:%a' /tmp/bk-clean/private)" = "$(id -u):700"
+          test "$(stat -c '%u' /tmp/bk-clean/private/market.duckdb)" = "$(id -u)"
+          docker run --rm --user 10001:10001 -v nepse-staging-data:/data:ro alpine \
+            sh -c 'test "$(stat -c "%u:%a" /data)" = "10001:700"'
       - name: Verify manifest + keep clean copy, make tampered copy
         run: |
           cp -a /tmp/bk-clean /tmp/bk-tampered
           sudo sh -c 'echo tampered >> /tmp/bk-tampered/private/market.duckdb'
           (cd /tmp/bk-tampered && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1) \
             && { echo "ERROR: tampered backup passed"; exit 1; } || echo "tamper detection OK"
+      - name: Refuse reused backup destination without modifying valid snapshot
+        run: |
+          cp /tmp/bk-clean/MANIFEST.sha256 /tmp/manifest-before
+          if ./scripts/staging_backup.sh /tmp/bk-clean 2>/tmp/reuse.err; then
+            echo "ERROR: reused backup destination accepted"; exit 1
+          fi
+          grep -q "backup destination already exists" /tmp/reuse.err
+          cmp /tmp/manifest-before /tmp/bk-clean/MANIFEST.sha256
+          (cd /tmp/bk-clean && sha256sum -c MANIFEST.sha256)
+          healthy=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8000/health; then
+              healthy=1
+              break
+            fi
+            sleep 1
+          done
+          test "$healthy" = "1" || { echo "service did not remain healthy after refusing reused backup destination"; exit 1; }
       - name: Restore clean backup via actual script
         run: RESTORE=1 ./scripts/staging_backup.sh /tmp/bk-clean
       - name: Verify service healthy after restore
@@ -221,6 +256,15 @@ jobs:
             -H 'x-nepse-subject: ci-admin' \
             http://127.0.0.1:8000/v1/research/readiness)
           test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
+      - name: NABIL candidate and chart auth through trusted staging proxy
+        env:
+          NEPSE_STAGING_BASE_URL: http://127.0.0.1:8080
+          NEPSE_STAGING_HOST_HEADER: staging.ci.test:8080
+          NEPSE_STAGING_ALLOW_HTTP: "1"
+          NEPSE_STAGING_USER: reviewer
+          NEPSE_STAGING_PASSWORD: ci-password
+        run: |
+          python backend/tools/qualify_nabil_staging_auth.py
       - name: Cleanup
         if: always()
         run: sudo pkill caddy 2>/dev/null || true; docker rm -f nepse-app || true
@@ -243,13 +287,15 @@ jobs:
       - name: Install Playwright
         run: |
           npm init -y >/dev/null 2>&1 || true
-          npm install --no-save @playwright/test >/dev/null 2>&1
+          # Pinned for reproducible browser binaries; bump deliberately.
+          npm install --no-save @playwright/test@1.65.1 >/dev/null 2>&1
+          npx playwright --version
           npx playwright install --with-deps chromium
-      - name: Run browser acceptance (desktop/tablet/mobile)
+      - name: Run browser acceptance (desktop/tablet/mobile + PWA resilience)
         env:
           BASE_URL: http://127.0.0.1:18000
           NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
-        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs --reporter=line
+        run: npx playwright test e2e/staging.spec.mjs e2e/staging-sections.spec.mjs e2e/open-symbol.spec.mjs e2e/pwa-resilience.spec.mjs --reporter=line
       - name: Upload screenshots/traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -341,6 +387,15 @@ jobs:
           hit malformed_post  POST /v1/scan '{"symbols":"notalist"}'
       - name: Resource usage snapshot (post-load)
         run: docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' nepse-app
+      - name: Preserve raw load artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-benchmark-raw-${{ github.sha }}
+          path: |
+            /tmp/ep_*.txt
+            /tmp/lat_*.txt
+          if-no-files-found: ignore
       - name: Cleanup
         if: always()
         run: docker rm -f nepse-app || true

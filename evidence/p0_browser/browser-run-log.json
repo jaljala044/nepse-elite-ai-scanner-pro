@@ -1,0 +1,58 @@
+[
+ {
+  "viewport": "desktop",
+  "console_errors": [
+   "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+   "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ],
+  "request_failed": [
+   "http://127.0.0.1:18000/health net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/readiness net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/market-health net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/symbols net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/live/market net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/universe/symbols net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/strategy-modes net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/reliability net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/unified-coverage net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/portfolios net::ERR_INTERNET_DISCONNECTED"
+  ],
+  "offline_connection_text": "API health check failed. No live market data is displayed."
+ },
+ {
+  "viewport": "mobile",
+  "console_errors": [
+   "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+   "Failed to load resource: the server responded with a status of 422 (Unprocessable Content)",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+   "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+  ],
+  "request_failed": [
+   "http://127.0.0.1:18000/health net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/readiness net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/market-health net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/symbols net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/live/market net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/universe/symbols net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/strategy-modes net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/reliability net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/research/unified-coverage net::ERR_INTERNET_DISCONNECTED",
+   "http://127.0.0.1:18000/v1/portfolios net::ERR_INTERNET_DISCONNECTED"
+  ],
+  "offline_connection_text": "API health check failed. No live market data is displayed."
+ }
+]

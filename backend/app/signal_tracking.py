@@ -35,3 +35,54 @@ def verify_signal(envelope):
         return hashlib.sha256(encoded.encode()).hexdigest()==envelope["signal_id"]
     except (KeyError,TypeError,ValueError):
         return False
+
+
+# T15 — required detail fields for Level-5 qualified signal records.
+# Optional fields may be absent only when genuinely unavailable;
+# they must then be reported as missing, never defaulted.
+SIGNAL_DETAIL_FIELDS = {
+    "security_identity": "isin_or_verified_symbol_id",
+    "market_regime": "regime_label_or_unknown",
+    "dataset_generation": "release_generation_id",
+    "methodology_version": "scoring_methodology_version",
+    "score_components": "per_feature_contributions",
+    "evidence_coverage": "coverage_fraction_or_status",
+    "entry": "verified_entry_price_or_zone",
+    "stop": "verified_stop_price",
+    "targets": "verified_target_prices",
+    "position_sizing": "sized_quantity_or_withheld_reason",
+    "evidence_hashes": "sha256_of_supporting_evidence",
+    "confidence": "confidence_label_or_unscored",
+    "invalidation": "conditions_that_void_the_signal",
+}
+OUTCOME_FIELDS = {
+    "simulated_execution": "fill_prices_quantities_or_unfilled",
+    "transaction_costs": "fees_slippage_applied",
+    "outcome": "target_hit|stop_hit|expired|missed|early|late",
+    "exit_date": "verified_exit_session",
+}
+
+
+def validate_signal_details(details, *, level5=False):
+    """Report which T15 detail fields are present/missing.
+
+    Never mutates the record; missing fields are listed so callers
+    can surface them explicitly rather than defaulting silently.
+    """
+    if not isinstance(details, dict):
+        return {"valid": False, "missing": sorted(SIGNAL_DETAIL_FIELDS),
+                "reason": "details_not_a_dict"}
+    missing = [k for k in SIGNAL_DETAIL_FIELDS if k not in details]
+    return {"valid": not missing, "missing": missing,
+            "present": sorted(SIGNAL_DETAIL_FIELDS.keys() - set(missing))}
+
+
+def validate_outcome_record(outcome):
+    """Same contract for outcome records appended via store_outcome."""
+    if not isinstance(outcome, dict):
+        return {"valid": False,
+                "missing": sorted(OUTCOME_FIELDS),
+                "reason": "outcome_not_a_dict"}
+    missing = [k for k in OUTCOME_FIELDS if k not in outcome]
+    return {"valid": not missing, "missing": missing,
+            "present": sorted(OUTCOME_FIELDS.keys() - set(missing))}

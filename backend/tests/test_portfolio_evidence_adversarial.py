@@ -1,12 +1,13 @@
 """Adversarial tests for the portfolio evidence-trust boundary."""
 import os
-import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from app import portfolio_evidence as evidence
 from app import temporal_registry
+from tests.private_store_fixtures import private_temp_directory
 
 
 def _master(symbol="NABIL"):
@@ -38,7 +39,17 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
-class ResolvePriceMarkAdversarialTests(unittest.TestCase):
+_FIXTURE_NOW = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+
+
+class _FixedEvidenceClockTests(unittest.TestCase):
+    def setUp(self):
+        clock = patch.object(evidence, "_now", return_value=_FIXTURE_NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+
+
+class ResolvePriceMarkAdversarialTests(_FixedEvidenceClockTests):
     def provider(self, mapping):
         return lambda eid: mapping.get(eid)
 
@@ -78,13 +89,13 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         self.assertEqual(r["reason"], "quarantined_record")
 
     def test_future_dated_and_stale_rejected(self):
-        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        future = (_FIXTURE_NOW + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+        old = (_FIXTURE_NOW - timedelta(days=30)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
-        future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
+        future_day = (_FIXTURE_NOW + timedelta(days=2)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=future_day))
         self.assertEqual(r["reason"], "future_session")
 
@@ -107,7 +118,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         self.assertEqual(r["security_id"], "SEC-NABIL")
 
 
-class PointInTimeCutoffTests(unittest.TestCase):
+class PointInTimeCutoffTests(_FixedEvidenceClockTests):
     """A01: historical analysis cutoffs must prevent look-ahead bias."""
 
     def test_available_after_cutoff_rejected(self):
@@ -138,7 +149,7 @@ class PointInTimeCutoffTests(unittest.TestCase):
 
     def test_future_analysis_date_clamped_to_now(self):
         r = _resolve("e1", record=_record(
-            available_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()),
+            available_at=(_FIXTURE_NOW + timedelta(hours=1)).isoformat()),
             as_of="2099-01-01")
         self.assertEqual(r["reason"], "future_dated_record")
 
@@ -147,7 +158,7 @@ class PointInTimeCutoffTests(unittest.TestCase):
         self.assertEqual(r["reason"], "invalid_analysis_cutoff")
 
 
-class RightsEnforcementTests(unittest.TestCase):
+class RightsEnforcementTests(_FixedEvidenceClockTests):
     """A02: only explicitly authorized rights permit verified valuation."""
 
     def test_unknown_missing_and_non_approved_rights_rejected(self):
@@ -158,15 +169,22 @@ class RightsEnforcementTests(unittest.TestCase):
             self.assertEqual(r["reason"], "source_rights_not_authorized", rights)
 
 
-class QuarantineFailClosedTests(unittest.TestCase):
+class QuarantineFailClosedTests(_FixedEvidenceClockTests):
     """A03: missing or invalid quarantine state must not authorize value."""
 
     def test_unconfigured_registry_blocks_verified_mark(self):
         # Default seam consults the runtime registry; with no pinned ledger
-        # configured the mark cannot be authorized.
+        # configured the mark cannot be authorized. Scrub any leaked
+        # NEPSE_QUARANTINE_* environment so the "unconfigured" precondition
+        # holds regardless of test ordering or CI env (T07).
+        from unittest.mock import patch
         provider = lambda eid: {"e1": _record()}.get(eid)
-        r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        security_master=_master())
+        scrub = {k: v for k, v in os.environ.items()
+                 if not k.startswith("NEPSE_QUARANTINE")}
+        with patch.dict(os.environ, scrub, clear=True):
+            r = evidence.resolve_price_mark(
+                "e1", "NABIL", record_provider=provider,
+                security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
 
@@ -180,7 +198,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         self.assertEqual(r["status"], "resolved")
 
 
-class IdentityVerificationTests(unittest.TestCase):
+class IdentityVerificationTests(_FixedEvidenceClockTests):
     """A04: permanent identity resolution, not ticker-string matching."""
 
     def test_missing_master_rejects(self):
@@ -357,8 +375,9 @@ class SectorMembershipAdversarialTests(unittest.TestCase):
 
 class ExportInjectionTests(unittest.TestCase):
     def test_csv_export_neutralizes_formula_injection(self):
-        os.environ["NEPSE_PORTFOLIO_DB"] = str(
-            Path(tempfile.mkdtemp()) / "p.sqlite3")
+        directory = private_temp_directory()
+        self.addCleanup(directory.cleanup)
+        os.environ["NEPSE_PORTFOLIO_DB"] = str(Path(directory.name) / "p.sqlite3")
         try:
             from app import portfolio_service as service
             from app import portfolio_analytics as analytics

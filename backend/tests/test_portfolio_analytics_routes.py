@@ -1,12 +1,13 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from datetime import datetime, timezone
 
 import hashlib
 import json
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
@@ -70,7 +71,13 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Freeze only the evidence clock for the dated synthetic marks.
+        frozen_now = datetime.now(timezone.utc)
+        clock = patch("app.portfolio_evidence._now",
+                      return_value=frozen_now)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.tmp = private_temp_directory()
         tmp = Path(self.tmp.name)
         qpath, qsha = _write_quarantine_ledger(tmp)
         self.env = patch.dict(os.environ, {
@@ -143,7 +150,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         listed = self.client.get(f"/v1/portfolios/{self.pid}/alerts",
                                  headers=self.headers).json()["alerts"]
         self.assertEqual(len(listed), 1)
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
+        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of=2026-11-30",
                                      headers=self.headers, json={})
         self.assertEqual(evaluated.status_code, 200)
         result = evaluated.json()["results"][0]
@@ -165,8 +172,12 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             self.client.patch(f"/v1/portfolios/alerts/{alert['id']}",
                               headers=self.other, json={"state": "active"}).status_code, 404)
 
-    def _seed_admitted_mark(self, symbol, close, session="2026-11-28"):
-        """Persist a capture then simulate post-admission verified/final status."""
+    def _seed_admitted_mark(self, symbol, close, session=None):
+        """Persist a fresh, date-consistent capture then simulate admission."""
+        from app import portfolio_evidence
+        mark_time = portfolio_evidence._now()
+        session = session or mark_time.date().isoformat()
+        captured_at = mark_time.isoformat()
         db = Path(self.tmp.name) / "evidence.duckdb"
         os.environ["NEPSE_EVIDENCE_DATABASE"] = str(db)
         payload = f"symbol,session_date,close\n{symbol},{session},{close}\n".encode()
@@ -174,7 +185,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             payload, source_id="fixture-src",
             source_url="https://example.invalid/ohlcv.csv",
             request_method="GET", request_metadata={"fixture": True},
-            requested_at="2026-11-28T09:00:00Z", received_at="2026-11-28T09:00:02Z",
+            requested_at=captured_at, received_at=captured_at,
             claimed_session_date=session, fetch_id=f"fx-{symbol}-{close}",
             parser_version="ohlcv-csv-v1", rights_status="approved")
         persist_evidence_batch(payload, manifest, [{
@@ -208,10 +219,11 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
                                                               "verified": True}}})
         self.assertEqual(evaluated.json()["results"][0]["status"], "unavailable")
         # admitted server-side evidence resolves and can trigger
-        rid = self._seed_admitted_mark("NABIL", "200")
-        evaluated = self.client.post(f"/v1/portfolios/{self.pid}/alerts/evaluate",
-                                     headers=self.headers,
-                                     json={"marks": {"NABIL": rid}})
+        analysis_date = datetime.now(timezone.utc).date().isoformat()
+        rid = self._seed_admitted_mark("NABIL", "200", session=analysis_date)
+        evaluated = self.client.post(
+            f"/v1/portfolios/{self.pid}/alerts/evaluate?as_of={analysis_date}",
+            headers=self.headers, json={"marks": {"NABIL": rid}})
         self.assertEqual(evaluated.json()["results"][0]["status"], "triggered")
 
     def test_holding_plan_and_sizing_routes(self):
@@ -247,12 +259,13 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.client.post(f"/v1/portfolios/{self.pid}/transactions", headers=self.headers,
                          json={"symbol": "HAL", "side": "BUY", "quantity": "5",
                                "price": "50", "fees": "0", "trade_date": "2026-06-01"})
-        rid_n = self._seed_admitted_mark("NABIL", "200")
-        rid_h = self._seed_admitted_mark("HAL", "60")
+        analysis_date = datetime.now(timezone.utc).date().isoformat()
+        rid_n = self._seed_admitted_mark("NABIL", "200", session=analysis_date)
+        rid_h = self._seed_admitted_mark("HAL", "60", session=analysis_date)
         # partial coverage: only NABIL resolves
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
-                                headers=self.headers,
-                                json={"marks": {"NABIL": rid_n}})
+        dash = self.client.post(
+            f"/v1/portfolios/{self.pid}/dashboard?as_of={analysis_date}",
+            headers=self.headers, json={"marks": {"NABIL": rid_n}})
         self.assertEqual(dash.status_code, 200)
         totals = dash.json()["totals"]
         self.assertEqual(totals["valuation_status"], "partial_verified_valuation")
@@ -261,9 +274,10 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         self.assertEqual(totals["valuation_coverage"], "1/2")
         self.assertEqual(totals["missing_price_count"], 1)
         # complete coverage: both resolve
-        dash = self.client.post(f"/v1/portfolios/{self.pid}/dashboard",
-                                headers=self.headers,
-                                json={"marks": {"NABIL": rid_n, "HAL": rid_h}})
+        dash = self.client.post(
+            f"/v1/portfolios/{self.pid}/dashboard?as_of={analysis_date}",
+            headers=self.headers,
+            json={"marks": {"NABIL": rid_n, "HAL": rid_h}})
         totals = dash.json()["totals"]
         self.assertEqual(totals["valuation_status"], "complete_verified_valuation")
         self.assertIsNotNone(totals["market_value"])

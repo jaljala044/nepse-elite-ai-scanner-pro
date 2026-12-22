@@ -1,10 +1,10 @@
 {
  "kind": "nepse_v31_independent_release_decision",
- "version": "2.0-level3",
+ "version": "3.1-level5-continuation",
  "generated_by": "agent11-independent-qa",
  "date_utc": "2026-12-03",
- "branch": "agent11/final-release-qualification",
- "matrix": "evidence/nepse_v31_acceptance_matrix.csv (144 requirement rows, 16 domains)",
+ "branch": "agent11/l5-operational-release-qualification",
+ "matrix": "evidence/nepse_v31_acceptance_matrix.csv (156 requirement rows: 143 preserved + OPS-21..33, 16+1 domains)",
  "loadtest_reconciliation": {
   "agent9_committed_doc": "worst p99 = 101ms, endpoint=scan_post, users=100, 60-req cell, run 47080756039 on c304e196",
   "claimed_121ms": "NOT FOUND in any committed artifact on any accessible branch; CI job logs require admin rights (403); likely from earlier run 79843ef1 (per D37 matrix row) whose numbers were never committed, or a different measurement basis",
@@ -20,13 +20,13 @@
     "RS model 12/12",
     "ISA-BT 23 PASS",
     "API smoke fail-closed",
-    "rehearsal 24/24 (producer 7291ce41)"
+    "rehearsal 24/24 (producer 7291ce41)",
+    "sector rotation independently verified (11 tests, classification boundaries exact)"
    ],
    "failed": [
     "D-A3-02 settlement window (backtesting only, not blocking research UI)"
    ],
    "untested": [
-    "sector rotation",
     "full D21-D77 enum",
     "V/C/M/R/N-series completion",
     "OPS-01/02/05/06/08/12/14/16/17/18/19"
@@ -70,37 +70,37 @@
    "owner_actions": [
     "execute physical-device checklist in Agent 9 TASK04"
    ],
-   "recommendation": "CONDITIONAL \u2014 engineering ready; physical acceptance is the only gate"
+   "recommendation": "CONDITIONAL \u2014 browser emulation passed; physical acceptance + ops resilience + independent load repro outstanding",
+   "conditions": [
+    "physical testing is NOT the sole gate: OPS-01..20 dedicated failure-injection (13 pending) and independent load-test reproduction also incomplete",
+    "physical-device acceptance on Android+iPhone PENDING owner execution"
+   ]
   },
   "C_paper_trading_simulation": {
    "decision": "CONDITIONAL",
-   "engineering_readiness": "NOT READY \u2014 accounting defect open",
+   "engineering_readiness": "READY pending real-data blocker only",
    "passed": [
-    "engine v5+ 141 tests",
-    "ISA-BT 23 PASS",
-    "deterministic reproduction",
-    "settlement math on mark-covered paths"
+    "D-A3-02 FIX_VERIFIED @c60df885 (settled 105,000 exact; accounting_cutoff distinct)",
+    "ISA-BT 26 PASS/1 PARTIAL",
+    "engine+consumer suites green @c60df885",
+    "drawdown_profile + regime gate verified"
    ],
-   "failed": [
-    "D-A3-02: settlement does not advance through verified sessions lacking marks; Agent 3 test codifies defect",
-    "ISA-BT008 FAILED",
-    "ISA-BT006/018 PARTIAL",
-    "ISA-BT025 NOT_IMPLEMENTED"
-   ],
+   "failed": [],
    "untested": [
     "real certified historical manifests (BLOCKED_EXTERNAL)"
    ],
    "external_blockers": [
-    "no certified canonical data for real runs"
+    "no certified canonical data for real runs",
+    "physical device acceptance owner-side"
    ],
    "restrictions": [
     "synthetic/zero-cost labelled only; no performance claims"
    ],
-   "release_candidate": "agent3/backtest-consolidation @5a419d8e (defect present)",
+   "release_candidate": "agent3/backtest-consolidation @c60df88558423229172f83cb852fc99b8ee04989",
    "owner_actions": [
-    "Agent 3 must repair settlement driver, then QA retest"
+    "supply certified manifests for real-history runs"
    ],
-   "recommendation": "HOLD until D-A3-02 repaired \u2014 settled cash materially wrong (50,000 vs 105,000) on mark-free settlement sessions"
+   "recommendation": "CONDITIONAL \u2014 defect closed; only certified-data blocker remains for real runs"
   },
   "D_authenticated_canonical_data_release": {
    "decision": "HOLD",
@@ -129,7 +129,11 @@
     "execute owner signing via hardened review UI",
     "re-run Agent 9 rehearsal vs 59c0902b"
    ],
-   "recommendation": "HOLD \u2014 engineering verified; awaiting owner authorization ceremony only"
+   "recommendation": "HOLD \u2014 owner ceremony required AND factual eligibility/positive-path integration incomplete",
+   "conditions": [
+    "owner authorization is NOT the sole blocker: factual eligibility (0 certified manifests) and positive-path consumer integration must also complete",
+    "rehearsal should be re-run against post-A88-A94 producer head 59c0902b"
+   ]
   },
   "E_production_ai_recommendations": {
    "decision": "FAILED",
@@ -166,5 +170,32 @@
   "paid_services": "NONE",
   "production_ai_recommendations": "DISABLED"
  },
- "note": "Engineering readiness is separated from owner authorization. No deployment or activation performed by Agent 11."
+ "note": "Engineering readiness is separated from owner authorization. No deployment or activation performed by Agent 11.",
+ "matrix_validation": {
+  "rows": 143,
+  "unique_ids": 143,
+  "controlled_statuses": true,
+  "per_domain_breakdown": "see matrix CSV",
+  "duplicate_ids_fixed": "ISA-BT006 deduplicated"
+ },
+ "l5_addendum": {
+  "new_verifications": [
+   "ISA-BT006 -> VERIFIED_COMPLETE: independent CA math audit 20/20 hand-computed Decimal checks @A3 23c1b9bf/06fc76f2",
+   "OPS injection suite: 10 tests, 8 PASS groups + 1 PARTIAL (real bundle contract) @md 7942d099",
+   "Agent1 cert audit @31831643: 7,574 factually-eligible NOT fully certified (suspension UNVERIFIED all, PIT 0, owner NOT_GRANTED)",
+   "Agent7 bijection reproduced: 70,886 unique keys +3 pair = 70,889; stale t20 ledger flagged",
+   "Agent7 T25 equivalence reproduced: 32 dates, 2,405,047 rows/side, 223,193+51=223,244 cids, 0 uncovered",
+   "P05 correction recon: 1,489=1,423+66; 1,418==A10 staged; 1,397 owner subset; executed live",
+   "A3 head regression @06fc76f2: 49+45+45+20 tests green, no D-A3-02 regression"
+  ],
+  "new_findings": [
+   "QA-A8-L4-01 (MEDIUM): committed research bundles still fail bundle_contract session_date_absent \u2014 producer regeneration with post-6ce240a7 writer required; synthetic positive path claimed by A8 L4 but artifacts not committed for independent rerun",
+   "QA-A7-01/02 (LOW): stale t20 ledger + undocumented ledger hash recipe",
+   "QA-A1-01 (INFO): 7,574 factual-eligible records lack suspension/PIT/owner dims \u2014 labels honest, 0 certified"
+  ],
+  "p02_status": "PARTIAL \u2014 real research bundle contract still fails on committed payloads; synthetic positive-path bundle not independently rerun (artifacts ephemeral)",
+  "p06_status": "NOT_STARTED \u2014 continuous E2E not executed this session",
+  "p07_status": "BLOCKED \u2014 historical 101 vs 121ms unresolved; independent repro pending",
+  "p01_status": "PARTIAL \u2014 10 master-data OPS injections executed; scanner-side OPS (PWA/SW/import/disk) outstanding"
+ }
 }

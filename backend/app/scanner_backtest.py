@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from app.scanner_strategy_lab import HORIZONS, STRATEGIES
+from app.corporate_action_ledger import is_suspended
 
 HOLDING_SESSIONS = {"t_plus_2": 5, "swing": 20, "positional": 60, "investment": 120}
 
@@ -52,7 +53,7 @@ def _net_return(entry, exit_price, total_cost_pct, total_slippage_pct):
 
 def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, partition,
     round_trip_cost_pct, round_trip_slippage_pct, sellable_after_sessions=2,
-    initial_equity=Decimal("100000")):
+    initial_equity=Decimal("100000"), suspensions=None):
     if strategy_id not in STRATEGIES: raise ValueError("unsupported_strategy")
     if horizon not in HOLDING_SESSIONS: raise ValueError("unsupported_horizon")
     if partition not in {"train", "validation", "out_of_sample"}: raise ValueError("explicit_partition_required")
@@ -85,7 +86,13 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
         next_indices = [i for i, b in enumerate(bars) if b["_date"] > decision_day]
         if not next_indices:
             rejected.append({"symbol": symbol, "reason": "next_session_bar_unavailable"}); continue
-        entry_i = next_indices[0]; entry = bars[entry_i]["_prices"]["open"]
+        entry_i = next_indices[0]
+        if suspensions and is_suspended(
+                symbol, bars[entry_i]["_date"].isoformat(), suspensions):
+            rejected.append({"symbol": symbol,
+                "reason": "entry_session_suspended"})
+            continue
+        entry = bars[entry_i]["_prices"]["open"]
         if stop >= entry or target <= entry:
             rejected.append({"symbol": symbol, "reason": "long_stop_entry_target_structure_invalid"}); continue
         sellable_i = entry_i + sellable_after_sessions

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Security Master v1",
+  "description": "Versioned schema contract for security master and instrument lifecycle",
+  "type": "object",
+  "required": [
+    "security_id",
+    "symbol",
+    "company_name",
+    "sector",
+    "instrument_type",
+    "listing_date",
+    "delisting_date",
+    "status",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Unique security identifier (primary key)"
+    },
+    "symbol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20,
+      "description": "Trading symbol"
+    },
+    "company_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Legal company name"
+    },
+    "sector": {
+      "type": "string",
+      "description": "NEPSE sector classification"
+    },
+    "instrument_type": {
+      "enum": ["EQUITY", "BOND", "FUND", "ETF", "OTHER"],
+      "description": "Instrument classification"
+    },
+    "listing_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 date of listing"
+    },
+    "delisting_date": {
+      "type": ["string", "null"],
+      "format": "date",
+      "description": "ISO 8601 date of delisting (null if active)"
+    },
+    "status": {
+      "enum": ["ACTIVE", "SUSPENDED", "DELISTED", "PENDING"],
+      "description": "Current instrument status"
+    },
+    "isin": {
+      "type": ["string", "null"],
+      "description": "International Securities Identification Number"
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "updated_at_utc": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "UTC timestamp of last update"
+    }
+  },
+  "additionalProperties": false
+}

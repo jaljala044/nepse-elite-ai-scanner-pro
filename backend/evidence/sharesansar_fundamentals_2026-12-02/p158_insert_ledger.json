@@ -1,0 +1,49 @@
+{
+ "artifact": "p158_insert_ledger",
+ "note": "Cumulative record of insert_p158_observations.py runs against fundamentals_store.duckdb. p158_store_summary.json holds only the most recent run. Rebuilt store 2026-12-03: all four insert runs replayed post-populate. Store rebuilt 2026-12-04: all five insert runs replayed; total store 530 records (284 fund obs + 246 valuation).",
+ "runs": [
+  {
+   "extractions": "extracted/p158_financial_extractions_actionable.jsonl",
+   "priors": "extracted/p158_prior_fundamentals.jsonl",
+   "p158_observations_stored": 8,
+   "skipped_no_metrics_or_period": 483,
+   "errors": 0,
+   "commit": "30169fab"
+  },
+  {
+   "extractions": "extracted/p158_ocr_q1_priors lineage (vision OCR Q1 2082/83)",
+   "priors": "extracted/p158_ocr_q1_priors.jsonl",
+   "p158_observations_stored": 2,
+   "skipped": null,
+   "errors": 0,
+   "commit": "b3a6c05a"
+  },
+  {
+   "extractions": "/tmp/p158_ocr_738.jsonl -> extracted/p158_ocr_agent4_738.jsonl",
+   "priors": "extracted/p158_ocr_738_priors.jsonl",
+   "p158_observations_stored": 6,
+   "skipped_no_metrics_or_period": 201,
+   "errors": 1,
+   "error_detail": "EBL Q1 2080/81 duplicate_period_rejected",
+   "commit": "pending-F02"
+  },
+  {
+   "extractions": "extracted/p158_ocr_agent4_738.jsonl (batch3, 88 docs)",
+   "priors": "extracted/p158_ocr_738c_priors.jsonl",
+   "p158_observations_stored": 6,
+   "skipped": null,
+   "errors": 0,
+   "commit": "pending-F02-increment"
+  },
+  {
+   "extractions": "extracted/p158_ocr_agent4_738.jsonl (batch4, 21 docs)",
+   "priors": "extracted/p158_ocr_738d_priors.jsonl",
+   "p158_observations_stored": 2,
+   "skipped": null,
+   "errors": 0,
+   "commit": "pending-F10"
+  }
+ ],
+ "total_p158_observations_in_store": 24,
+ "admitted_records": 0
+}

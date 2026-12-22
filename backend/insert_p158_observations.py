@@ -37,8 +37,10 @@ def observation_item(rec: dict, prior: dict | None,
     cm = dict(rec.get("canonical_metrics") or {})
     if prior is None:
         return None
+    prov = rec.get("metric_provenance") or {}
     metrics = {k: v for k, v in cm.items()
-               if isinstance(v, (int, float)) and not isinstance(v, bool)}
+               if isinstance(v, (int, float)) and not isinstance(v, bool)
+               and not (prov.get(k) or {}).get("ambiguous")}
     if not metrics:
         return None
     period = normalize_reporting_period(prior.get("reporting_period"))
@@ -66,6 +68,9 @@ def observation_item(rec: dict, prior: dict | None,
         "isin": rec.get("isin"),
         "metric_provenance": rec.get("metric_provenance"),
         "quarantined_metrics": rec.get("quarantined_metrics"),
+        "verification_quarantined_metrics":
+            rec.get("verification_quarantined_metrics"),
+        "verification_coverage": rec.get("verification_coverage"),
         "unit_hint": rec.get("unit_hint"),
         "unit_normalization_factor":
             prior.get("unit_normalization_factor"),

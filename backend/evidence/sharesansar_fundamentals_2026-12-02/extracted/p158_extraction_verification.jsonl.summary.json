@@ -2,8 +2,8 @@
  "documents": 491,
  "hash_ok": 491,
  "metrics_total": 471,
- "metrics_literal_ok": 451,
- "metrics_near_label": 451,
- "docs_fully_literal": 302,
+ "metrics_literal_ok": 422,
+ "metrics_near_label": 420,
+ "docs_fully_literal": 279,
  "docs_with_flags": 0
 }

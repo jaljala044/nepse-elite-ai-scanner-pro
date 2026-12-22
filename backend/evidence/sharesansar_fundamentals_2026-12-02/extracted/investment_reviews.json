@@ -1,8 +1,8 @@
 {
  "generated_at": "2026-12-02T10:30:00+00:00",
  "as_of_date": "2026-12-02",
- "symbols_with_both_records": 243,
- "symbols_fundamentals_only": 17,
+ "symbols_with_both_records": 246,
+ "symbols_fundamentals_only": 14,
  "review_candidates": 196,
  "withheld": 64,
  "production_eligible": false,
@@ -27,7 +27,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -75,7 +75,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -123,7 +123,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -171,7 +171,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -219,7 +219,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -267,7 +267,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -315,7 +315,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -395,7 +395,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -491,7 +491,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -539,7 +539,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -619,7 +619,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -667,7 +667,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -715,7 +715,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -763,7 +763,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -811,7 +811,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -859,7 +859,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -907,7 +907,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -955,7 +955,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1051,7 +1051,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1163,7 +1163,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1259,7 +1259,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1307,7 +1307,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1387,7 +1387,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1416,6 +1416,38 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
+   "symbol": "CHDC",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "c9154c840803ceb12356ad66c2e46ec7fa075fea5c734e50380bec1612e71eb0",
+    "2616aecdc5c2163a5ec9b8bd614b66b7383a9111b7b0ac5bbbee76bd67a57df7"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
    "symbol": "CHL",
    "horizon": "investment",
    "session_band": [
@@ -1435,7 +1467,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1515,7 +1547,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1595,7 +1627,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1643,7 +1675,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1691,7 +1723,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1739,7 +1771,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1835,7 +1867,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1883,7 +1915,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1931,7 +1963,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -1979,7 +2011,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2027,7 +2059,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "1.0"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2075,7 +2107,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2123,7 +2155,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2152,6 +2184,38 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
+   "symbol": "ENL",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "a08147a32a8caa1949ba1471193c3a8b56a95520a406b29d27c8663c14dabd61",
+    "af93356702971c2844367ba68cd76e9312431b955806ad80f9349e95541b2027"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
    "symbol": "FMDBL",
    "horizon": "investment",
    "session_band": [
@@ -2171,7 +2235,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2219,7 +2283,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2267,7 +2331,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2315,7 +2379,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2363,7 +2427,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2411,7 +2475,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2459,7 +2523,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2507,7 +2571,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2555,7 +2619,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2603,7 +2667,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2651,7 +2715,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2699,7 +2763,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2747,7 +2811,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2795,7 +2859,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2843,7 +2907,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2891,7 +2955,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -2939,7 +3003,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3051,7 +3115,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3099,7 +3163,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3147,7 +3211,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3227,7 +3291,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3307,7 +3371,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3355,7 +3419,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3435,7 +3499,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3483,7 +3547,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3563,7 +3627,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3611,7 +3675,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3691,7 +3755,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q4 2082/83",
@@ -3739,7 +3803,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3835,7 +3899,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -3883,7 +3947,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4011,7 +4075,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4059,7 +4123,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4107,7 +4171,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4173,7 +4237,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4221,7 +4285,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4269,7 +4333,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4349,7 +4413,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4397,7 +4461,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4445,7 +4509,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4493,7 +4557,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4541,7 +4605,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4589,7 +4653,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4637,7 +4701,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4685,7 +4749,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4765,7 +4829,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4813,7 +4877,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4861,7 +4925,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -4909,7 +4973,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5005,7 +5069,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5053,7 +5117,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5101,7 +5165,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5149,7 +5213,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5197,7 +5261,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5245,7 +5309,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5323,7 +5387,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5371,7 +5435,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5419,7 +5483,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5467,7 +5531,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5515,7 +5579,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5563,7 +5627,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5611,7 +5675,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5659,7 +5723,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5707,7 +5771,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5755,7 +5819,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5803,7 +5867,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5851,7 +5915,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5899,7 +5963,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5947,7 +6011,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -5995,7 +6059,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6043,7 +6107,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6091,7 +6155,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6139,7 +6203,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6187,7 +6251,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6235,7 +6299,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6315,7 +6379,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6363,7 +6427,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6443,7 +6507,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6587,7 +6651,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6635,7 +6699,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6683,7 +6747,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6731,7 +6795,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6787,6 +6851,38 @@
    "evidence_record_ids": [
     "3ab2196051c5c4db7df13f2db04f20b05ac4175ea00aa028877b86f95087653c",
     "a5c5c95b30641617b19161635ac37782094e2ce34f83cda307bd5fa8257b90d3"
+   ],
+   "fundamentals_trust_tier": "authenticated_store",
+   "valuation_trust_tier": "authenticated_store"
+  },
+  {
+   "symbol": "NRM",
+   "horizon": "investment",
+   "session_band": [
+    126,
+    504
+   ],
+   "action": "NO_TRADE",
+   "status": "withheld",
+   "research_only": true,
+   "production_eligible": false,
+   "actionable": false,
+   "probability": null,
+   "policy": "INVESTMENT_REQUIRES_FUNDAMENTAL_AND_VALUATION_EVIDENCE",
+   "reasons": [
+    "valuation_coverage_out_of_range",
+    "valuation_metrics_missing_recognized_multiple",
+    "valuation_not_verified"
+   ],
+   "dependencies": {
+    "missing_dependencies": [],
+    "all_dependencies_present": true,
+    "note": "Missing dependencies withhold investment-horizon analysis; they are never fabricated."
+   },
+   "note": "Investment horizon withheld: fundamental and valuation evidence is mandatory; technical momentum alone is insufficient.",
+   "evidence_record_ids": [
+    "1ff393135240c324f06b1f66160f3c13ab3f6cb6191bd3cf588dd565797dfecc",
+    "0134571cd4849717df679166b48fb4a199f860bdfebc1302c49d0b51c4b4b738"
    ],
    "fundamentals_trust_tier": "authenticated_store",
    "valuation_trust_tier": "authenticated_store"
@@ -6875,7 +6971,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -6923,7 +7019,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7003,7 +7099,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7051,7 +7147,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7099,7 +7195,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7147,7 +7243,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7227,7 +7323,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7275,7 +7371,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7355,7 +7451,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7403,7 +7499,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7451,7 +7547,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7531,7 +7627,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7579,7 +7675,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7627,7 +7723,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7675,7 +7771,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7771,7 +7867,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -7851,7 +7947,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8009,7 +8105,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8057,7 +8153,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8105,7 +8201,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8233,7 +8329,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8281,7 +8377,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8329,7 +8425,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8457,7 +8553,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8505,7 +8601,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8585,7 +8681,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q4 2082/83",
@@ -8633,7 +8729,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q4 2082/83",
@@ -8713,7 +8809,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8761,7 +8857,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8809,7 +8905,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8905,7 +9001,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -8985,7 +9081,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9129,7 +9225,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9177,7 +9273,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9225,7 +9321,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9273,7 +9369,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9321,7 +9417,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9369,7 +9465,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9417,7 +9513,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9465,7 +9561,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9513,7 +9609,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9689,7 +9785,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9737,7 +9833,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9785,7 +9881,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q4 2082/83",
@@ -9865,7 +9961,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -9945,7 +10041,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10025,7 +10121,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10073,7 +10169,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10121,7 +10217,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10169,7 +10265,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10217,7 +10313,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10345,7 +10441,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10393,7 +10489,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.4286"
+    "valuation": "0.5714"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10503,7 +10599,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10599,7 +10695,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10647,7 +10743,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10695,7 +10791,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10775,7 +10871,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.7143"
+    "valuation": "0.8571"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10823,7 +10919,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10871,7 +10967,7 @@
    ],
    "coverage": {
     "fundamentals": "1.0",
-    "valuation": "0.5714"
+    "valuation": "0.7143"
    },
    "reporting_periods": {
     "fundamentals": "Q1 2083/84",
@@ -10900,17 +10996,7 @@
    "valuation_trust_tier": "authenticated_store"
   },
   {
-   "symbol": "CHDC",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
    "symbol": "CIT",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
-   "symbol": "ENL",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
   },
@@ -10941,11 +11027,6 @@
   },
   {
    "symbol": "MKCL",
-   "status": "missing_valuation",
-   "note": "fundamental record exists; valuation record absent \u2014 not imputed"
-  },
-  {
-   "symbol": "NRM",
    "status": "missing_valuation",
    "note": "fundamental record exists; valuation record absent \u2014 not imputed"
   },

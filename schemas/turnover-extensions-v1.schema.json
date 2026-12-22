@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Turnover and Daily Extensions v1",
+  "description": "Versioned schema contract for turnover and daily extension data",
+  "type": "object",
+  "required": [
+    "security_id",
+    "trading_date",
+    "turnover_amount",
+    "turnover_volume",
+    "trade_count",
+    "average_price",
+    "price_impact",
+    "generation_id",
+    "schema_version",
+    "source_provenance",
+    "created_at_utc"
+  ],
+  "properties": {
+    "security_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Foreign key to security_master.security_id"
+    },
+    "trading_date": {
+      "type": "string",
+      "format": "date",
+      "description": "ISO 8601 trading date"
+    },
+    "turnover_amount": {
+      "type": "number",
+      "description": "Total turnover amount (NPR)",
+      "multipleOf": 0.01
+    },
+    "turnover_volume": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Total turnover volume (shares)"
+    },
+    "trade_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of trades"
+    },
+    "average_price": {
+      "type": "number",
+      "description": "Average transaction price (NPR)",
+      "multipleOf": 0.01
+    },
+    "price_impact": {
+      "type": ["number", "null"],
+      "description": "Price impact metric (basis points)",
+      "multipleOf": 0.01
+    },
+    "bid_ask_spread": {
+      "type": ["number", "null"],
+      "description": "Bid-ask spread (NPR)",
+      "multipleOf": 0.01
+    },
+    "market_cap": {
+      "type": ["number", "null"],
+      "description": "Market capitalization (NPR)",
+      "multipleOf": 0.01
+    },
+    "generation_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Generation identifier this record belongs to"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version"
+    },
+    "source_provenance": {
+      "type": "object",
+      "required": ["source_id", "source_payload_sha256", "retrieved_at_utc"],
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_payload_sha256": {
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{64}$"
+        },
+        "retrieved_at_utc": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "created_at_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC timestamp of record creation"
+    },
+    "eligibility_status": {
+      "enum": ["ELIGIBLE", "QUARANTINED", "EXCLUDED"],
+      "description": "Data eligibility status"
+    }
+  },
+  "additionalProperties": false,
+  "uniqueKeys": {
+    "security_date": ["security_id", "trading_date"]
+  }
+}

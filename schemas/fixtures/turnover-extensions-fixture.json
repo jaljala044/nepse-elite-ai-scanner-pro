@@ -1,0 +1,20 @@
+{
+  "security_id": "NEPSE:ABC",
+  "trading_date": "2026-12-03",
+  "turnover_amount": 15600000.00,
+  "turnover_volume": 150000,
+  "trade_count": 1250,
+  "average_price": 104.00,
+  "price_impact": 0.05,
+  "bid_ask_spread": 0.10,
+  "market_cap": 1040000000.00,
+  "generation_id": "gen-2026-12-04a",
+  "schema_version": "1.0.0",
+  "source_provenance": {
+    "source_id": "nepse_official",
+    "source_payload_sha256": "0789012345678901234567890abcdef1234567890abcdef1234567890abcdef1",
+    "retrieved_at_utc": "2026-12-04T10:00:00Z"
+  },
+  "created_at_utc": "2026-12-04T10:00:00Z",
+  "eligibility_status": "ELIGIBLE"
+}

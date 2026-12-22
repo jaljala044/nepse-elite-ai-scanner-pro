@@ -17,6 +17,37 @@ class QuarantineEndToEndAcceptanceTests(unittest.TestCase):
         result = filter_quarantined_feature_rows(rows, {("AAA","2026-01-02")})
         self.assertEqual([(r["symbol"],r["record_type"]) for r in result], [("BBB","ohlcv")])
 
+    def test_unattributable_rows_never_crash_and_still_face_markers(self):
+        # Rows the (symbol, day) ledger cannot attribute — no symbol or
+        # no canonical session date — must not raise; the ledger decision
+        # is inapplicable to them. Explicit quarantine markers still
+        # withhold, and attributed rows are still filtered normally.
+        keys = {("AAA", "2026-01-02")}
+        rows = [
+            {"record_type": "broker", "amount": 500,
+             "identity_status": "unmapped"},                      # no symbol/date
+            {"record_type": "ohlcv", "symbol": "CCC",
+             "session_date": "not-a-date", "close": 10},           # bad date
+            {"record_type": "ohlcv", "symbol": "AAA",
+             "session_date": "2026-01-01", "close": 10},           # span edge
+            {"record_type": "ohlcv", "symbol": "AAA",
+             "session_date": "2026-01-03", "close": 11},           # gap bridged
+            {"record_type": "ohlcv", "symbol": "BBB",
+             "session_date": "2026-01-03", "close": 20},           # clean
+            {"record_type": "broker", "symbol": "DDD", "amount": 5,
+             "quarantined": True},                                 # marker
+        ]
+        result = filter_quarantined_feature_rows(rows, keys)
+        kept = [(r.get("symbol"), r["record_type"]) for r in result]
+        # unattributable rows preserved for downstream admission
+        # contracts; AAA span (bridging the 01-02 gap) withheld;
+        # BBB kept; marked DDD withheld
+        self.assertIn((None, "broker"), kept)
+        self.assertIn(("CCC", "ohlcv"), kept)
+        self.assertIn(("BBB", "ohlcv"), kept)
+        self.assertNotIn(("AAA", "ohlcv"), kept)
+        self.assertNotIn(("DDD", "broker"), kept)
+
     def test_forecast_requires_server_pinned_ledger_when_configured_mandatory(self):
         with patch("app.scenario_validation.runtime_quarantine_keys",
                    side_effect=ValueError("pinned quarantine ledger required")):

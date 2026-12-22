@@ -84,7 +84,8 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
         old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=old))
+        r = self._prov("e1", record=_record(session_date=old),
+                       as_of=datetime.now(timezone.utc).isoformat())
         self.assertEqual(r["reason"], "stale_record")
         future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=future_day))

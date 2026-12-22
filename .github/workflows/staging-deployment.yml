@@ -170,6 +170,58 @@ jobs:
           sudo apt-get update && sudo apt-get install -y caddy
       - name: Build image and start app
         run: |
+          # Disposable, clearly synthetic CI fixture for the exact
+          # reviewed-volume-profile manifest/window consumed by both routes.
+          mkdir -p data/reference/reviewed_volume_profiles/NABIL
+          cat > data/reference/reviewed_volume_profiles/NABIL/2026-01-01_2026-12-31.json <<'JSON'
+          {
+            "schema_version": 1,
+            "reviewed": true,
+            "symbol": "NABIL",
+            "start": "2026-01-01",
+            "end": "2026-12-31",
+            "calendar_evidence_id": "ci-synthetic-calendar-fixture",
+            "sessions": ["2026-01-05"],
+            "controls": {
+              "2026-01-05": {
+                "reviewed": true,
+                "symbol": "NABIL",
+                "evidence_id": "ci-synthetic-daily-control",
+                "contracts": 2,
+                "quantity": 30,
+                "amount": 3020
+              }
+            },
+            "contracts": [
+              {
+                "source_id": "ci-synthetic-floorsheet",
+                "source_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "source_row_number": 1,
+                "trade_date": "2026-01-05",
+                "contract_id": "CI-NABIL-001",
+                "symbol": "NABIL",
+                "buyer_broker_code": "1",
+                "seller_broker_code": "2",
+                "quantity": "10",
+                "rate": "100",
+                "amount": "1000"
+              },
+              {
+                "source_id": "ci-synthetic-floorsheet",
+                "source_payload_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "source_row_number": 2,
+                "trade_date": "2026-01-05",
+                "contract_id": "CI-NABIL-002",
+                "symbol": "NABIL",
+                "buyer_broker_code": "2",
+                "seller_broker_code": "1",
+                "quantity": "20",
+                "rate": "101",
+                "amount": "2020"
+              }
+            ]
+          }
+          JSON
           docker build -f Dockerfile.research -t nepse-staging:ci .
           docker run -d --name nepse-app -p 127.0.0.1:8000:8000 \
             -e NEPSE_DEPLOYMENT_MODE=private \
@@ -308,6 +360,13 @@ jobs:
           curl -fsS -X POST -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
             -H 'x-nepse-subject: ci-admin' -H 'x-source-label: ci-load-fixture' \
             -F 'file=@/tmp/seed.csv;type=text/csv' http://127.0.0.1:18000/v1/ingest/csv
+      - name: Verify populated broker and volume-profile read models
+        run: |
+          AUTH=(-H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' -H 'x-nepse-subject: ci-reviewer')
+          curl -fsS "${AUTH[@]}" 'http://127.0.0.1:18000/v1/volume-profile/NABIL?start=2026-01-01&end=2026-12-31' |
+            python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status") == "research_only" and d.get("levels"), d'
+          curl -fsS "${AUTH[@]}" 'http://127.0.0.1:18000/v1/broker/summary/NABIL?start=2026-01-01&end=2026-12-31' |
+            python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("status") == "research_only" and d.get("brokers"), d'
       - name: Per-endpoint application load — 10/50/100 users
         run: |
           AUTH='-H x-nepse-proxy-secret:ci-secret-not-a-real-credential-0123456789abcdef -H x-nepse-subject:ci-reviewer'

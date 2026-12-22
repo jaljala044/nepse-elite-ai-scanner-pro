@@ -54,6 +54,23 @@ class CorporateActionAdjustmentTests(unittest.TestCase):
             self.adjust(action)
 
 
+    def test_boolean_market_data_and_action_terms_are_rejected(self):
+        for field in ("open", "high", "low", "close", "volume"):
+            row = dict(self.rows[0], **{field: True})
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid_ohlcv_" + field):
+                adjust_ohlcv_for_corporate_actions(
+                    rows=[row], actions=[], as_of_date="2025-01-03",
+                    evidence_cutoff="2025-01-03T15:00:00+05:45")
+
+        for action in (
+            dict(self.base, action_type="bonus", ratio=True),
+            dict(self.base, action_type="dividend", cash_per_share=True),
+            dict(self.base, action_type="rights", ratio=1, subscription_price=True),
+        ):
+            with self.subTest(action=action), self.assertRaisesRegex(ValueError, "invalid_"):
+                self.adjust(action)
+
+
     def test_out_of_order_ohlcv_rejected(self):
         with self.assertRaisesRegex(ValueError, "unique_and_ordered"):
             adjust_ohlcv_for_corporate_actions(

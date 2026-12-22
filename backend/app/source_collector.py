@@ -279,7 +279,11 @@ def collect_configured_provider(
 def collect_sharesansar_public_chart_archive(
     client: httpx.Client, equities: list[dict] | None,
 ) -> list[dict[str, Any]]:
-    """Return a policy block until ShareSansar automated-use rights are verified."""
+    """Block ShareSansar capture until automated-use rights are verified.
+
+    This is a source-use policy decision, not an owner-supplied environment
+    attestation. Do not make a request or persist bytes while rights are unknown.
+    """
     return [{
         "source": "sharesansar",
         "data_type": "chart",
@@ -290,31 +294,6 @@ def collect_sharesansar_public_chart_archive(
         "canonical_training_allowed": False,
         "error": "automated collection is disabled until written source-use permission is verified",
     }]
-    # Keep the former capture implementation removed rather than leaving a
-    # callable bypass around the provider-rights policy.
-    for equity in equities:
-        symbol = str(equity["symbol"]).strip().upper()
-        url = base.format(symbol=symbol)
-        try:
-            response = client.get(url)
-            response.raise_for_status()
-            if len(response.content) > 250 * 1024 * 1024:
-                raise ValueError("response exceeded 250 MiB safety limit")
-            saved = _save("sharesansar", f"chart_history_{symbol}", response.content, url,
-                          response.headers.get("content-type", ""))
-            saved.update(rights_state="unknown", rights_review_required=True,
-                         redistribution_allowed=False, canonical_training_allowed=False)
-            records.append({**saved, "data_type": "chart", "equity_symbol": symbol,
-                            "security_id": str(equity["security_id"]),
-                            "status": "PARTIAL_EVIDENCED",
-                            "note": "Public ShareSansar-derived history captured; filter five-year period and validate coverage/fields."})
-        except Exception as exc:
-            records.append({"source": "sharesansar", "data_type": "chart",
-                            "equity_symbol": symbol, "url": url,
-                            "status": "BLOCKED_ACCESS",
-                            "error": f"{type(exc).__name__}: {exc}"})
-    return records
-
 
 def collect(sources: list[str] | None = None, *, as_of_date: str | None = None,
             equities: list[dict] | None = None,

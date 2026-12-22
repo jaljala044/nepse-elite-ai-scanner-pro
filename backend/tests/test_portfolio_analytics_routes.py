@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import hashlib
@@ -168,7 +168,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
 
     def _seed_admitted_mark(self, symbol, close, session=None):
         """Persist a fresh, point-in-time admitted mark for route tests."""
-        session = session or date.today().isoformat()
+        session = session or (date.today() - timedelta(days=1)).isoformat()
         captured_at = f"{session}T09:00:00Z"
         received_at = f"{session}T09:00:02Z"
         db = Path(self.tmp.name) / "evidence.duckdb"

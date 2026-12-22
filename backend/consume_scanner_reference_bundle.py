@@ -626,7 +626,7 @@ def main(argv: list[str] | None = None) -> int:
                 print("error: --report collides with an emitted "
                       "consumer artifact", file=sys.stderr)
                 return 2
-        except OSError:
+        except (OSError, RuntimeError):
             pass
     admitted = None
     if args.admission is not None:

@@ -82,6 +82,10 @@ def private_volume_identity() -> tuple[int, int]:
             "stat -c '%a %u %g' /var/lib/nepse"
         ).split()
     )
+    if uid != 10001 or gid != 10001:
+        raise AssertionError(
+            f"container must run as dedicated non-root UID/GID 10001; got {uid}:{gid}"
+        )
     if (mode, owner_uid, owner_gid) != (700, uid, gid):
         raise AssertionError(
             f"volume directory must be service-owned mode 0700; "

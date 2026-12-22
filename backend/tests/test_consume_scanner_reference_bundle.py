@@ -442,6 +442,19 @@ class MainTests(unittest.TestCase):
             self.assertFalse(out.exists()
                              and any(out.iterdir()))
 
+    def test_report_symlink_loop_does_not_escape_path_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            path, _ = _bundle_fixture(root)
+            out = root / "out"
+            report = root / "report-loop"
+            try:
+                report.symlink_to(report)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation unavailable")
+            rc = main(self._argv(path, root, out, report=report))
+            self.assertIn(rc, (0, 1))
+
     def test_failed_write_leaves_no_tmp_files(self):
         """Interrupted/failed atomic writes clean up .tmp-* siblings."""
         with tempfile.TemporaryDirectory() as td:

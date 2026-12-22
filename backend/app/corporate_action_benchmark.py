@@ -20,6 +20,10 @@ def _day(value, field):
         raise ValueError("invalid_" + field) from None
 
 def _positive(value, field, allow_zero=False):
+    # Python bool is an int subclass; accepting True/False as market data silently
+    # converts malformed evidence into 1/0 and can corrupt adjustment factors.
+    if isinstance(value, bool):
+        raise ValueError("invalid_" + field)
     try:
         number = float(value)
     except (TypeError, ValueError):

@@ -35,6 +35,7 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
+    kwargs.setdefault("as_of", "2026-11-30")
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
@@ -45,6 +46,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
     def _prov(self, eid, symbol="NABIL", **kwargs):
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
+        kwargs.setdefault("as_of", "2026-11-30")
         return evidence.resolve_price_mark(eid, symbol,
                                            record_provider=self.provider({eid: kwargs.pop("record")}),
                                            **kwargs)
@@ -201,8 +203,8 @@ class IdentityVerificationTests(unittest.TestCase):
         # identities differ; construct via provider path.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
-                                        quarantine_keys=None, security_master=master,
-                                        as_of="2026-11-30")
+                                        as_of="2026-11-30",
+                                        quarantine_keys=None, security_master=master)
         self.assertIn(r["reason"], {"ambiguous_security_identity",
                                     "security_identity_mismatch",
                                     "security_identity_unverified"})

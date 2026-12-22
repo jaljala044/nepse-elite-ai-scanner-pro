@@ -35,7 +35,7 @@ class FinancialDashboardTest(unittest.TestCase):
                 "verification_quarantined_metrics": {
                     "eps": "still bad", "book_value": "bad unit"}}) + "\n")
             conflicts.write_text(json.dumps({"symbol": "EBL",
-                                             "conflict_id": "c1"}) + "\\n")
+                                             "conflict_id": "c1"}) + "\n")
             manifest = root / "manifest.json"
             manifest.write_text(json.dumps({"artifact_sha256": {
                 "extracted/p158_financial_extractions_actionable.jsonl":
@@ -43,7 +43,7 @@ class FinancialDashboardTest(unittest.TestCase):
                 "extracted/prior_conflicts_quarantine.jsonl":
                     hashlib.sha256(conflicts.read_bytes()).hexdigest()}}))
             with patch.object(fd, "MANIFEST_JSON", manifest), \
-                 patch.object(fd, "ACTIONABLE_JSONL", actionable), \\
+                 patch.object(fd, "ACTIONABLE_JSONL", actionable), \
                  patch.object(fd, "PRIOR_CONFLICTS_JSONL", conflicts):
                 q, prior, summary = fd._quarantine_counts()
             self.assertEqual(q["EBL"], 2)
@@ -60,7 +60,7 @@ class FinancialDashboardTest(unittest.TestCase):
             manifest = root / "manifest.json"
             manifest.write_text(json.dumps({"artifact_sha256": {
                 "reviews.jsonl": "0" * 64}}))
-            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+            with patch.object(fd, "MANIFEST_JSON", manifest), \
                  patch.object(fd, "REVIEWS_JSON", reviews):
                 with self.assertRaisesRegex(fd.FinancialDashboardIntegrityError,
                                             "auxiliary_digest_mismatch"):
@@ -76,7 +76,7 @@ class FinancialDashboardTest(unittest.TestCase):
             manifest = root / "manifest.json"
             manifest.write_text(json.dumps({"artifact_sha256": {
                 "reviews.jsonl": hashlib.sha256(reviews.read_bytes()).hexdigest()}}))
-            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+            with patch.object(fd, "MANIFEST_JSON", manifest), \
                  patch.object(fd, "REVIEWS_JSON", reviews):
                 self.assertEqual(fd._load_reviews(
                     "2026-12-01T00:00:00+00:00"), {})

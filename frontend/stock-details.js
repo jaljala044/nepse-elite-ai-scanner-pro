@@ -261,6 +261,12 @@
     for(const id of ["chart-symbol","broker-symbol","live-fs-symbol","financial-symbol","scan-symbols"]){
       const n=el(id);if(n)n.value=symbol;
     }
+    // The scanner owns an input listener that aborts any in-flight scan
+    // and re-enables Run. Dispatch it before clicking Run for this symbol.
+    const scanInput=el("scan-symbols");
+    if(scanInput&&b.dataset.run==="scan-run"){
+      scanInput.dispatchEvent(new Event("input",{bubbles:true}));
+    }
     if(b.dataset.jump==="broker"){
       const end=el("broker-end"),start=el("broker-start");
       if(end&&!end.value)end.value=new Date().toISOString().slice(0,10);

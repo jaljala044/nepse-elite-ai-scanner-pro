@@ -641,7 +641,8 @@ def main() -> int:
     lock_stop = round(lock_prior_close * 1.005, 2)
     lock_target = round(lock_prior_close * 1.50, 2)
     lock_sig = _sig("SIG-SETTLEMENT-LOCK", lock_sig_day,
-                    lock_entry_idx, lock_stop, lock_target)
+                    lock_entry_idx, lock_stop, lock_target,
+                    bars[lock_entry_idx - 2]["available_at"])
     lock_rep = replay_strategy_horizon(
         strategy_id="trend_momentum", horizon="swing", signals=[lock_sig],
         bars_by_symbol={"AAA": bars}, partition="out_of_sample",

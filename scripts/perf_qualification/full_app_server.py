@@ -5,7 +5,7 @@ Serves the REAL `app.main:app` (not the minimal perf mount) with only
 `live_market.BASE` redirected at the local stub provider. Everything
 else — middleware, routes, serialization — is production code.
 
-Run: NEPSE_PERF_UPSTREAM=http://127.0.0.1:<stub>/data \
+Run: NEPSE_PERF_UPSTREAM=http://127.0.0.1:<stub> \
      uvicorn full_app_server:app --host 127.0.0.1 --port <port>
 """
 from __future__ import annotations

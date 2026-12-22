@@ -10,8 +10,7 @@ Record for each device: model, OS version, browser/PWA shell, date, result.
 
 - [ ] Install PWA via browser "Add to Home screen" (Chrome)
 - [ ] Launch from home-screen icon (standalone, no browser chrome)
-- [ ] Cold start offline (airplane mode): app shell loads, cached data shown,
-      stale-data indicator visible
+- [ ] Cold start offline (airplane mode): app shell loads; market-data API requests remain unavailable; no cached market data is presented as current; honest offline/unavailable banner is visible
 - [ ] Freshness warning visible when data is stale (check badge/banner text)
 - [ ] Pull-to-refresh / manual refresh while online recovers data
 - [ ] Rotate to landscape: layout usable, no clipped controls
@@ -21,7 +20,7 @@ Record for each device: model, OS version, browser/PWA shell, date, result.
 
 - [ ] Install via Share → Add to Home Screen
 - [ ] Launch standalone from icon
-- [ ] Offline cold start: shell + cached data + stale indicator
+- [ ] Offline cold start: shell loads; market data remains unavailable (API responses are not cached); honest offline/unavailable indicator is visible
 - [ ] Reconnect after stale session: data refreshes without manual reload
 - [ ] Service-worker update: after a new deploy, app picks up new version
       (expect one reload prompt or automatic update — record actual behavior)
@@ -30,7 +29,7 @@ Record for each device: model, OS version, browser/PWA shell, date, result.
 ## 3. Desktop (Chrome + Firefox/Safari spot-check)
 
 - [ ] PWA install prompt works; app runs in window
-- [ ] Offline startup shows cached data with stale warning
+- [ ] Offline startup shows the cached application shell only; market data remains unavailable and is not presented as current
 - [ ] Hard refresh (Ctrl+Shift+R) bypasses SW cache correctly
 - [ ] DevTools → Application → Service Workers: version string recorded
 

@@ -46,7 +46,7 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
 @app.middleware("http")
 async def horizon_private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences"}:
+    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -54,7 +54,7 @@ async def horizon_private_response_headers(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def horizon_validation_errors(request: Request, exc: RequestValidationError):
-    if request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences"}:
+    if request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
         return await request_validation_exception_handler(request, exc)
     details = [{
         "loc": [str(part) for part in error.get("loc", ())],
@@ -79,7 +79,9 @@ except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError,
     logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 
 from .scoped_history_api import router as scoped_history_router
+from .idpat_readiness_api import router as idpat_readiness_router
 app.include_router(scoped_history_router)
+app.include_router(idpat_readiness_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:

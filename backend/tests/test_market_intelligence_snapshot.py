@@ -23,6 +23,11 @@ def artifact(name="fixture", *, status="research_only", as_of="2026-11-26",
 
 
 class MarketIntelligenceSnapshotTests(unittest.TestCase):
+    def test_extreme_cutoff_reports_value_error(self):
+        with self.assertRaisesRegex(ValueError, "decision_time_out_of_range"):
+            build_market_intelligence_snapshot(
+                {}, decision_date="9999-12-31", decision_time="9999-12-31T23:59:59Z")
+
     def test_complete_point_in_time_snapshot_is_research_only(self):
         artifacts = {name: artifact(name) for name in REQUIRED_MODULES}
         result = build_market_intelligence_snapshot(

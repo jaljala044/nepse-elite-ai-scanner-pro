@@ -1,0 +1,15 @@
+name: Retired official NEPSE price-volume capture (disabled by owner source policy)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disabled:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain disabled source policy
+        run: echo "Disabled per project owner instruction; no official NEPSE requests are permitted for project data."

@@ -12,24 +12,29 @@ REQUIRED_GATES = (
 )
 
 
+def coverage_passes(value, threshold) -> bool:
+    """Compare a reported fraction without treating JSON booleans as numbers."""
+    if isinstance(value, bool):
+        return False
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return False
+    return math.isfinite(number) and threshold <= number <= 1.0
+
+
 def evaluate_training_readiness(evidence: dict, *,
                                 minimum_ohlcv_coverage: float = 0.98,
                                 minimum_broker_identity_coverage: float = 0.95) -> dict:
     """Require explicit evidence for every gate; missing fields are failures."""
-    if not 0 <= minimum_ohlcv_coverage <= 1 or not 0 <= minimum_broker_identity_coverage <= 1:
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1
+           for value in (minimum_ohlcv_coverage, minimum_broker_identity_coverage)):
         raise ValueError("coverage thresholds must be between zero and one")
     checks = {}
     for key in REQUIRED_GATES:
         checks[key] = evidence.get(key) is True
     ohlcv = evidence.get("ohlcv_coverage")
     broker = evidence.get("broker_identity_coverage")
-    def coverage_passes(value, threshold):
-        try:
-            number = float(value)
-        except (TypeError, ValueError, OverflowError):
-            return False
-        return math.isfinite(number) and threshold <= number <= 1.0
-
     checks["ohlcv_coverage_threshold"] = coverage_passes(ohlcv, minimum_ohlcv_coverage)
     checks["broker_identity_coverage_threshold"] = coverage_passes(broker, minimum_broker_identity_coverage)
     blockers = [key for key, passed in checks.items() if not passed]

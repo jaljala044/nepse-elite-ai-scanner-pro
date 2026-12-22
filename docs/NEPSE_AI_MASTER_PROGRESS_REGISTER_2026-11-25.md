@@ -1,7 +1,200 @@
+## November 30, 2026 integration checkpoint (second pass)
+
+Continuation of the morning checkpoint after dependency integration. All merges are squash merges on exact reviewed head SHAs with green required checks; no self-approval of own changes.
+
+### Integrated to main
+
+- **#488 P01 evidence readiness chain**: #488 merged as `ede9ca6a35` after #494, #495, #496, #497 and #510 merged into its branch. One semantic conflict (#494 scope-bound coverage vs #510 fail-closed unbound evidence) resolved conservatively: scope-bound computation retained for `unbound_subset_checks` diagnostics while all four training gates remain fail-closed pending authenticated scope inventory (`BLOCKED_AUTHENTICATED_SCOPE_INVENTORY_REQUIRED`). Two scope-bound positive tests updated to assert blocked-pending-authenticated-inventory. Local unittest 19/19; CI green on `11d0acf0`/`2064c0eb`.
+- **#486** floorsheet-file validation (2,471 files): rebased onto main, merged.
+- **#487** rolling 3–5 year historical scope policy: merged.
+- **#485** 229 calendar candidates review: merged.
+- **#479, #482, #484, #490, #491, #512, #513, #515**: merged (Issue #5 adjudication binding, shared-validation fix, Issue #20 listing triage, PIT feature-calendar gate, Ignore->NO_TRADE mapping, portfolio decimal idempotency, broker review validation, positive-volume eligibility).
+- **#514** this register: merged.
+- **#518** independent calendar review for 2016-09-03 (new work this session): merged. Verdict CONFIRM_PROPOSED_CLOSED with cross-source timestamp forensics (zeuton byte-identical 09-03/09-04 rows; chukul UTC->NPT mapping shows zero bars for trading 2016-09-03; srijan has bars for exactly one Saturday in 2016). Canonical calendar unchanged pending human approval.
+
+### Retargeted but still draft (need author completion/rebase)
+
+- P01 evidence drafts #498-#508 chain and #499-#502/#507: bases retargeted from merged evidence branches to `main`; now show conflicts and require author rebase. Left as drafts.
+- #503-#506 (OHLCV turnover separation, P01 research summary, first-trade audit/candidates): drafts on p01 branch (now merged); need retarget+rebase.
+- #511/#516 P0 historical integrity chain: draft on `research/p0-historical-integrity`.
+- #320 portfolio Slice A2: dirty draft on `feature/issue-85-portfolio-foundation`.
+- #471 lifecycle first-trade cohort, #474/#475/#477/#478/#480/#481/#483/#517: drafts to main.
+
+### Next ten priority tasks (updated)
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Rebase and complete the P01 draft evidence chain (#498-#508, #499-#502, #503-#507) onto main | Green CI per head; independent review records |
+| 2 | Human decision on 2016-09-03 calendar correction (independent review now on file via #518) | Signed calendar change or retained-open rationale |
+| 3 | Recover April 5, 2016 primary trading activity and SKDBL/SAPDBL first-trade identity | Date-matched exchange summary or executed contract + stable security identity |
+| 4 | Adjudicate September 4, 2016 floorsheet 110-contract shortfall (five securities) | Original missing rows or authoritative scope explanation |
+| 5 | Recover March 6 and October 17, 2017 primary session controls | Authenticated daily activity + turnover reconciliation |
+| 6 | Resolve pending lifecycle identities (44 secondary / 237 undated starts) | Dated primary records for listing, first trade, boundaries |
+| 7 | Wire rolling 3–5y coverage (#487 policy) into historical eligibility runtime | Boundary tests + fail-closed integration evidence |
+| 8 | Finish P0 OHLCV integrity chain (#511/#516) and Issue #5 repeated-row adjudication | Field-level decisions with source hashes |
+| 9 | Broker ingestion/reconciliation under #90 and broker-context profiles under #106 | Effective-dated identity, rights, contract/share/NPR totals |
+| 10 | Portfolio foundation under #85 (#462-#466, #472 chain + #320) | Dependency-ordered review, owner-isolation, ledger regressions |
+
+Production recommendations and production backtesting remain gated.
+
+## November 30, 2026 development checkpoint
+
+Snapshot of `main` at `dbcd7d45619691383951ab2db2e00031d88be41b`. Reviewed the open inventory of 191 PRs and 10 standalone issues for overlap and dependencies.
+
+- P01 integration order: #485 → #486 → #487 → #488. No submitted GitHub reviews were recorded on these four PRs. At `92e01a5f0ae6b5d4de4de70c1dd7d3dce28e9bd5`, #488 passed Docker persistence acceptance, backend-tests and Backend contract tests. Each successive head diverges from its stated predecessor in Git ancestry. Compare patch equivalence after each dependency merge, then run CI on the resulting head before integration.
+- Four date dispositions remain pending. #495/#499/#507 provide secondary evidence for April 5, 2016 and SKDBL. #497/#500 document the September 3 date mismatch. #496/#501/#502 provide secondary comparisons for March 6 and October 17, 2017. The September 4 floorsheet completeness shortfall of 110 contracts is a separate reconciliation issue.
+- #505/#506 provide first-trade research leads. Require primary evidence for effective-dated lifecycle facts. Listing notices, trading commencement notices and proof of the first executed trade establish different facts.
+- #487 implements the rolling calendar audit. Runtime eligibility integration remains pending. #494/#498/#508/#510 cover readiness validation and approval binding.
+- #511 reports an exact aggregate match after recovering the 33 November 18 contracts and narrows the separate 110-contract shortfall to five securities. These are pending review. #503 separates OHLCV matching from turnover reconciliation. #515 excludes zero-volume rows marked traded from lifecycle eligibility. Issue #5 and PR #198 remain the repeated-row workstream. Keep unadjudicated rows in review.
+- Issue #90 tracks broker ingestion and reconciliation. #511 adds 50 SEBON roster observations without inferring effective dates. #513 validates broker review inputs. Effective dates, source authorization and full-session controls remain evidence gates.
+- Issue #85 portfolio dashboard stack: #462 → #464 → #465 → #466 → #472. #320 also remains open on its portfolio foundation base. #512 fixes idempotent retries with equivalent decimal formatting.
+
+### Next ten priority tasks
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Obtain independent review for #485, then integrate #485–#488 in order | Review records and CI at each final head |
+| 2 | Recover April 5 primary trading activity and SKDBL first trade | Date-matched exchange summary or executed contract plus stable security identity |
+| 3 | Adjudicate September 3 and September 4 separately | Independent signed decisions with immutable evidence references |
+| 4 | Recover March 6 and October 17 primary session controls | Authenticated daily activity and turnover reconciliation |
+| 5 | Resolve pending security lifecycle identities | Dated primary records for listing, first trade and later boundaries |
+| 6 | Wire approved rolling coverage into historical eligibility | Three- and five-year boundary tests and fail-closed integration |
+| 7 | Reconcile invalid OHLCV and turnover exceptions | Field-level decisions with original rows and source hashes |
+| 8 | Resolve Issue #5 repeated rows | Endpoints joined to accepted session evidence, with unresolved rows retained |
+| 9 | Verify broker evidence and controls | Effective-dated identity links, source rights and contract/share/NPR totals |
+| 10 | Integrate the private portfolio foundation under #85 | Dependency-ordered review, owner-isolation and ledger regression tests |
+
+Production recommendations and production backtesting remain gated.
+
+## Latest whole-project live verification — 2026-11-28 (newest exact heads)
+
+This section supersedes earlier PR-head and workflow statements below where they differ. All ten active issue records and the listed active/secondary PRs were re-fetched. No submitted GitHub review/approval was present on the PRs listed here.
+
+### Priority 5 execution refresh
+- **Issue #5 / PR #198:** current PR head `c3d50e050c6729766403737ce68e0ac98f1b7690`, open/draft/mergeable. Exact-head workflows all pass: candidate audit `46065706773`, session join `46065706796`, backend contract `46065706743`, backend tests `46065706872`. Latest artifact `15231005676` is present and not expired; ZIP SHA-256 `a6173b021416da7543ea58bed75bf0fd37f5d6dfe1d1bc5ffd47001b1f29f555`. Downloaded CSV: 196,784 rows / 22 columns; CSV SHA-256 unchanged at `a343c1a4c87fb305415b0ce2b62427753250152e74d69dcb0558b13153cbef1`; four partitions unchanged (194 adjacent project sessions; 176 omitted project-session rows; 15,559 closure-overlap pairs; 180,855 pairs with at least one unlisted date). The explicit-closure partition was endpoint-triaged in Issue #5 comment 7228311263 and all 17 endpoint dates were matched to official NEPSE 2026 holiday descriptions and the pinned API-response hash in comment 7228332923; the latest exact-head reproduction is recorded in comment 7228327545. All pairs remain review-only pending row-level evidence and independent review.
+- **Issue #4 / PR #179:** current head `64c89570521f89b0f36d20ac13e1f66834541c6d`; ledger/backend/contract all pass (runs `46065613900`, `46065613854`, `46065613859`). Open/draft/mergeable; no submitted review. HRL 2026-11-19 remains quarantined unresolved; 1,331 invalid rows remain quarantined.
+- **Issue #20 / PR #177:** current head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract pass (`45985035911`, `45985036013`). Open/draft, mergeable=false, no submitted review. The primary 616-date calendar and per-instrument lifecycle/120-session evidence remain incomplete.
+- **Issue #90 / PR #196:** current head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; broker capture regression/backend/contract pass (`46040600783`, `46040600780`, `46040600691`). Open/draft/mergeable, no review. Written source rights and authorized capture remain hard gates.
+- **Issue #106 / PR #216:** current head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract pass (`46046656739`, `46046656786`). Open/draft, mergeable=false, no review. Research-only; rights, effective-dated sector mapping and verified session/price inputs remain open.
+
+### Remaining project active/secondary items
+- **Issue #134:** still open; candidate index graph/history routes documented, but no reproducible authorized first-party historical payload/schema or verified coverage.
+- **Issue #146:** still open; official NEPSE classification PDF remains historical class evidence only, not an effective-dated sector-membership registry.
+- **Issue #6:** still open; 281 active-equity current snapshot and coverage evidence remain the working basis; lifecycle and rights boundaries unchanged.
+- **Issue #85:** PR #194 head `b086b87b7d672e318e55c915eed511dd0159e0b5` passes portfolio-slice/backend/contract (runs `46046696993`, `46046697027`, `46046697097`); PR #219 head `eb382425c52b96fe0138ab5ee5d225d73c5e47c8` has focused slice test pass but backend and contract fail (`46040258614`, `46040258676`). Both open/draft, no review.
+- **Issue #86:** PR #203 head `755a5cee80ef8c0851be8d1a1882a93f2ed64838`; backend passes (`46004961230`); open/draft, no review. Web/mobile parity, security/legal and operations gates remain.
+- **PR #143:** open, no longer draft, current head `e6313969e67201937df0720714bee70ce08a62bf`; backend and contract fail (`46005642706`, `46005642852`). Do not accept finality gate.
+- **PR #190:** open/draft, current head `90d1239fc9d716eb8211302674b5e917060b439d`; holiday ledger/backend/contract pass (`46063683199`, `46063683201`, `46063683216`); primary circulars and independent review remain.
+- **PR #233:** open/draft, current head `cca72bb96a33402b307451f6e4be112fc507c7b5`; backend passes (`46047709350`); 225/616 positive-activity overlap evidence remains corroborative only, 391 outside the rolling capture remain unknown.
+
+No PR in this refresh has a submitted GitHub approval. Green CI means only code/tests passed at the exact recorded SHA; it is not independent acceptance or permission to promote data. No source OHLCV mutation, forward-fill, canonical/training admission, production broker signal, historical backtest promotion or AI recommendation enablement is authorized.
+
+## Latest Issue #5 execution — explicit-closure endpoint triage (2026-11-28)
+
+After the previous full-artifact verification, the 15,559 explicit-closure candidate-pair partition was re-opened and endpoint-classified:
+- 15,559 unique pairs contain at least one explicit closure endpoint.
+- 18,186 closure-endpoint incidences across 17 distinct dates (all pinned as `verified_closed`); 399 distinct symbols across the two source repositories.
+- 2,627 pairs have both endpoints explicitly closed; 12,932 have exactly one closed endpoint.
+- Previous-endpoint status cross-tab: 7,160 closed, 6,487 project-accepted-open, 1,912 unlisted. Current-endpoint status: 11,026 closed, 4,533 unlisted.
+- Date incidence counts (not unique pair counts): 2026-01-11 632; 2026-01-15 1,232; 2026-01-19 646; 2026-01-30 1,224; 2026-02-15 646; 2026-02-18 1,360; 2026-02-19 1,360; 2026-03-04 1,268; 2026-03-05 1,268; 2026-03-06 1,268; 2026-03-08 634; 2026-03-18 651; 2026-03-27 1,314; 2026-04-14 657; 2026-05-01 1,310; 2026-05-28 1,358; 2026-05-29 1,358.
+- Issue #5 comment [7228311263](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5#issuecomment-7228311263) records the breakdown and boundaries.
+
+This is triage only, not final disposition: closure on one endpoint does not prove carry-forward, and both-closed pairs remain unresolved as to exact source-row behavior. The 180,855 unlisted-calendar pairs remain unknown. No raw OHLCV edits, weekday inference, forward-fill or promotion. Next execution step is per-date/per-symbol source activity review for the 17 closure dates, then separate unlisted-date batches.
+
 > **2026-11-26 owner decision — current-universe merger identity:** Use the 2026-11-25 current snapshot IDs for surviving successor equities; former merger/acquisition tickers are retired aliases and excluded from current scans. Seven successor mappings are recorded in [the current-universe successor ID policy](CURRENT_UNIVERSE_SUCCESSOR_ID_POLICY_2026-11-26.md): SLBSL/2804, NMLBBL/396, MATRI/694, SMATA/2761, SMPDA/2896, GBLBS/583 and PFL/236. Historical predecessor IDs and validity intervals are **not required for current-universe scanning**; they remain unresolved only for historical research. This does not authorize price-history splicing, cross-boundary indicators/backtests, or training. All other data-integrity, calendar, provenance, licensing and CI gates remain unchanged.
 
 # NEPSE AI — Master Progress, Evidence and Roadmap Register
 **Report date:** 2026-11-25  
+
+## Latest execution refresh — 2026-11-28 (after Priority-5 recheck)
+
+This refresh supersedes earlier status lines below where they conflict. All statuses were re-fetched from GitHub during this work session.
+
+### Current ten active issues
+
+| Priority | Issue | Verified state after this refresh |
+|---:|---|---|
+| 1 | [#5 repeated-OHLCV session join](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5) | PR #198 head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`; exact-head session join, backend and contract workflows pass. Full 196,784-row artifact `15230486904` is confirmed present and was downloaded/inspected. ZIP SHA-256 `85a0b5750ab1b772aab12f4e55861106106ca76f9c49263c8c45bb6cfd3d8157`; CSV SHA-256 `a343c1a4c87fb305415b0ce2b62427753250152e74d69cdbb0558b13153cbef1`. Mechanical integrity complete; independent row-level dispositions remain open. |
+| 2 | [#4 OHLCV exception ledger](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/4) | PR #179 head `64c89570521f89b0f36d20ac13e1f66834541c6d`; ledger, backend and contract workflows pass (`46065613900`, `46065613854`, `46065613859`). Artifact `15230269033` independently inspected: 1,339 JSON/CSV rows, matching unique IDs, zero field mismatches; ZIP SHA-256 `c93ead6a5c6e605d7dbc0011e937e699a7bbae58ab692990076f09f207ef3685`. Five user-authoritative July keys + two field-scoped NEPSE keys are resolved within their stated scope; HRL 2026-11-19 remains unresolved with project 483.00/483.90 and observed 480.00 lows preserved side by side. No independent PR review. |
+| 3 | [#20 historical continuity/eligibility](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/20) | PR #177 head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract runs `45985035911` and `45985036013` pass. PR remains draft, mergeable=false and unreviewed. PR #175 current head `7023664296fa3e9fa920c6cd94452c0408ea3eee` has no exact-head workflow runs; earlier success cited in its body is on a different SHA. Primary 616-date calendar and per-instrument evidence remain incomplete. |
+| 4 | [#90 broker ingestion](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/90) | PR #196 head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; capture regression, backend and contract workflows pass (`46040600783`, `46040600780`, `46040600691`). Draft/unmerged/unreviewed. Written NEPSE source permission and authorized real capture remain blocking. |
+| 5 | [#106 broker price-volume context](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/106) | PR #216 head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract workflows pass (`46046656739`, `46046656786`). Draft/unmerged/unreviewed; descriptive research-only. Rights, complete session evidence, effective-dated sector mapping and independent replay remain open. |
+| 6 | [#134 historical index endpoint](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/134) | Candidate routes and official datewise-index page schema documented; no reproducible authorized first-party historical response/schema or verified coverage. No index promotion. |
+| 7 | [#146 sector membership](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/146) | New official NEPSE-hosted eight-page classification PDF found for end of Poush 2080 (2024-02-15): 271 listed-company class rows (A 31, B 35, G 70, Z 135). It is historical class evidence, not sector membership or a current/effective-dated registry. Original bytes/hash still need repository preservation; no sector promotion. |
+| 8 | [#6 active equity universe](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/6) | Current 281-symbol snapshot and observed coverage audit remain the current basis. Historical identity/lifecycle, complete rights and per-security eligibility remain separate; supplementary mutual-fund/debenture count checks are not equity-scope blockers. |
+| 9 | [#85 Portfolio Intelligence](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/85) | PR #194 head `b086b87b7d672e318e55c915eed511dd0159e0b5`: portfolio slice A, backend, contract all pass (3/3), draft/unreviewed. PR #219 head `eb382425c52b96fe0138ab5ee5d225d73c5e47c8`: focused slice test passes; backend and contract fail (2 failures), draft/unreviewed. |
+| 10 | [#86 product roadmap/privacy](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/86) | PR #203 head `755a5cee80ef8c0851be8d1a1882a93f2ed64838`; backend workflow passes. Draft/unreviewed; web/mobile parity, full security/legal review and operational readiness remain. |
+
+### Secondary open PR recheck
+
+- PR #143 market-summary finality gate: current head `e6313969e67201937df0720714bee70ce08a62bf`; backend and contract workflows fail. Do not treat finality gate as accepted.
+- PR #190 holiday closure-candidate ledger: current head `90d1239fc9d716eb8211302674b5e917060b439d`; ledger, backend and contract workflows pass. Still draft/unreviewed; original 2022/2026 schedule circulars and complete primary session evidence remain.
+- PR #233 official positive-activity overlap: current head `cca72bb96a33402b307451f6e4be112fc507c7b5`; backend workflow passes. It supports 225/616 positive-activity matches in the rolling capture; 391 outside that capture remain unknown.
+- PR #177/#179, #190, #198, #196, #216, #194, #219 and #203 have no submitted GitHub approvals in the live review queries. Passing CI is not independent acceptance.
+
+### Next five active execution priorities (unchanged order)
+
+1. **#5:** independently disposition 196,784 candidates; review explicit closure, unlisted-calendar, omitted-session and data-quality partitions. Do not equate identical candles with carry-forward.
+2. **#4:** keep 1,331 invalid rows quarantined; retain HRL discrepancy; obtain independent review and dependency-safe integration of PR #179.
+3. **#20:** verify first-party session dates and per-instrument lifecycle/120-traded-session evidence; complete costs, liquidity, T+2 and out-of-sample gates.
+4. **#90:** obtain written source permission and an authorized real capture before any broker ingestion/admission.
+5. **#106:** complete source-rights, effective-dated sector mapping, verified OHLCV/session inputs and independent replay before broker-price confluence or scanner use.
+
+No raw OHLCV edits, forward-fills, canonical/training admissions, production broker signals, historical backtest promotions or AI recommendation enablement are authorized by this refresh.
+ 
+## Latest live recheck — 2026-11-28
+
+This section supersedes earlier status statements below where they conflict. It records a live GitHub recheck and the latest exact-head workflow evidence; historical audit facts below remain preserved.
+
+### Current open issue register (10 active issues)
+
+| Priority | Issue | Latest verified state |
+|---:|---|---|
+| 1 | [#5 repeated-OHLCV session join](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/5) | Full 196,784-row enriched candidate artifact generated and mechanically validated. PR #198 exact head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`: archive extraction, session-join, backend and contract workflows all passed. Artifact/run details below. Row-level dispositions remain incomplete. |
+| 2 | [#4 OHLCV exception ledger](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/4) | Ledger artifact integrity verified; 1,331 structurally invalid rows remain quarantined. Seven conflict keys verified within documented/user-approved scope; HRL 2026-11-19 low discrepancy retained as user-authoritative project value vs observed NPR 480.00 source value. Independent review of PR #179 still absent. |
+| 3 | [#20 historical continuity/eligibility](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/20) | PR #177 exact head `86ad9200aa1a427bab3d03b2e25ddb8381ee81ea`; backend and contract workflows passed. The actual 616-date calendar, per-instrument lifecycle/session evidence and independent validation are not complete. |
+| 4 | [#90 broker ingestion](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/90) | PR #196 exact head `2c913c45835bada4b11f297d2e1dbc883ab78c31`; backend, contract and broker raw-capture regression workflows passed. Written source rights, authorized live captures and production admission remain blocked. |
+| 5 | [#106 broker price-volume context](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/106) | PR #216 exact head `c5f1be4b8241475cc35982051437a97666a7d3e1`; backend and contract workflows passed. Source rights, verified complete price/session context and effective-dated sector membership remain prerequisites. |
+| 6 | [#134 historical index endpoint](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/134) | Candidate routes documented; official first-party historical payload/schema and reproducible capture remain missing. |
+| 7 | [#146 sector membership](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/146) | Structural validator prerequisite complete in merged PR #139; official effective-dated membership evidence remains missing. |
+| 8 | [#6 active equity universe](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/6) | Current snapshot and observed coverage audit support 281 active equity symbols; historical identity/lifecycle eligibility and full source rights remain separate. The 47 mutual-fund and historical alias work is supplementary, not an equity-scope blocker. |
+| 9 | [#85 Portfolio Intelligence](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/85) | PR #194 Slice A exact head `b086b87b7d672e318e55c915eed511dd0159e0b5` passed 3/3 workflows. PR #219 Slice A2 focused test passed but broad backend and contract workflows failed on the shared evaluator dependency. |
+| 10 | [#86 product roadmap/privacy](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/issues/86) | PR #203 backend workflow passed; cross-platform UI/API parity, security/legal review and operational readiness remain. |
+
+### Issue #5 — latest artifact verification
+
+- Workflow [46064698147](https://github.com/jaljala044/nepse-elite-ai-scanner-pro/actions/runs/46064698147), exact head `fc4e7b1fd689769c2efd99b81251264807e4dc0f`, completed successfully.
+- Artifact ID `15230486904`, 4,903,465 bytes; ZIP SHA-256 `85a0b5750ab1b772aab12f4e55861106106ca76f9c49263c8c45bb6cfd3d8157`.
+- CSV contains 196,784 rows and 22 columns; CSV SHA-256 `a343c1a4c87fb305415b0ce2b62427753250152e74d69cdbb0558b13153cbef1`. All candidate keys unique; zero duplicate keys.
+- Source counts: SMC 94,543; History Starter 102,241. Baseline-comparable 196,542; 240 date-gap/unparseable; two invalid-OHLC-bound repeated signatures.
+- Calendar: 3,671 rows (3,630 `project_accepted_open`, 40 `verified_closed`, one `verified_exceptional_closed`); SHA-256 `fd02700706be90524540bf06386376a5adecbe2c2f8e0e2db509a425944b93e5`.
+- Pair classifications: 194 adjacent project sessions; 176 pairs with intervening project sessions omitted from source rows; 15,559 pairs containing an explicit closure endpoint; 180,855 pairs with one or both dates not listed in the project calendar.
+- The 180,855 unlisted pairs are unresolved, not proof of valid/invalid sessions. The 15,559 closure-pair label means at least one endpoint is explicitly closed; it does not alone prove carry-forward. All 196,784 candidates remain review-only. No source OHLCV was changed or promoted.
+
+### Other exact-head CI and merge recheck
+
+- PR #190 holiday ledger: head `90d1239fc9d716eb8211302674b5e917060b439d`; dedicated ledger, backend and contract workflows passed (3/3).
+- PR #179 exception ledger: head `6473dfbd54a07b285405298daa2694aca6cdc543`; ledger, backend and contract workflows passed (3/3); no submitted PR review.
+- PR #182 broker dashboard adapter: backend and contract workflows passed; source rights/registry gates remain.
+- PR #185 IDPAT-3: backend and contract workflows failed because shared historical evaluator dependency is absent from its stacked base.
+- PR #202 shared evaluator dependency: open/draft; no workflow runs on checked head; reconcile its divergence with main before dependent integration.
+- PR #203 privacy/threat model: backend workflow passed; frontend/security/legal gates remain.
+- PR #214 point-in-time feature series and PR #215 IDPAT feature gates: backend and contract workflows passed on checked heads.
+- PR #219 portfolio Slice A2: focused test passed; broad backend and contract workflows failed on shared evaluator import.
+- PR #194 portfolio Slice A: all three workflows passed.
+- PR #222 risk dashboard/walk-forward diagnostics: merged. PRs #220 and #221 are closed duplicates; do not repeat.
+- No PR was merged during this recheck. Open/draft review boundaries remain.
+
+### Next five active execution priorities
+
+1. **#5:** independently disposition the 196,784 rows. Separate explicit closures, unlisted dates, duplicate-date/out-of-order/missing-row conditions and invalid OHLC. Do not infer a session or repair a candle from adjacency alone.
+2. **#4:** preserve all 1,331 invalid rows in quarantine; retain the HRL user-authoritative-vs-source-observation conflict; obtain independent review of PR #179 and reconcile the row-level ledger with the resolution package.
+3. **#20:** recover the actual 616-date calendar if possible; build per-instrument 120-session evidence, identity/lifecycle and corporate-action boundaries; validate warmup, costs, T+2, liquidity and out-of-sample rules.
+4. **#90:** obtain explicit written source permission and authorized capture evidence; only then validate real capture identity, parser output and session completeness.
+5. **#106:** resolve source rights, verified complete OHLCV/session inputs and effective-dated sector membership before any broker-price confluence or scanner admission.
+
+**Preservation rules remain:** no merges without authorization; no raw OHLCV mutation, forward-fill, canonical/training promotion or production signal admission from provisional/quarantined evidence. Green CI validates code/tests at the stated head only; it does not establish missing market-data evidence or rights.
+
 **Project:** NEPSE AI / broker-and-stock footprint intelligence  
 **Maintained in:** `jaljala044/nepse-elite-ai-scanner-pro`  
 **Status:** Active engineering and data-evidence preparation; canonical data promotion is blocked.

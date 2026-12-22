@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -77,10 +77,46 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
             "corporate_action_source_universe_completeness_verified": action_result["source_universe_completeness_verified"],
             "corporate_action_evidence_ids": sorted({a.evidence_id for a in action_result["actions"]}),
         }
-    included_records = [
-        row for row in records
-        if row.get("available_at") and datetime.fromisoformat(row["available_at"].replace("Z", "+00:00")) <= cutoff
-    ]
+    cutoff_utc = None
+    included_records = []
+    input_lineage_exclusions = []
+    for row_index, row in enumerate(records):
+        if not isinstance(row, dict):
+            continue
+        if row.get("record_type") == "liquidity_quote":
+            record_id = row.get("record_id")
+            if "record_id" in row and (
+                not isinstance(record_id, str) or not record_id.strip()
+            ):
+                input_lineage_exclusions.append({
+                    "row_index": row_index, "record_type": "liquidity_quote",
+                    "reason": "invalid_quote_record_id",
+                })
+                continue
+            available_value = row.get("available_at")
+            try:
+                if not isinstance(available_value, str) or not available_value.strip():
+                    raise ValueError("available_at must be a nonblank ISO-8601 string")
+                available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
+                if available_at.tzinfo is None or available_at.utcoffset() is None:
+                    raise ValueError("available_at must be offset-aware")
+                available_at_utc = available_at.astimezone(timezone.utc)
+                if cutoff_utc is None:
+                    cutoff_utc = cutoff.astimezone(timezone.utc)
+            except (TypeError, ValueError, OverflowError):
+                input_lineage_exclusions.append({
+                    "row_index": row_index, "record_type": "liquidity_quote",
+                    "reason": "invalid_or_unrepresentable_quote_available_at",
+                })
+                continue
+            if available_at_utc <= cutoff_utc:
+                included_records.append(row)
+            continue
+        available_value = row.get("available_at")
+        if available_value:
+            available_at = datetime.fromisoformat(available_value.replace("Z", "+00:00"))
+            if available_at <= cutoff:
+                included_records.append(row)
     input_lineage = []
     for row in included_records:
         payload_hash = str(row.get("source_payload_sha256") or row.get("payload_sha256") or "").lower()
@@ -91,14 +127,18 @@ def build_versioned_feature_snapshot(records: list[dict], decision_time: str,
             "source_row_number": row.get("source_row_number"),
             "available_at": row.get("available_at"),
         })
-    lineage_complete = all(
-        item["record_id"] and item["source_id"] and item["payload_sha256"]
-        and isinstance(item["source_row_number"], int) and item["source_row_number"] > 0
+    lineage_complete = bool(input_lineage) and not input_lineage_exclusions and all(
+        isinstance(item["record_id"], str) and bool(item["record_id"].strip())
+        and isinstance(item["source_id"], str) and bool(item["source_id"].strip())
+        and item["payload_sha256"]
+        and isinstance(item["source_row_number"], int) and not isinstance(item["source_row_number"], bool)
+        and item["source_row_number"] > 0
         for item in input_lineage
     )
     body = {"schema_version": 1, "decision_time": features["decision_time"],
             "features": features, "security_and_action_joins": joins,
             "input_lineage": input_lineage,
+            "input_lineage_exclusions": input_lineage_exclusions,
             "input_lineage_status": "complete" if lineage_complete else "incomplete",
             "ohlcv_adjustment_applied": False}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), default=_json_default)

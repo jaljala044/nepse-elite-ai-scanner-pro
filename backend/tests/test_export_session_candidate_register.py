@@ -73,6 +73,59 @@ class SessionCandidateRegisterTests(unittest.TestCase):
             self.assertEqual(len(leads), 2)
             self.assertEqual({x["source_id"] for x in leads}, {"a", "b"})
 
+    def test_closure_only_date_uses_report_level_audit_cutoff(self):
+        market = {
+            "index_commit_sha": "index-sha",
+            "ohlcv_audit_scope_status": "recorded",
+            "ohlcv_audit_start_date": "2015-01-01",
+            "dates": [],
+        }
+        lead = {
+            "date": "2014-12-31", "event": "closure",
+            "lead_status": "unverified_closure_candidate",
+            "evidence_level": "secondary_report", "source_id": "news",
+            "evidence_uri": "https://example.test/closure", "notes": "lead only",
+        }
+        rows = build_candidate_rows(market, {"yonepse_commit_sha": "yonepse-sha", "dates": []}, [lead])
+        self.assertEqual(rows[0]["ohlcv_audit_scope_status"], "before_audit_start_date")
+        self.assertEqual(rows[0]["ohlcv_source_count"], "")
+        self.assertEqual(rows[0]["ohlcv_sources"], "")
+        self.assertEqual(rows[0]["ohlcv_symbol_counts"], "")
+
+    def test_closure_only_basic_iso_date_uses_parsed_cutoff(self):
+        market = {
+            "index_commit_sha": "index-sha",
+            "ohlcv_audit_scope_status": "recorded",
+            "ohlcv_audit_start_date": "2015-06-01",
+            "dates": [],
+        }
+        lead = {
+            "date": "20150101", "event": "closure",
+            "lead_status": "unverified_closure_candidate",
+            "evidence_level": "secondary_report", "source_id": "news",
+            "evidence_uri": "https://example.test/closure", "notes": "basic ISO date",
+        }
+        rows = build_candidate_rows(market, {"yonepse_commit_sha": "yonepse-sha", "dates": []}, [lead])
+        self.assertEqual(rows[0]["ohlcv_audit_scope_status"], "before_audit_start_date")
+        self.assertEqual(rows[0]["ohlcv_source_count"], "")
+        self.assertEqual(rows[0]["ohlcv_sources"], "")
+
+    def test_out_of_scope_dates_are_not_reported_as_zero_ohlcv_sources(self):
+        market = {
+            "index_commit_sha": "index-sha",
+            "dates": [{
+                "date": "2014-12-31",
+                "ohlcv_audit_scope_status": "before_audit_start_date",
+                "ohlcv_sources": {},
+                "floorsheet_sources_file_count": {},
+            }],
+        }
+        rows = build_candidate_rows(market, {"yonepse_commit_sha": "yonepse-sha", "dates": []})
+        self.assertEqual(rows[0]["ohlcv_audit_scope_status"], "before_audit_start_date")
+        self.assertEqual(rows[0]["ohlcv_source_count"], "")
+        self.assertEqual(rows[0]["ohlcv_sources"], "")
+        self.assertEqual(rows[0]["ohlcv_symbol_counts"], "")
+
     def test_exports_all_source_coverage_and_closure_columns(self):
         leads = [
             {"date": "2026-11-16", "event": "Chhath closure", "lead_status": "unverified_closure_candidate", "evidence_level": "secondary_report", "source_id": "news-a", "evidence_uri": "https://example.test/a", "notes": "reported closure"},

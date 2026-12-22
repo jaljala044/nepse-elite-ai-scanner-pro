@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "disposition": "secondary_index_corroboration_and_conflict",
+  "canonical_admission": false,
+  "training_admission": false,
+  "source": {
+    "repository": "socrateai-official/nepse-open-data",
+    "commit": "70324524df83eaa7c2964441ad4026d6ab00cc7e",
+    "commit_url": "https://github.com/socrateai-official/nepse-open-data/commit/70324524df83eaa7c2964441ad4026d6ab00cc7e",
+    "publisher": "Angat1",
+    "commit_created_at": "2026-11-26T15:08:38Z",
+    "license": "MIT",
+    "license_url": "https://github.com/socrateai-official/nepse-open-data/blob/main/LICENSE",
+    "attribution": "Copyright (c) 2025 SocrateAI",
+    "lineage_status": "upstream data lineage not independently established"
+  },
+  "files": [
+    {
+      "path": "ohlc_index/adj_2017-03-06.csv",
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2017-index/ohlc_index_adj_2017-03-06.csv",
+      "git_blob_sha1": "0e5c360f482c3fc64e9d2b0e6a3c34ef274aa827",
+      "sha256": "199cb0b25be41f817d00ca7421c04928f0b5f393acad1f08bd3d76e59e3c5ea0",
+      "bytes": 796
+    },
+    {
+      "path": "ohlc_index/adj_2017-10-17.csv",
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2017-index/ohlc_index_adj_2017-10-17.csv",
+      "git_blob_sha1": "955e53868b6420859c279140edcc3a2293506f2b",
+      "sha256": "1be9e00a99111f6c50ec3de189e96c2b553ca37bc007fc06e847efe716b8b9cf",
+      "bytes": 862
+    }
+  ],
+  "observations": {
+    "2017-03-06": {
+      "nepse_index": {
+        "open": 1354.44,
+        "high": 1371.53,
+        "low": 1353.47,
+        "close": 1358.41,
+        "volume_field": 732656000
+      },
+      "tucl_close_crosscheck": 1358.41,
+      "other_turnover_claims": {
+        "artha_bazar": 747300000,
+        "retained_archive": 655004593
+      },
+      "interpretation": "Index close independently agrees with TUCL thesis; source volume field is not relabeled as turnover and is a third differing value."
+    },
+    "2017-10-17": {
+      "nepse_index": {
+        "open": 1564.94,
+        "high": 1573.91,
+        "low": 1552.12,
+        "close": 1559.18,
+        "volume_field": 554140000
+      },
+      "scribd_series": {
+        "open": 1564.9,
+        "high": 1573.91,
+        "low": 1552.12,
+        "close": 1559.18,
+        "volume_like_field": 554140032
+      },
+      "sebon_mid_october_close": 1559.18,
+      "artha_bazar_turnover": 612092451,
+      "interpretation": "Close/high/low and volume-like field closely match the Scribd series; treat Scribd and SocrateAI as potentially shared lineage, not two independent sources. SEBON corroboration is period-level only."
+    }
+  },
+  "limitations": [
+    "The source CSV field is named volume; it is not reinterpreted as turnover.",
+    "SocrateAI publisher upstream data lineage is not independently established.",
+    "The 2017-10-17 Scribd match may reflect a shared underlying dataset and must not be counted as independent corroboration.",
+    "SEBON's 1,559.18 is a mid-October period-level indicator, not a date-specific daily exchange response.",
+    "No raw NEPSE primary daily response or complete date-specific floorsheet is included."
+  ],
+  "next_required": "Obtain original NEPSE daywise summaries/floorsheets and independently review source lineage, field semantics and turnover discrepancies."
+}

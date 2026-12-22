@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from app.broker_ingestion import reconcile_broker_batch, payload_hash
 from app.broker_daily_history import (
@@ -16,13 +17,21 @@ def source_row(day="2026-11-25", evidence="E1", side="BUY", amount="100"):
         "source_payload_sha256":payload_hash(payload),"source_row_count":1,"coverage_ratio":"1"}
 
 
+def rights_evidence():
+    return {"SRC-FLOORSHEET": {"source_id": "SRC-FLOORSHEET", "evidence_id": "TEST-RIGHTS",
+        "status": "approved", "document_sha256": "d" * 64,
+        "scope": ["electronic_storage", "aggregation"], "effective_from": "2020-01-01",
+        "effective_to": None, "available_at": "2026-11-24T09:00:00+05:45"}}
+
+
 def report(rows, batch_id="BATCH-2026-11-25"):
     days={r["session_date"] for r in rows}
     return reconcile_broker_batch(batch_id=batch_id,rows=rows,
         verified_brokers={"BROKER-17"},verified_sessions=days,
         expected_source_ids={"SRC-FLOORSHEET"},received_source_ids={"SRC-FLOORSHEET"},
         available_at="2026-11-26T10:00:00+05:45",
-        verified_session_finality={d:d+"T16:00:00+05:45" for d in days})
+        verified_session_finality={d:d+"T16:00:00+05:45" for d in days},
+        source_rights_evidence=rights_evidence())
 
 
 def manifest(day="2026-11-25"):
@@ -91,6 +100,28 @@ class BrokerDailyHistoryTests(unittest.TestCase):
             as_of_date="2026-11-25",as_of_timestamp="2026-11-26T09:00:00+05:45"),[])
         self.assertEqual(self.store.complete_sessions_as_of(
             as_of_date="2026-11-25",as_of_timestamp="2026-11-26T09:00:00+05:45"),[])
+
+    def test_readback_is_utc_with_fractional_seconds_and_optional_nulls(self):
+        batch = report([source_row()])
+        coverage = manifest()
+        coverage["available_at"] = "2026-11-26T10:00:00.123456+05:45"
+        batch.accepted[0]["available_at"] = coverage["available_at"]
+        self.store.append_validated_daily_batch(batch, coverage_manifest=coverage)
+        connect = self.store._connect
+
+        def connect_in_dubai():
+            connection = connect()
+            connection.execute("SET TimeZone = 'Asia/Dubai'")
+            return connection
+
+        with patch.object(self.store, "_connect", side_effect=connect_in_dubai):
+            self.assertEqual(self.store.observations_as_of(
+                as_of_date="2026-11-25", as_of_timestamp="2026-11-26T04:15:00.123455Z"), [])
+            [row] = self.store.observations_as_of(
+                as_of_date="2026-11-25", as_of_timestamp="2026-11-26T04:15:00.123456Z")
+        self.assertEqual(row["available_at"], "2026-11-26 04:15:00.123456+00")
+        self.assertIsNone(row["raw_capture_captured_at"])
+        self.assertIsNone(row["raw_capture_available_at"])
 
     def test_multiple_sessions_in_one_daily_batch_rejected(self):
         with self.assertRaises(DailyHistoryRejected):

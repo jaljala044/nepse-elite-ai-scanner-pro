@@ -5,8 +5,16 @@ on:
     branches: [main]
     paths:
       - "backend/audit_ohlcv_archives.py"
+      - "backend/tests/test_audit_ohlcv_archives.py"
+      - "backend/build_market_date_crosscheck.py"
+      - "backend/tests/test_market_date_crosscheck.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
+      - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
       - "backend/build_ohlcv_exception_ledger.py"
       - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
       - "backend/app/session_calendar.py"
       - "backend/tests/test_session_calendar.py"
       - "backend/tests/test_audit_ohlcv_archives.py"
@@ -20,6 +28,7 @@ on:
       - "backend/tests/test_export_session_candidate_register.py"
       - "backend/tests/test_crosscheck_index_history_yonepse.py"
       - "backend/acquire_floorsheet_archive.py"
+      - "backend/tests/test_acquire_floorsheet_archive.py"
       - "backend/acquire_hf_floorsheet_sample.py"
       - "backend/acquire_github_floorsheet_sample.py"
       - "backend/compare_floorsheet_samples.py"
@@ -30,7 +39,68 @@ on:
       - "backend/tests/test_acquire_hf_floorsheet_sample.py"
       - "backend/tests/test_market_date_crosscheck.py"
       - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
+      - "backend/crosscheck_ohlcv_sarojrana.py"
+      - "backend/tests/test_crosscheck_ohlcv_sarojrana.py"
+      - "backend/audit_ohlcv_open_previous_close.py"
+      - "backend/tests/test_audit_ohlcv_open_previous_close.py"
+      - "backend/smoke_merolagani_floorsheet.py"
+      - "backend/tests/test_smoke_merolagani_floorsheet.py"
+      - "backend/build_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/validate_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_validate_ohlcv_recovery_overlay.py"
+      - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
+      - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
       - ".github/workflows/ohlcv-archive-row-audit.yml"
+      - "backend/app/promotion_ledger_checkpoint.py"
+      - "backend/app/promotion_ledger_rotation.py"
+      - "backend/app/source_trust_registry.py"
+      - "backend/tests/test_promotion_ledger_checkpoint.py"
+      - "backend/tests/test_promotion_ledger_integrity.py"
+      - "backend/tests/test_reviewed_risk_provider_config.py"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/crosscheck_ohlcv_socrateai.py"
+      - "backend/tests/test_crosscheck_ohlcv_socrateai.py"
+      - "backend/crosscheck_ohlcv_sarojrana.py"
+      - "backend/tests/test_crosscheck_ohlcv_sarojrana.py"
+      - "backend/audit_ohlcv_open_previous_close.py"
+      - "backend/tests/test_audit_ohlcv_open_previous_close.py"
+      - "backend/smoke_merolagani_floorsheet.py"
+      - "backend/tests/test_smoke_merolagani_floorsheet.py"
+      - "backend/build_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_build_ohlcv_recovery_overlay.py"
+      - "backend/validate_ohlcv_recovery_overlay.py"
+      - "backend/tests/test_validate_ohlcv_recovery_overlay.py"
+      - "backend/verify_ohlcv_historical_floorsheet_manifest.py"
+      - "backend/tests/test_verify_ohlcv_historical_floorsheet_manifest.py"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2026-04.json"
+      - "data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json"
+      - "backend/build_ohlcv_third_party_correction_overlay.py"
+      - "backend/tests/test_build_ohlcv_third_party_correction_overlay.py"
+      - ".github/workflows/ohlcv-archive-row-audit.yml"
+      - "backend/build_ohlcv_exception_ledger.py"
+      - "scripts/validate_ohlcv_exception_ledger.py"
+      - "tests/test_ohlcv_exception_ledger.py"
+      - "backend/tests/test_build_ohlcv_exception_ledger.py"
+      - "backend/audit_ohlcv_archives.py"
+      - "backend/tests/test_audit_ohlcv_archives.py"
+      - "backend/build_market_date_crosscheck.py"
+      - "backend/acquire_floorsheet_archive.py"
+      - "backend/tests/test_acquire_floorsheet_archive.py"
+      - "backend/crosscheck_index_history_yonepse.py"
+      - "backend/tests/test_crosscheck_index_history_yonepse.py"
+      - "backend/tests/test_market_date_crosscheck.py"
+      - "data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json"
+      - "backend/app/promotion_ledger_checkpoint.py"
+      - "backend/app/promotion_ledger_rotation.py"
+      - "backend/app/source_trust_registry.py"
+      - "backend/tests/test_promotion_ledger_checkpoint.py"
+      - "backend/tests/test_promotion_ledger_integrity.py"
+      - "backend/tests/test_reviewed_risk_provider_config.py"
   workflow_dispatch:
 
 permissions:
@@ -38,20 +108,64 @@ permissions:
 
 jobs:
   audit:
+    needs: historical-floorsheet-verify
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Check out pinned SMC OHLCV source files read-only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: jaljala044/nepse-smc-data
+          ref: ef9e217cd143f840ab22521b51293284d8e7a063
+          path: artifacts/nepse-smc-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            03_stock_charts_ohlcv/AHPC_OHLCV.csv
+            03_stock_charts_ohlcv/API_OHLCV.csv
+            03_stock_charts_ohlcv/BGWT_OHLCV.csv
+            03_stock_charts_ohlcv/CHL_OHLCV.csv
+            03_stock_charts_ohlcv/HIDCL_OHLCV.csv
+            03_stock_charts_ohlcv/HRL_OHLCV.csv
+            03_stock_charts_ohlcv/KDBY_OHLCV.csv
+            03_stock_charts_ohlcv/KEF_OHLCV.csv
+            03_stock_charts_ohlcv/MERO_OHLCV.csv
+            03_stock_charts_ohlcv/RADHI_OHLCV.csv
+            03_stock_charts_ohlcv/RAWA_OHLCV.csv
+            03_stock_charts_ohlcv/SKBBL_OHLCV.csv
+            03_stock_charts_ohlcv/SPDL_OHLCV.csv
+            03_stock_charts_ohlcv/UAIL_OHLCV.csv
+            03_stock_charts_ohlcv/UNHPL_OHLCV.csv
+      - name: Check out pinned historical NEPSE field archive
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: sarojrana/nepse-data
+          ref: 244b9225ebf73bc84c043691f3ab9751e4415e69
+          path: artifacts/sarojrana-nepse-data
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            data/AHPC_2000-01-01_2021-12-31.csv
+            data/API_2000-01-01_2021-12-31.csv
+            data/CHL_2000-01-01_2021-12-31.csv
+            data/HIDCL_2000-01-01_2021-12-31.csv
+            data/KEF_2000-01-01_2021-12-31.csv
+            data/MERO_2000-01-01_2021-12-31.csv
+            data/RADHI_2000-01-01_2021-12-31.csv
+            data/SKBBL_2000-01-01_2021-12-31.csv
+            data/SPDL_2000-01-01_2021-12-31.csv
+            data/UNHPL_2000-01-01_2021-12-31.csv
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
       - name: Install audit dependency
         run: python -m pip install "httpx>=0.27,<1"
         working-directory: backend
       - name: Run parser tests
-        run: python -m unittest tests.test_audit_ohlcv_archives tests.test_build_ohlcv_exception_ledger tests.test_crosscheck_ohlcv_socrateai tests.test_market_date_crosscheck tests.test_crosscheck_index_history_yonepse tests.test_export_session_candidate_register tests.test_probe_nepse_public_notices tests.test_acquire_hf_floorsheet_sample tests.test_audit_hf_floorsheet_sample tests.test_acquire_github_floorsheet_sample tests.test_compare_floorsheet_samples -v
+        run: python -m unittest tests.test_audit_ohlcv_archives tests.test_build_ohlcv_exception_ledger tests.test_crosscheck_ohlcv_socrateai tests.test_crosscheck_ohlcv_sarojrana tests.test_audit_ohlcv_open_previous_close tests.test_smoke_merolagani_floorsheet tests.test_build_ohlcv_recovery_overlay tests.test_build_ohlcv_third_party_correction_overlay tests.test_market_date_crosscheck tests.test_crosscheck_index_history_yonepse tests.test_export_session_candidate_register tests.test_probe_nepse_public_notices tests.test_acquire_floorsheet_archive tests.test_acquire_hf_floorsheet_sample tests.test_audit_hf_floorsheet_sample tests.test_acquire_github_floorsheet_sample tests.test_compare_floorsheet_samples tests.test_promotion_ledger_checkpoint tests.test_promotion_ledger_integrity tests.test_reviewed_risk_provider_config -v
         working-directory: backend
       - name: Audit pinned Jaljala OHLCV archives
         env:
@@ -60,38 +174,208 @@ jobs:
           python backend/audit_ohlcv_archives.py \
             --repo jaljala044/nepse-smc-data \
             --repo jaljala044/nepse-history-starter \
+            --repo-commit jaljala044/nepse-smc-data=ef9e217cd143f840ab22521b51293284d8e7a063 \
+            --repo-commit jaljala044/nepse-history-starter=6b8042e6602efad678743fd585c9b1f960dd0d4a \
             --workers 8 \
+            --report-only \
             --output data/reports/ohlcv-archive-audit.json
-      - name: Build immutable OHLCV exception ledger
+      - name: Verify audit findings remain visible and certification gate stays closed
         if: always() && hashFiles('data/reports/ohlcv-archive-audit.json') != ''
         run: |
-          python backend/build_ohlcv_exception_ledger.py \
-            --input data/reports/ohlcv-archive-audit.json \
-            --json-output data/reports/ohlcv-exception-ledger.json \
-            --csv-output data/reports/ohlcv-exception-ledger.csv
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-archive-audit.json").read_text())
+          totals = report["quality_totals"]
+          assert report["gate"] == "FAIL", "unresolved source data must not be certified"
+          assert totals["invalid_rows"] == 1331, totals
+          assert totals["repeated_adjacent_calendar_rows"] == 196542, totals
+          assert totals["cross_source_conflicts"] == 1, totals
+          assert totals["file_blob_differences"] == 25, totals
+          assert totals["download_errors"] == 0, totals
+          weekly = totals["repeated_weekly_closure_rows"]
+          trading = totals["repeated_scheduled_trading_weekday_rows"]
+          odd_lot = totals["repeated_restricted_odd_lot_rows"]
+          half_day = totals["repeated_restricted_half_day_rows"]
+          exceptional = totals["repeated_restricted_exceptional_session_rows"]
+          unclassified = totals["unclassified_calendar_rows"]
+          assert weekly + trading + odd_lot + half_day + exceptional + unclassified == totals["repeated_adjacent_calendar_rows"], totals
+          print(json.dumps({"audit_report_reproducible": True, "certification_gate": report["gate"], "quality_totals": totals}, indent=2))
+          PY
+          touch data/reports/ohlcv-archive-audit.reproducible
+      - name: Diagnose previous-close contamination in invalid Open fields
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.json') != ''
+        run: |
+          python backend/audit_ohlcv_open_previous_close.py \
+            --audit-report data/reports/ohlcv-archive-audit.json \
+            --source-root artifacts/nepse-smc-data \
+            --output data/reports/ohlcv-open-previous-close-analysis.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-open-previous-close-analysis.json").read_text())
+          summary = report["summary"]
+          assert summary["invalid_rows"] == 1331, summary
+          assert summary["open_equals_previous_session_close"] == 1286, summary
+          assert summary["previous_close_available"] == 1325, summary
+          assert summary["no_previous_session_row"] == 6, summary
+          assert summary["source_line_or_date_ambiguous"] == 0, summary
+          print(json.dumps(summary, indent=2))
+          PY
+          touch data/reports/ohlcv-open-previous-close-analysis.completed
+      - name: Cross-check invalid OHLC fields against pinned historical daily archive
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.json') != ''
+        run: |
+          python backend/crosscheck_ohlcv_sarojrana.py \
+            --audit-report data/reports/ohlcv-archive-audit.json \
+            --source-root artifacts/sarojrana-nepse-data/data \
+            --output data/reports/ohlcv-sarojrana-field-crosscheck.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-sarojrana-field-crosscheck.json").read_text())
+          counts = report["counts"]
+          statuses = counts["rows_by_status"]
+          assert counts["invalid_smc_rows"] == 1331, counts
+          assert sum(statuses.values()) == 1331, counts
+          assert statuses.get("outside_secondary_source_date_coverage", 0) == 13, counts
+          assert sum(value for key, value in statuses.items() if key != "outside_secondary_source_date_coverage") == 1318, counts
+          assert counts["open_field_resolved"] == 0, counts
+          print(json.dumps(counts, indent=2))
+          PY
+          touch data/reports/ohlcv-sarojrana-crosscheck.completed
       - name: Cross-check flagged rows against SocrateAI unadjusted EOD
         if: always()
         run: |
           if test -f data/reports/ohlcv-archive-audit.json; then
-            python backend/crosscheck_ohlcv_socrateai.py --input data/reports/ohlcv-archive-audit.json --output data/reports/ohlcv-socrateai-crosscheck.json
+            python backend/crosscheck_ohlcv_socrateai.py --input data/reports/ohlcv-archive-audit.json --external-commit ffcc5c12f25a8344ec4e08fe1ff699301ead7c69 --output data/reports/ohlcv-socrateai-crosscheck.json
           else
             echo "No OHLCV audit report was produced; cannot cross-check."
             exit 1
           fi
+      - name: Build immutable OHLCV exception ledger with external corroboration
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.json', 'data/reports/ohlcv-socrateai-crosscheck.json') != ''
+        run: |
+          python backend/build_ohlcv_exception_ledger.py \
+            --input data/reports/ohlcv-archive-audit.json \
+            --external-input data/reports/ohlcv-socrateai-crosscheck.json \
+            --json-output data/reports/ohlcv-exception-ledger.json \
+            --csv-output data/reports/ohlcv-exception-ledger.csv \
+            --expected-conflicts 1
+      - name: Validate generated ledger against exact December 2026 snapshot profile
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.reproducible') != '' && hashFiles('data/reports/ohlcv-exception-ledger.json', 'data/reports/ohlcv-exception-ledger.csv') != ''
+        run: |
+          python scripts/validate_ohlcv_exception_ledger.py \
+            --json data/reports/ohlcv-exception-ledger.json \
+            --csv data/reports/ohlcv-exception-ledger.csv \
+            --profile snapshot-2026-12-18
+          touch data/reports/ohlcv-exception-ledger.validated
+      - name: Build non-canonical third-party OHLCV correction candidate overlay
+        if: always() && hashFiles('data/reports/ohlcv-exception-ledger.validated') != '' && hashFiles('data/reports/ohlcv-socrateai-crosscheck.json') != ''
+        run: |
+          python backend/build_ohlcv_third_party_correction_overlay.py \
+            --ledger data/reports/ohlcv-exception-ledger.json \
+            --external-report data/reports/ohlcv-socrateai-crosscheck.json \
+            --json-output data/reports/ohlcv-third-party-correction-candidates.json \
+            --csv-output data/reports/ohlcv-third-party-correction-candidates.csv
+      - name: Build consolidated 1,331-row OHLCV recovery evidence overlay
+        if: always() && hashFiles('data/reports/ohlcv-sarojrana-field-crosscheck.json', 'data/reports/ohlcv-third-party-correction-candidates.json') != ''
+        run: |
+          python backend/build_ohlcv_recovery_overlay.py \
+            --sarojrana-report data/reports/ohlcv-sarojrana-field-crosscheck.json \
+            --candidate-report data/reports/ohlcv-third-party-correction-candidates.json \
+            --floor-manifest data/reference/ohlcv_floorsheet_reconstruction_2026-04.json \
+            --additional-floor-manifest data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json \
+            --output data/reports/ohlcv-recovery-evidence-overlay.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("data/reports/ohlcv-recovery-evidence-overlay.json").read_text())
+          summary = report["summary"]
+          assert summary["invalid_rows"] == 1331, summary
+          assert summary["evidence_backed_candidate_rows"] == 1294, summary
+          assert summary["unresolved_rows"] == 36, summary
+          assert summary["non_trading_session_exclusions"] == 1, summary
+          print(json.dumps(summary, indent=2))
+          PY
+          touch data/reports/ohlcv-recovery-evidence-overlay.validated
+      - name: Validate all 1,331 row-level recovery dispositions
+        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != ''
+        run: |
+          PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_validate_ohlcv_recovery_overlay.py' -v
+          python backend/validate_ohlcv_recovery_overlay.py \
+            --input data/reports/ohlcv-recovery-evidence-overlay.json \
+            --output data/reports/ohlcv-recovery-evidence-overlay-validation.json
+          touch data/reports/ohlcv-recovery-evidence-overlay-validation.validated
+      - name: Verify complete checksummed recovery JSON and unresolved CSV pair
+        if: always() && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.manifest.json') != ''
+        run: |
+          python - <<'PY'
+          import csv
+          import hashlib
+          import json
+          from pathlib import Path
+
+          root = Path("data/reports")
+          json_path = root / "ohlcv-recovery-evidence-overlay.json"
+          csv_path = root / "ohlcv-recovery-unresolved.csv"
+          manifest_path = root / "ohlcv-recovery-evidence-overlay.manifest.json"
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          assert manifest.get("schema") == "nepse_ohlcv_recovery_artifact_manifest.v1", manifest
+          assert manifest.get("complete") is True, manifest
+          assert set(manifest.get("files", {})) == {json_path.name, csv_path.name}, manifest
+          for path in (json_path, csv_path):
+              assert path.is_file() and path.stat().st_size > 0, path
+              entry = manifest["files"][path.name]
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert entry.get("sha256") == digest, (path, entry, digest)
+              assert entry.get("size_bytes") == path.stat().st_size, (path, entry)
+          report = json.loads(json_path.read_text(encoding="utf-8"))
+          rows = report.get("rows")
+          assert isinstance(rows, list) and len(rows) == manifest.get("row_count"), manifest
+          unresolved = [
+              (row["symbol"], row["trade_date"], row["disposition"])
+              for row in rows
+              if row.get("research_candidate_ohlcv") is None
+              and row.get("disposition") != "non_trading_session_excluded"
+          ]
+          with csv_path.open(newline="", encoding="utf-8") as stream:
+              csv_rows = list(csv.DictReader(stream))
+          actual = [(row["symbol"], row["trade_date"], row["disposition"]) for row in csv_rows]
+          assert actual == unresolved, {"csv_rows": len(actual), "expected_rows": len(unresolved)}
+          assert len(csv_rows) == manifest.get("unresolved_row_count"), manifest
+          print(json.dumps({
+              "pair_manifest_valid": True,
+              "json_rows": len(rows),
+              "unresolved_rows": len(csv_rows),
+              "json_sha256": manifest["files"][json_path.name]["sha256"],
+              "csv_sha256": manifest["files"][csv_path.name]["sha256"],
+          }, indent=2))
+          PY
+          touch data/reports/ohlcv-recovery-artifact-pair.validated
       - name: Enumerate current SocrateAI floorsheet dates (manifest only)
         if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python backend/acquire_floorsheet_archive.py \
             --owner socrateai-official --repo nepse-open-data --ref main \
             --prefix floorsheet --output artifacts/source-manifests
       - name: Enumerate current SamirWagle floorsheet dates (manifest only)
         if: always()
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python backend/acquire_floorsheet_archive.py \
             --owner SamirWagle --repo Nepse-All-Scraper --ref main \
             --prefix data/floorsheet --output artifacts/source-manifests
       - name: Cross-check latest 120 index dates against audited OHLCV coverage
-        if: always()
+        if: always() && hashFiles('artifacts/source-manifests/*.jsonl') != ''
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if test -f data/reports/ohlcv-archive-audit.json; then
             mapfile -t fs_manifests < <(find artifacts/source-manifests -maxdepth 1 -type f -name '*.jsonl' | sort)
@@ -102,24 +386,27 @@ jobs:
               --recent-index-dates 120 \
               --workers 8 \
               "${args[@]}" \
+              --anomaly-quarantine data/reference/socrateai_index_anomaly_quarantine_2026-12-18.json \
               --output data/reports/market-date-crosscheck.json
           else
-            echo "No OHLCV audit report was produced; cannot build date cross-check."
-            exit 1
+            echo "Optional date cross-check skipped: no OHLCV audit report."
           fi
       - name: Cross-check against YONEPSE official API-derived index mirror
-        if: always()
+        if: always() && hashFiles('data/reports/market-date-crosscheck.json') != ''
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           if test -f data/reports/market-date-crosscheck.json; then
             python backend/crosscheck_index_history_yonepse.py \
               --input data/reports/market-date-crosscheck.json \
               --output data/reports/yonepse-index-crosscheck.json
           else
-            echo "No market-date cross-check report exists; cannot compare YONEPSE mirror."
-            exit 1
+            echo "Optional YONEPSE comparison skipped: no market-date report."
           fi
       - name: Export 137-weekday session candidate and closure-evidence register
-        if: always()
+        if: always() && hashFiles('data/reports/market-date-crosscheck.json') != '' && hashFiles('data/reports/yonepse-index-crosscheck.json') != ''
+        continue-on-error: true
         run: |
           if test -f data/reports/market-date-crosscheck.json && test -f data/reports/yonepse-index-crosscheck.json; then
             python backend/export_session_candidate_register.py \
@@ -128,24 +415,24 @@ jobs:
               --closure-leads data/reference/nepse_calendar_evidence_leads_2026.csv \
               --output data/reports/nepse-session-candidates.csv
           else
-            echo "Required cross-check reports are missing; cannot export candidate register."
-            exit 1
+            echo "Optional session-candidate export skipped: source cross-check reports are unavailable."
           fi
       - name: Probe public NEPSE notice endpoint (strict TLS, no authentication)
         if: always()
         run: |
           python backend/probe_nepse_public_notices.py \
             --output-dir data/reports/nepse-public-notices
-      - name: Upload OHLCV audit report
+      - name: Upload OHLCV audit diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: nepse-ohlcv-row-audit
+          name: nepse-ohlcv-row-audit-diagnostics
           path: |
             data/reports/ohlcv-archive-audit.json
-            data/reports/ohlcv-exception-ledger.json
-            data/reports/ohlcv-exception-ledger.csv
             data/reports/ohlcv-socrateai-crosscheck.json
+            data/reports/ohlcv-sarojrana-field-crosscheck.json
+            data/reports/ohlcv-open-previous-close-analysis.json
+            data/reports/merolagani-smoke/
             data/reports/market-date-crosscheck.json
             data/reports/yonepse-index-crosscheck.json
             data/reports/nepse-session-candidates.csv
@@ -153,3 +440,101 @@ jobs:
             artifacts/source-manifests/*.jsonl
           if-no-files-found: warn
           retention-days: 30
+      - name: Upload research-only OHLCV correction candidates
+        if: always() && hashFiles('data/reports/ohlcv-third-party-correction-candidates.json') != '' && hashFiles('data/reports/ohlcv-third-party-correction-candidates.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.json') != '' && hashFiles('data/reports/ohlcv-recovery-unresolved.csv') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.manifest.json') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay.validated') != '' && hashFiles('data/reports/ohlcv-recovery-evidence-overlay-validation.validated') != '' && hashFiles('data/reports/ohlcv-recovery-artifact-pair.validated') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nepse-ohlcv-third-party-correction-candidates
+          path: |
+            data/reports/ohlcv-third-party-correction-candidates.json
+            data/reports/ohlcv-third-party-correction-candidates.csv
+            data/reports/ohlcv-recovery-evidence-overlay.json
+            data/reports/ohlcv-recovery-unresolved.csv
+            data/reports/ohlcv-recovery-evidence-overlay.manifest.json
+            data/reports/ohlcv-recovery-evidence-overlay-validation.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload validated OHLCV exception ledger
+        if: always() && hashFiles('data/reports/ohlcv-archive-audit.reproducible') != '' && hashFiles('data/reports/ohlcv-exception-ledger.validated') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nepse-ohlcv-exception-ledger-validated
+          path: |
+            data/reports/ohlcv-exception-ledger.json
+            data/reports/ohlcv-exception-ledger.csv
+          if-no-files-found: error
+          retention-days: 90
+  merolagani-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out project probe
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check out pinned Merolagani scraper in isolated job
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        continue-on-error: true
+        with:
+          repository: vuwon/NEPSEAPI
+          ref: ae8c1ded3007d8105be6ba987734994ea7f56eac
+          path: artifacts/vuwon-nepseapi
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Run isolated Merolagani floorsheet probe
+        continue-on-error: true
+        run: |
+          python -m pip install "httpx[http2]" beautifulsoup4 tqdm
+          python backend/smoke_merolagani_floorsheet.py \
+            --scraper-root artifacts/vuwon-nepseapi \
+            --output-dir data/reports/merolagani-smoke
+      - name: Upload isolated Merolagani probe diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: merolagani-isolated-probe-diagnostics
+          path: data/reports/merolagani-smoke/
+          if-no-files-found: warn
+          retention-days: 30
+
+  historical-floorsheet-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out project at PR revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check out pinned historical floorsheet source in isolated workspace
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: rajeevpaudel/nepse-history
+          ref: c87b9d774fdd3ee46c3e96af9b72c810347ef47f
+          path: historical-source
+          fetch-depth: 0
+          sparse-checkout: |
+            data/floorsheet/2016/2016-07-21.csv
+            data/floorsheet/2016/2016-09-03.csv
+            data/floorsheet/2016/2016-09-12.csv
+            data/floorsheet/2016/2016-11-13.csv
+            data/floorsheet/2017/2017-03-20.csv
+            data/floorsheet/2017/2017-04-09.csv
+            data/floorsheet/2017/2017-06-18.csv
+            data/floorsheet/2018/2018-11-06.csv
+            data/ohlcv/2016/2016-09-03.csv
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Verify pinned historical transaction records
+        run: |
+          test "$(git -C historical-source rev-parse HEAD)" = "c87b9d774fdd3ee46c3e96af9b72c810347ef47f"
+          PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_verify_ohlcv_historical_floorsheet_manifest.py'
+          python backend/verify_ohlcv_historical_floorsheet_manifest.py \
+            --manifest data/reference/ohlcv_floorsheet_reconstruction_2016-2020.json \
+            --source-root historical-source

@@ -60,6 +60,16 @@ class ScoringEngineTests(unittest.TestCase):
         self.assertEqual(result["composite_score"], 90)
         self.assertEqual(result["available_weight"], 50)
 
+    def test_ignore_rating_band_is_no_trade(self):
+        result = evaluate({name: 50 for name in FULL})
+        self.assertEqual(result["rating"], "Ignore")
+        self.assertEqual(result["action"], "NO_TRADE")
+
+    def test_monitor_rating_band_remains_wait(self):
+        result = evaluate({name: 65 for name in FULL})
+        self.assertEqual(result["rating"], "Monitor")
+        self.assertEqual(result["action"], "WAIT")
+
     def test_low_stage1_quality_never_buys(self):
         self.assertEqual(evaluate(stage1_quality="LOW")["action"], "NO_TRADE")
 

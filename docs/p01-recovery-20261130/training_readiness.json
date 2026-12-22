@@ -1,0 +1,68 @@
+{
+  "universe_verified": false,
+  "session_calendar_verified": false,
+  "source_rights_cleared": false,
+  "source_lineage_complete": false,
+  "ohlcv_integrity_passed": false,
+  "broker_identity_policy_passed": false,
+  "point_in_time_leakage_checks_passed": false,
+  "corporate_action_policy_reviewed": false,
+  "historical_coverage_threshold_met": false,
+  "holdout_protocol_defined": false,
+  "ohlcv_coverage": null,
+  "broker_identity_coverage": null,
+  "evidence_snapshot_id": "ddefe73b0805494ae9e2721cf129b9b66dbb1244",
+  "derived_gate_checks": {
+    "universe_verified": false,
+    "session_calendar_verified": false,
+    "source_rights_cleared": false,
+    "source_lineage_complete": false,
+    "ohlcv_integrity_passed": false,
+    "broker_identity_policy_passed": false,
+    "point_in_time_leakage_checks_passed": false,
+    "corporate_action_policy_reviewed": false,
+    "historical_coverage_threshold_met": false,
+    "holdout_protocol_defined": false
+  },
+  "training_readiness": {
+    "training_ready": false,
+    "model_training_allowed": false,
+    "checks": {
+      "universe_verified": false,
+      "session_calendar_verified": false,
+      "source_rights_cleared": false,
+      "source_lineage_complete": false,
+      "ohlcv_integrity_passed": false,
+      "broker_identity_policy_passed": false,
+      "point_in_time_leakage_checks_passed": false,
+      "corporate_action_policy_reviewed": false,
+      "historical_coverage_threshold_met": false,
+      "holdout_protocol_defined": false,
+      "ohlcv_coverage_threshold": false,
+      "broker_identity_coverage_threshold": false
+    },
+    "blockers": [
+      "universe_verified",
+      "session_calendar_verified",
+      "source_rights_cleared",
+      "source_lineage_complete",
+      "ohlcv_integrity_passed",
+      "broker_identity_policy_passed",
+      "point_in_time_leakage_checks_passed",
+      "corporate_action_policy_reviewed",
+      "historical_coverage_threshold_met",
+      "holdout_protocol_defined",
+      "ohlcv_coverage_threshold",
+      "broker_identity_coverage_threshold"
+    ],
+    "thresholds": {
+      "minimum_ohlcv_coverage": 0.98,
+      "minimum_broker_identity_coverage": 0.95
+    },
+    "evidence_snapshot_id": "ddefe73b0805494ae9e2721cf129b9b66dbb1244",
+    "policy": "fail_closed_missing_or_false_evidence_blocks_training",
+    "model_performance_claimed": false
+  },
+  "policy": "derive_only_from_explicit_upstream_evidence_missing_means_blocked",
+  "readiness_report_policy": "read_only_no_canonical_promotion_no_training_execution"
+}

@@ -33,3 +33,33 @@ class ZoneLifecycleTests(unittest.TestCase):
         full=gap(r)["history"]
         for n in range(3,len(r)+1):
             self.assertEqual(gap(r[:n])["history"],[e for e in full if e["date"]<=r[n-1]["date"]])
+
+
+    def test_order_block_lifecycle_mirrored_and_terminal(self):
+        for direction in ("bullish", "bearish"):
+            with self.subTest(direction=direction):
+                values = [(100,101,99,100)] * 12
+                values[3] = (100,110,99,100)
+                values[5] = (104,105,98,100)
+                values[6] = (111,113,110,112)
+                values[7] = (111,112,105,110)
+                values[8] = (105,107,101,104)
+                values[9] = (104,106,98,101)
+                values[10] = (97,98,96,97)
+                values[11] = (103,106,100,104)
+                if direction == "bearish":
+                    values = [(200-o,200-l,200-h,200-c) for o,h,l,c in values]
+                bars = [dict(date=f"2025-01-{i+1:02}",open=o,high=h,low=l,close=c,volume=100)
+                        for i,(o,h,l,c) in enumerate(values)]
+                identity = f"order_block:{direction}:2025-01-07"
+                for n,state in [(7,"untested"),(8,"touched"),(9,"partially_mitigated"),
+                                (10,"fully_mitigated"),(11,"invalidated"),(12,"invalidated")]:
+                    result = zone_lifecycle(bars[:n], eligible=True)
+                    zone = next(z for z in result["zones"] if z["zone_id"] == identity)
+                    self.assertEqual(zone["state"], state)
+                    self.assertIsNone(result["production_score"])
+                self.assertEqual(zone["touch_count"], 3)
+                self.assertEqual(zone["first_touch_date"], "2025-01-08")
+                self.assertEqual(zone["last_touch_date"], "2025-01-10")
+                self.assertEqual(zone["invalidated_date"], "2025-01-11")
+                self.assertEqual(zone["max_penetration"], 1.0)

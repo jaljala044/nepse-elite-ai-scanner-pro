@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "disposition": "secondary_positive_activity_candidate",
+  "canonical_admission": false,
+  "training_admission": false,
+  "source": {
+    "repository": "socrateai-official/nepse-open-data",
+    "commit": "70324524df83eaa7c2964441ad4026d6ab00cc7e",
+    "commit_url": "https://github.com/socrateai-official/nepse-open-data/commit/70324524df83eaa7c2964441ad4026d6ab00cc7e",
+    "publisher": "Angat1",
+    "commit_created_at": "2026-11-26T15:08:38Z",
+    "license": "MIT",
+    "license_url": "https://github.com/socrateai-official/nepse-open-data/blob/main/LICENSE",
+    "attribution": "Copyright (c) 2025 SocrateAI",
+    "lineage_status": "upstream data lineage not independently established"
+  },
+  "files": [
+    {
+      "path": "ohlc_unadjusted_stock/unadj_2016-04-05.csv",
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2016-04-05/ohlc_unadjusted_stock_unadj_2016-04-05.csv",
+      "git_blob_sha1": "73ae8bec00265ae4499ce4c097cc69119943827e",
+      "sha256": "8621b030e0e20f003d695f0744fd11b6738322b6ae5045e005777c9cb56884d6",
+      "bytes": 3125
+    },
+    {
+      "path": "ohlc_index/adj_2016-04-04.csv",
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2016-04-05/ohlc_index_adj_2016-04-04.csv",
+      "git_blob_sha1": "dc2e1595a61759da8e68267dd86e65305abdf476",
+      "sha256": "a65c9f658c981ff346fb6220e5880c5d4ecc3bf982b0b0d664286319577ae92a",
+      "bytes": 728
+    },
+    {
+      "path": "ohlc_index/adj_2016-04-05.csv",
+      "archived_path": "docs/p01-recovery-20261130/socrateai-2016-04-05/ohlc_index_adj_2016-04-05.csv",
+      "git_blob_sha1": "1244af7828292a6e8e1a907a32f47de730d501a6",
+      "sha256": "05ec591453e4808d3f94e92c7527c274b5a520d47d93fbcaa0809e75a3c8fddf",
+      "bytes": 720
+    }
+  ],
+  "observations": {
+    "target_date": "2016-04-05",
+    "equity_daily_rows": 66,
+    "unique_symbols": 66,
+    "rows_with_positive_volume": 66,
+    "invalid_ohlc_geometry_rows": 0,
+    "sum_of_reported_volume": 474697,
+    "reported_volume_is_not_turnover": true,
+    "saptakoshi_symbol_row": {
+      "symbol": "SAPDBL",
+      "open": 316,
+      "high": 316,
+      "low": 316,
+      "close": 316,
+      "volume": 10
+    },
+    "skdbl_symbol_row_present": false,
+    "nepse_index_close_2016_04_04": 1362.53,
+    "nepse_index_close_2016_04_05": 1375.26,
+    "index_volume_fields": null
+  },
+  "limitations": [
+    "The 66-symbol daily OHLCV file is not a complete floorsheet or complete universe inventory.",
+    "No transaction contract ID, transaction timestamp, broker or buyer/seller attribution is present.",
+    "The source uses SAPDBL where contemporaneous ShareSansar reports SKDBL; do not alias or splice without independently approved effective-dated identity evidence.",
+    "The absence of SKDBL in this partial file does not prove no trade.",
+    "The publisher's upstream collection lineage is not established by the repository MIT license."
+  ],
+  "next_required": "Independent source-lineage review and effective-dated SKDBL/SAPDBL identity adjudication; obtain primary NEPSE contract/daywise evidence if possible."
+}

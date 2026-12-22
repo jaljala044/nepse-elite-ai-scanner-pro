@@ -107,6 +107,19 @@ def assert_portfolio_store_private(uid: int, gid: int) -> None:
         )
 
 
+def assert_accounts_store_private(uid: int, gid: int) -> None:
+    mode, owner_uid, owner_gid = map(
+        int, compose_exec(
+            "stat -c '%a %u %g' /var/lib/nepse/accounts.sqlite3"
+        ).split()
+    )
+    if (mode, owner_uid, owner_gid) != (600, uid, gid):
+        raise AssertionError(
+            f"account DB must be service-owned mode 0600; "
+            f"service={uid}:{gid} file={owner_uid}:{owner_gid} mode={mode:o}"
+        )
+
+
 def verify_existing_unsafe_volume_refused() -> None:
     """An existing shared volume must be refused, never silently chmodded."""
     subprocess.run(
@@ -154,6 +167,8 @@ def main() -> None:
     if not any(item.get("id") == portfolio_id for item in listed):
         raise AssertionError("authenticated portfolio read did not return created portfolio")
     assert_portfolio_store_private(service_uid, service_gid)
+    request("/v1/account/watchlist")  # initializes the authenticated private account store
+    assert_accounts_store_private(service_uid, service_gid)
     verify_existing_unsafe_volume_refused()
 
 

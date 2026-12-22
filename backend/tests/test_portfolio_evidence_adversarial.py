@@ -83,11 +83,13 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=old))
+        today = datetime.now(timezone.utc).date()
+        cutoff = today.isoformat()
+        old = (today - timedelta(days=30)).isoformat()
+        r = self._prov("e1", record=_record(session_date=old), as_of=cutoff)
         self.assertEqual(r["reason"], "stale_record")
-        future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
-        r = self._prov("e1", record=_record(session_date=future_day))
+        future_day = (today + timedelta(days=2)).isoformat()
+        r = self._prov("e1", record=_record(session_date=future_day), as_of=cutoff)
         self.assertEqual(r["reason"], "future_session")
 
     def test_invalid_price_and_missing_availability_rejected(self):
@@ -168,6 +170,7 @@ class QuarantineFailClosedTests(unittest.TestCase):
         # configured the mark cannot be authorized.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
+                                        as_of="2026-11-30",
                                         security_master=_master())
         self.assertEqual(r["status"], "unavailable")
         self.assertEqual(r["reason"], "quarantine_registry_unavailable")
@@ -200,6 +203,7 @@ class IdentityVerificationTests(unittest.TestCase):
         # identities differ; construct via provider path.
         provider = lambda eid: {"e1": _record()}.get(eid)
         r = evidence.resolve_price_mark("e1", "NABIL", record_provider=provider,
+                                        as_of="2026-11-30",
                                         quarantine_keys=None, security_master=master)
         self.assertIn(r["reason"], {"ambiguous_security_identity",
                                     "security_identity_mismatch",

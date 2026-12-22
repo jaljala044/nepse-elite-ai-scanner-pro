@@ -99,7 +99,12 @@ def classify(status: int, raw: bytes) -> dict:
         return {"verdict": "RESTRICTED", "status": status, "payload": payload}
     # data-bearing heuristics: any non-empty rows/results/data/list-of-records
     def nonempty(v):
-        return bool(v) if isinstance(v, (list, dict, str)) else v is not None
+        if isinstance(v, dict):
+            status = str(v.get("status", "")).lower()
+            if status in ("unavailable", "unknown", "not_configured"):
+                return False
+            return bool(v)
+        return bool(v) if isinstance(v, (list, str)) else v is not None
     bearing = any(nonempty(payload.get(k)) for k in
                   ("rows", "results", "data", "records", "symbols", "items", "profiles",
                    "positions", "transactions", "watchlist", "imports", "portfolios",
@@ -167,7 +172,8 @@ def main() -> int:
 
         results = {}
 
-        def probe(name, method, path, body=None, headers=None, expect=None):
+        def probe(name, method, path, body=None, headers=None,
+                  expect=None, expect_status=None):
             s, raw = req(base, method, path, body, headers)
             c = classify(s, raw)
             c["http"] = s
@@ -183,7 +189,10 @@ def main() -> int:
                 pass
             results[name] = c
             if expect and c["verdict"] != expect:
-                c["expectation_failed"] = f"expected {expect}"
+                c["expectation_failed"] = f"expected verdict {expect}"
+            if expect_status is not None and s != expect_status:
+                c["expectation_failed"] = (
+                    f"expected HTTP {expect_status}, received {s}")
             return c
 
         # --- seed real data through the real ingest path (multipart upload) ---
@@ -204,29 +213,62 @@ def main() -> int:
                 n += 1
         as_of = d.isoformat()
 
-        # --- capability probes ---
+        # --- capability probes: satisfy each route's request contract ---
+        decision_time = as_of + "T15:00:00+05:45"
         probe("market_health_get", "GET", "/v1/market-health")
-        probe("market_health_research", "POST", "/v1/research/market-health", {})
-        probe("sector_rotation", "POST", "/v1/research/sector-rotation", {})
-        probe("sector_confluence", "POST", "/v1/research/sector-confluence", {})
-        probe("broker_intelligence_summary", "GET", "/v1/broker/summary/NABIL")
-        probe("broker_context", "POST", "/v1/research/broker-context", {})
-        probe("broker_dashboard", "POST", "/v1/research/broker-dashboard", {})
-        probe("fundamentals_investment_review", "POST", "/v1/research/investment-review", {})
-        probe("fundamentals_idpat", "POST", "/v1/research/idpat", {})
+        probe("market_health_research", "POST", "/v1/research/market-health", {
+            "index_rows": [], "equity_ohlcv_rows": [],
+            "market_summary_rows": [], "session_dates": [],
+            "session_calendar_evidence": [], "session_calendar_manifest": {},
+            "expected_symbols": ["NABIL"], "equity_universe_provenance": {},
+            "sector_features": {}, "sector_universe_provenance": {},
+            "sector_price_evidence": {}, "decision_time": decision_time})
+        probe("sector_rotation", "POST", "/v1/research/sector-rotation", {
+            "stock_rows": [], "benchmark_rows": [],
+            "expected_sector_members": {}, "sector_membership": {},
+            "verified_session_dates": [], "decision_time": decision_time})
+        probe("sector_confluence", "POST", "/v1/research/sector-confluence", {
+            "market_rotation": {}, "broker_rotation": {},
+            "decision_time": decision_time})
+        probe("broker_intelligence_summary", "GET",
+              "/v1/broker/summary/NABIL?start=2026-01-01&end=2026-12-31")
+        probe("broker_context", "POST", "/v1/research/broker-context", {
+            "snapshot": {}, "prices": [], "memberships": [],
+            "sector_prices": [], "decision_time": decision_time,
+            "expected_sessions": [(date.fromisoformat(as_of) -
+                                   timedelta(days=i)).isoformat()
+                                  for i in range(5)]})
+        probe("broker_dashboard", "POST", "/v1/research/broker-dashboard", {
+            "as_of_date": as_of, "as_of_timestamp": decision_time,
+            "rolling_profiles": {}, "source_manifest": {}})
+        probe("fundamentals_investment_review", "POST",
+              "/v1/research/investment-review", {
+                  "as_of_date": as_of, "as_of_timestamp": decision_time,
+                  "snapshot": {}})
+        probe("fundamentals_idpat", "POST", "/v1/research/idpat", {
+            "as_of_date": as_of, "as_of_timestamp": decision_time,
+            "snapshot": {}})
         probe("historical_chart_data", "GET", "/v1/data/NABIL", expect="DATA_BEARING")
         probe("intraday_chart", "GET", "/v1/intraday/NABIL")  # no such endpoint -> RESTRICTED/404 documented
         probe("scanner_t2_swing_pos_inv", "POST", "/v1/scan",
               {"symbols": ["NABIL"], "as_of": as_of})
         probe("scanner_universe_scan", "POST", "/v1/scan", {"as_of": as_of})
-        probe("horizon_screen", "POST", "/v1/research/horizon-screen", {})
-        probe("backtest_dashboard", "POST", "/v1/research/backtest-dashboard", {})
-        probe("signal_freeze", "POST", "/v1/research/signal-freeze", {})
-        probe("portfolio_watchlist_auth", "GET", "/v1/account/watchlist", headers=AUTH)
-        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist")
-        probe("portfolio_list_auth", "GET", "/v1/portfolios", headers=AUTH)
+        probe("horizon_screen", "POST", "/v1/research/horizon-screen", {
+            "decision_time": decision_time, "candidates": {}})
+        probe("backtest_dashboard", "POST", "/v1/research/backtest-dashboard", {
+            "ledger": {}, "trades": []})
+        probe("signal_freeze", "POST", "/v1/research/signal-freeze", {
+            "symbol": "NABIL", "decision_time": decision_time,
+            "horizon": "swing", "action": "NO_TRADE",
+            "methodology": "IDPAT", "evidence": [], "details": {}})
+        probe("portfolio_watchlist_auth", "GET", "/v1/account/watchlist",
+              headers=AUTH, expect_status=200)
+        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist",
+              expect_status=401)
+        probe("portfolio_list_auth", "GET", "/v1/portfolios",
+              headers=AUTH, expect_status=200)
         probe("portfolio_create_auth", "POST", "/v1/portfolios",
-              {"name": "agent9-verify"}, headers=AUTH)
+              {"name": "agent9-verify"}, headers=AUTH, expect_status=201)
         probe("backtesting_signals", "GET", "/v1/research/signals")
         probe("signal_reliability", "GET", "/v1/research/reliability")
         probe("unified_coverage", "GET", "/v1/research/unified-coverage")
@@ -251,7 +293,7 @@ def main() -> int:
         probe("symbols", "GET", "/v1/symbols", expect="DATA_BEARING")
         probe("universe", "GET", "/v1/universe")
         probe("imports", "GET", "/v1/imports", expect="DATA_BEARING")
-        probe("volume_profile", "GET", "/v1/volume-profile/NABIL")
+        probe("volume_profile", "GET", "/v1/volume-profile/NABIL?start=2026-01-01&end=2026-12-31")
         probe("health", "GET", "/health")
 
         errors = {k: v for k, v in results.items() if v["verdict"] == "ERROR"}

@@ -133,7 +133,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         # unknown evidence id -> unresolved
         bad = analytics.position_sizing(self.owner, self.pid, "NABIL",
                                         target_weight="0.5", evidence_id="bogus",
-                                        record_provider=provider,
+                                        record_provider=provider, as_of="2026-11-29",
                                         **self._ekwargs())
         self.assertEqual(bad["status"], "unavailable_evidence_unresolved")
         self.assertEqual(bad["reason"], "unknown_evidence_id")
@@ -144,7 +144,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         # resolved verified price -> review-only suggestion
         good = analytics.position_sizing(self.owner, self.pid, "NABIL",
                                          target_weight="0.9", evidence_id="ev-9",
-                                         record_provider=provider,
+                                         record_provider=provider, as_of="2026-11-29",
                                          **self._ekwargs())
         self.assertEqual(good["status"], "verified_price_resolved_review_only")
         self.assertIsNotNone(good["suggested_quantity"])

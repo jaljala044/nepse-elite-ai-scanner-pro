@@ -57,7 +57,10 @@ ENDPOINTS = [
     ("malformed_post", "POST", "/v1/scan", '{"symbols":"notalist"}'),
 ]
 
-EXPECTED_ERRORS = {404, 422}  # deliberate client-side rejections
+EXPECTED_ERRORS = {
+    "invalid_symbol": {404},
+    "malformed_post": {422},
+}  # only the endpoint-specific deliberate rejection is expected
 
 
 def seed_csv() -> str:
@@ -195,10 +198,16 @@ def main() -> int:
                         "endpoint": name, "users": users,
                         "http": code, "latency_ms": round(ms, 3)})
                 times.sort()
-                ok = sum(v for k, v in codes.items()
-                         if k.startswith("2"))
-                expected_err = sum(v for k, v in codes.items()
-                                   if int(k) in EXPECTED_ERRORS)
+                # Only the two deliberately invalid probes may return
+                # their endpoint-specific rejection status. A 404/422 from
+                # any valid endpoint is an unexpected failure; a 2xx from an
+                # invalid probe means validation did not reject the request.
+                expected_statuses = EXPECTED_ERRORS.get(name, set())
+                ok = (sum(v for k, v in codes.items() if k.startswith("2"))
+                      if not expected_statuses else 0)
+                expected_err = sum(
+                    v for k, v in codes.items()
+                    if int(k) in expected_statuses)
                 unexpected = len(times) - ok - expected_err
                 summary["endpoints"][f"{name}@{users}"] = {
                     "requests": len(times), "ok_2xx": ok,

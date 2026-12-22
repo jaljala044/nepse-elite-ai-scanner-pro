@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import date
 from unittest.mock import patch
 
 import hashlib
@@ -165,8 +166,11 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             self.client.patch(f"/v1/portfolios/alerts/{alert['id']}",
                               headers=self.other, json={"state": "active"}).status_code, 404)
 
-    def _seed_admitted_mark(self, symbol, close, session="2026-11-28"):
-        """Persist a capture then simulate post-admission verified/final status."""
+    def _seed_admitted_mark(self, symbol, close, session=None):
+        """Persist a fresh, point-in-time admitted mark for route tests."""
+        session = session or date.today().isoformat()
+        captured_at = f"{session}T09:00:00Z"
+        received_at = f"{session}T09:00:02Z"
         db = Path(self.tmp.name) / "evidence.duckdb"
         os.environ["NEPSE_EVIDENCE_DATABASE"] = str(db)
         payload = f"symbol,session_date,close\n{symbol},{session},{close}\n".encode()
@@ -174,8 +178,8 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
             payload, source_id="fixture-src",
             source_url="https://example.invalid/ohlcv.csv",
             request_method="GET", request_metadata={"fixture": True},
-            requested_at="2026-11-28T09:00:00Z", received_at="2026-11-28T09:00:02Z",
-            claimed_session_date=session, fetch_id=f"fx-{symbol}-{close}",
+            requested_at=captured_at, received_at=received_at,
+            claimed_session_date=session, fetch_id=f"fx-{symbol}-{close}-{session}",
             parser_version="ohlcv-csv-v1", rights_status="approved")
         persist_evidence_batch(payload, manifest, [{
             "source_row_number": 2, "record_type": "ohlcv", "symbol": symbol,

@@ -33,6 +33,10 @@ def _record(**overrides):
 
 def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
+    # These synthetic records are dated 2026-11-28. Pin the default analysis
+    # cutoff to the next session so the fixture does not age out as wall time
+    # advances; tests for stale records pass their own explicit cutoff inputs.
+    kwargs.setdefault("as_of", "2026-11-29")
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
@@ -43,6 +47,9 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         return lambda eid: mapping.get(eid)
 
     def _prov(self, eid, symbol="NABIL", **kwargs):
+        # Keep the fixed 2026-11-28 synthetic record inside its test cutoff.
+        # Individual point-in-time tests override this with explicit dates.
+        kwargs.setdefault("as_of", "2026-11-29")
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
         return evidence.resolve_price_mark(eid, symbol,

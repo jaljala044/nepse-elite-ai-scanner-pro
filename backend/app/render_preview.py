@@ -66,7 +66,7 @@ class PrivatePreview:
             return await reply(405, "Read-only staging preview")
         if scope["path"] == "/":
             return await RedirectResponse("/terminal/", headers={"Cache-Control": "no-store"})(scope, receive, send)
-        if scope["path"].startswith(("/v1/account", "/v1/portfolios", "/v1/imports", "/v1/ingest")):
+        if scope["path"] == "/v1/chart-preferences" or scope["path"].startswith(("/v1/account", "/v1/portfolios", "/v1/imports", "/v1/ingest")):
             return await reply(403, "Private data unavailable in staging preview")
 
         clean = [(k, v) for k, v in headers if k.lower() not in

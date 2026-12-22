@@ -1,50 +1,36 @@
-# P4.29 — Docker persistence acceptance test
+# P4.29 — Isolated Docker persistence acceptance
 
-## Purpose
-
-P4.28 introduced a named Docker volume for the API DuckDB import database.
-This step adds an executable synthetic-data acceptance test rather than
-mistaking a configured volume for proven persistence.
-
-## Run
-
-Use a disposable deployment only. From the repository root:
+Run only on a disposable Docker daemon or with a newly generated isolated project and volume. Never use the retained default volume.
 
 ```sh
-docker compose build
-docker compose up -d
-python scripts/verify_docker_persistence.py
+(
+  set -eu
+  export COMPOSE_PROJECT_NAME="nepse-drill-$(python -c 'import secrets; print(secrets.token_hex(12))')"
+  export NEPSE_DATA_VOLUME="$COMPOSE_PROJECT_NAME"
+  export NEPSE_API_PORT=18080
+  export NEPSE_PROXY_SECRET="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+  if docker volume inspect "$NEPSE_DATA_VOLUME" >/dev/null 2>&1; then
+    echo "Refusing existing volume" >&2
+    exit 1
+  fi
+  export NEPSE_DRILL_FRESH=1
+  docker compose up --build -d
+  python scripts/verify_docker_persistence.py
+  # Remove only this newly created isolated project after saving evidence.
+  docker compose down --volumes
+)
 ```
 
-The script validates the Compose configuration, waits for API health, uploads
-one uniquely named synthetic OHLCV row, reads it back, restarts the API
-container, waits for health again, and verifies the exact row remains present.
-It prints a JSON evidence record with the generated symbol and ingest batch ID.
+Use an unused loopback port. Do not run cleanup against an existing installation. If a command fails, inspect the isolated project's containers and volume before cleanup. Keep the credential in the same shell; never reuse production credentials or print them.
 
-The script deliberately leaves its synthetic row in the volume. To reset a
-disposable test environment after preserving the output:
+The verifier checks the configured and actual mounted volume, Compose ownership, explicit fresh-volume preflight and credential before writing. It verifies synthetic OHLCV, watchlist, portfolio ledger, retry identity and access isolation before and after restart and recreation.
 
-```sh
-docker compose down -v
-```
+## Existing installations and rollback
 
-**Never run the reset command against a deployment containing data that must
-be retained.** The smoke test itself does not delete data.
+Do not change database bindings on an existing installation until its actual database paths and retained records have been inventoried. Stop all writers before any migration; use SQLite's backup API rather than copying a live database or discarding WAL files. Preserve the original store and a verified backup, reject any existing destination or ambiguous source, verify integrity and exact owner/symbol records, and obtain explicit migration authorization. Never merge conflicting stores automatically.
 
-## Acceptance criteria
-
-- Compose configuration validates.
-- API is healthy before ingestion and after restart.
-- Ingest accepts exactly one row.
-- The row read before restart matches the expected synthetic values.
-- The same row is readable after container restart.
+For rollback of application code, retain the volume-backed NEPSE_PRIVATE_DB binding and valid proxy credential through a separately retained Compose override or equivalent deployment configuration. Verify authenticated owner watchlist and portfolio reads and cross-owner denial before declaring rollback healthy. Never delete the new volume or point back to stale data.
 
 ## Boundaries
 
-A passing test proves only that this one API database survives a container
-restart while its Docker named volume remains attached. It does not prove
-survival of host loss, volume deletion, provider failure, migration, redeploy
-to a different host, backup integrity, or restore. It does not test the
-separate bronze/raw evidence store. Run the drill on the actual target host
-and retain its JSON output, Docker image digest, volume identity and timestamp
-before making any durability claim. Production eligibility remains false.
+Synthetic restart/recreation does not establish host-loss recovery, backup/restore, physical migration, production readiness or throughput superiority. Production eligibility remains false.

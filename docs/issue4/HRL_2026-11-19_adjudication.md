@@ -1,119 +1,45 @@
-# HRL 2026-11-19 — OHLCV Source Conflict Adjudication
+# HRL 2026-11-19 — Option A owner adjudication
 
-## Status
+## Decision status
 
-**QUARANTINED / UNRESOLVED — pending project-owner decision**
+**OWNER OPTION A AUTHORIZED — FIELD MAPPING RECORDED; INDEPENDENT REVIEW APPROVED.**
 
-Default disposition: **Option C — Keep quarantined**. No decision has been made or inferred on behalf of the project owner.
+On 2026-12-20, the project owner explicitly authorized Option A: adopt the source Low of NPR 480.00 and retain NPR 483.90 as Close. The historical project assertion that labelled 483.90 as Low is preserved as audit context, not silently rewritten.
 
+- Ledger disposition: `resolved_with_owner_authorized_field_mapping`
+- Independent reviewer confirmation: **APPROVED** by `yagya18124-cyber` on PR #778, exact reviewed head `edfded303f6c7f5d7d5aed772a000aa50439b344` (2026-12-21 10:43:13 UTC).
 - Canonical promotion: **NOT ALLOWED**
 - Training/backtest/scanner eligibility: **NOT ALLOWED**
 - Raw source modification, deletion, merge or forward-fill: **NOT ALLOWED**
 
-## Scope and identity
+## Identity and evidence
 
-- Symbol: `HRL`
-- Trade date: `2026-11-19`
-- Exception ID: `cross_source_ohlcv_conflict:HRL:2026-11-19`
-- Pinned artifact: Issue #4 OHLCV exception ledger, workflow artifact ID `15274540199` (downloaded and independently inspected for this record).
-- Artifact ZIP SHA-256: `7b4fbaf618bf4801ad1e61e10e745c55013a371067e052ad7a60f42f82aee3f3`
-- Ledger JSON SHA-256: `1b8e8a0967cdb2c0d4293a786c0f3ad687994e4075e50544836aabb174486106`
-- Ledger CSV SHA-256: `74d2f2af6f3687fb82f28c9a29865babd4130ed512d5815a0534fe5ee6624616`
+- Symbol/date: `HRL` / `2026-11-19`
+- Exception key: `cross_source_ohlcv_conflict:HRL:2026-11-19`
 
-## Observed values
+| Field | History Starter | SMC Data | NEPSE response |
+|---|---:|---:|---:|
+| Open | 483.00 | 483.00 | omitted |
+| High | 488.00 | 488.00 | 488.00 |
+| Low | **480.00** | **480.00** | **480.00** |
+| Close | **483.90** | **483.90** | **483.90** |
+| Volume | 49,184 | 49,184 | 49,184 |
+| Trades | — | — | 420 |
 
-The two pinned project archive rows agree on open, high and low, but disagree on close and volume. NPR 483.90 is the History Starter **close**, not its low.
+Pinned archive sources:
 
-| Field | History Starter (NPR / shares) | SMC Data (NPR / shares) | Source provenance |
-|---|---:|---:|---|
-| Open | 483.00 | 483.00 | Pinned raw archive row |
-| High | 488.00 | 488.00 | Pinned raw archive row |
-| Low | **480.00** | **480.00** | Pinned raw archive row |
-| Close | 483.90 | 486.00 | Pinned raw archive row |
-| Volume | 49,184 | 18,817 | Pinned raw archive row |
+- [History Starter row 935](https://github.com/jaljala044/nepse-history-starter/blob/6b8042e6602efad678743fd585c9b1f960dd0d4a/03_stock_charts_ohlcv/HRL_OHLCV.csv#L935), commit `6b8042e6602efad678743fd585c9b1f960dd0d4a`, file SHA-256 `2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3`.
+- [SMC Data row 654](https://github.com/jaljala044/nepse-smc-data/blob/ef9e217cd143f840ab22521b51293284d8e7a063/03_stock_charts_ohlcv/HRL_OHLCV.csv#L654), commit `ef9e217cd143f840ab22521b51293284d8e7a063`, file SHA-256 `371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662`.
+- Preserved NEPSE response SHA-256: `5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d`; capture retrieved `2026-11-25T18:14:15.856954Z`.
 
-### Pinned source provenance
+The two pinned archives agree on all five OHLCV fields. The NEPSE response independently confirms High, Low, Close, Volume and 420 trades; it omits Open, for which both archives agree at 483.00.
 
-| Repository | Commit | Source path | CSV line | Source-file SHA-256 |
-|---|---|---|---:|---|
-| [nepse-history-starter](https://github.com/jaljala044/nepse-history-starter/blob/b60728d39f34e0f9e428675d817fd52ed2784da6/03_stock_charts_ohlcv/HRL_OHLCV.csv#L935) | `b60728d39f34e0f9e428675d817fd52ed2784da6` | `03_stock_charts_ohlcv/HRL_OHLCV.csv` | 935 | `2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3` |
-| [nepse-smc-data](https://github.com/jaljala044/nepse-smc-data/blob/937cfcf93d78dfcf28a9f09bb13291447988157b/03_stock_charts_ohlcv/HRL_OHLCV.csv#L654) | `937cfcf93d78dfcf28a9f09bb13291447988157b` | `03_stock_charts_ohlcv/HRL_OHLCV.csv` | 654 | `2d4c103cc07d54bd8b197784763c9a5f8c4a6fe014452ae0c91f28d03ccbc83b` |
+## Owner decision and field-scoped resolution
 
-### Separate project-owner assertion
+**Option A selected:** adopt `Low = 480.00`, retain `Close = 483.90`, and preserve the earlier project assertion `open=483.00, low=483.90` as historical context now classified as a field-label error. The owner decision resolves the HRL field-mapping exception in the research ledger only.
 
-| Field | Value | Classification |
-|---|---:|---|
-| Project-designated open | 483.00 | Project-owner context; not a separate raw source row |
-| Project-designated low | 483.90 | Project-owner context; conflicts with raw field mapping |
+Independent review of this adjudication and the resulting ledger is still required. This decision does not grant permission for canonical ingestion, training, backtests, scanner signals, production, or AI/BUY enablement.
 
-The project designation `low=483.90` is retained as a separate assertion. It is not relabelled as a raw-source low. In the History Starter row, 483.90 is the close.
+## Safety and audit trail
 
-### Third-party corroboration (not exchange-origin truth)
-
-The pinned external SocrateAI daily observation reports open 483.00, high 488.00, low 480.00, close 483.90 and volume 49,148. Its daily-file SHA-256 is `3aa11c4a60b7407599890d065b5c32caa383d654dfdeac9ae9dd577dc6a7cb3c`. This is third-party corroboration only and does not establish an official NEPSE value.
-
-## Geometry check
-
-OHLC geometry requires:
-
-- `high >= max(open, close, low)`
-- `low <= min(open, close, high)`
-- `low <= high`
-- all prices > 0
-
-**Raw archive rows:** Both pinned rows have open 483.00, high 488.00 and low 480.00; the geometry is valid for both recorded closes (483.90 and 486.00).
-
-**Project-designated values:** open 483.00 versus designated low 483.90 violates the low-bound condition (`low <= open`). The project designation is therefore geometrically invalid if interpreted as the OHLC low.
-
-The raw low agreement does not resolve the separate close and volume disagreement between the two pinned archives.
-
-## Evidence findings
-
-1. Both pinned project archive rows record low = NPR 480.00.
-2. The project-designated NPR 483.90 is not the low field in either pinned archive row; it is the History Starter close and matches the third-party close.
-3. The pinned archives disagree on close (483.90 versus 486.00) and volume (49,184 versus 18,817).
-4. The external daily observation is corroborative only; it is not first-party NEPSE evidence.
-5. No source values have been modified, deleted, merged, clamped or forward-filled.
-6. The current ledger disposition remains `quarantined_unresolved`.
-
-## Options — project owner must choose one
-
-- [ ] **Option A — Confirm raw low NPR 480.00**
-  - Retain project-designated 483.90 in provenance as `project_designated_low` (non-canonical).
-  - The raw low geometry is valid.
-  - This decision resolves only the low-field designation. It does **not** resolve the close or volume conflict.
-  - Requires explicit project-owner sign-off and authoritative evidence for any additional field resolution.
-
-- [ ] **Option B — Retain project-designated low NPR 483.90**
-  - Preserve 480.00 as `raw_low` in provenance.
-  - Record an explicit geometry exception: low 483.90 exceeds open 483.00.
-  - This option remains OHLC-invalid and cannot be admitted to canonical OHLCV or model training without a separately justified, approved exception policy.
-  - Requires project-owner sign-off and written justification.
-
-- [x] **Option C — Keep quarantined (default; no owner decision recorded)**
-  - No canonical promotion.
-  - Status remains `QUARANTINED / UNRESOLVED`.
-  - Preserve both pinned rows and the project assertion unchanged.
-  - Continue to exclude this conflict from canonical ingestion and training.
-
-## Decision
-
-- Chosen option: **C (default only; pending project-owner decision)**
-- Decided by: **Not yet recorded**
-- Date: **Not yet recorded**
-- Justification: No explicit project-owner adjudication is attached to this record. The safe default is to preserve all evidence and keep the conflict quarantined. No owner decision is inferred from prior context.
-
-## Sign-off
-
-- [ ] Project owner approval
-- [ ] Independent reviewer confirmation
-- [x] Both pinned source rows and the project-designated value preserved in provenance
-- [x] No silent replacement of either value
-- [x] Canonical promotion remains disabled
-
-## Review metadata
-
-- Prepared: 2026-11-28
-- Preparer: automated repository documentation update; human reviewer not yet assigned
-- Independent review status: **PENDING**
-- Next action: project owner to select A, B or C and record identity, date and evidence; independent reviewer to verify the ledger and sign-off before any PR is merged.
+No source row is changed, deleted, deduplicated, merged, clamped, or forward-filled. The historical project assertion remains visible alongside the owner decision and source hashes. Any future correction to a derived/canonical dataset requires a separate explicit authorization and its own provenance record.

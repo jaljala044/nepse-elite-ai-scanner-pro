@@ -1,6 +1,10 @@
 import unittest
+from unittest.mock import Mock
 
-from crosscheck_ohlcv_socrateai import compare_ohlcv, load_candidates, unmatched_classification
+from crosscheck_ohlcv_socrateai import (
+    _fetch_external_day, compare_ohlcv, load_candidates,
+    resolve_external_commit, unmatched_classification,
+)
 
 
 class SocrateAiCrosscheckTests(unittest.TestCase):
@@ -8,6 +12,13 @@ class SocrateAiCrosscheckTests(unittest.TestCase):
         self.assertEqual(unmatched_classification("not_published"), "external_file_not_published")
         self.assertEqual(unmatched_classification("symbol_not_in_external_file"), "symbol_not_in_external_file")
         self.assertEqual(unmatched_classification("download_error"), "external_download_error")
+        self.assertEqual(unmatched_classification("duplicate_symbol_rows"), "external_duplicate_symbol_ambiguous")
+
+    def test_external_commit_can_be_pinned_without_live_branch_lookup(self):
+        self.assertEqual(resolve_external_commit(None, "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69"),
+                         "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69")
+        with self.assertRaises(ValueError):
+            resolve_external_commit(None, "main")
 
     def test_numeric_formatting_does_not_create_false_difference(self):
         result = compare_ohlcv(
@@ -24,6 +35,32 @@ class SocrateAiCrosscheckTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "partial_match")
         self.assertEqual(set(result["differences"]), {"low", "close", "volume"})
+
+    def test_duplicate_symbol_rows_in_actual_csv_remain_ambiguous(self):
+        response = Mock()
+        response.status_code = 200
+        response.content = (
+            b"symbol,open,high,low,close,volume\n"
+            b"AHPC,100,110,90,105,1000\n"
+            b"AHPC,101,111,91,106,2000\n"
+        )
+        response.raise_for_status.return_value = None
+        client = Mock()
+        client.get.return_value = response
+
+        result = _fetch_external_day(
+            client, "ffcc5c12f25a8344ec4e08fe1ff699301ead7c69", "2026-12-18",
+        )
+        self.assertEqual(result["duplicate_symbols"], ["AHPC"])
+        self.assertNotIn("AHPC", result["rows"])
+        self.assertEqual(
+            [row["close"] for row in result["duplicate_rows"]["AHPC"]],
+            ["105", "106"],
+        )
+        self.assertEqual(
+            unmatched_classification("duplicate_symbol_rows"),
+            "external_duplicate_symbol_ambiguous",
+        )
 
     def test_candidates_include_invalid_rows_and_source_conflicts(self):
         audit = {

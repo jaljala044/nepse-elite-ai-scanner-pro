@@ -56,6 +56,7 @@ class PreviewTests(unittest.TestCase):
     def test_read_only(self):
         self.assertEqual(self.client.post("/v1/ingest/csv", headers=self.auth).status_code, 405)
         self.assertEqual(self.client.get("/v1/portfolios", headers=self.auth).status_code, 403)
+        self.assertEqual(self.client.get("/v1/chart-preferences", headers=self.auth).status_code, 403)
 
     def test_missing_configuration(self):
         with patch.dict(os.environ, {"NEPSE_PREVIEW_PASSWORD_SHA256": ""}):

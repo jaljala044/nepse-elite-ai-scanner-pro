@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -64,6 +65,7 @@ def unmatched_classification(status: str) -> str:
         "download_error": "external_download_error",
         "not_published": "external_file_not_published",
         "symbol_not_in_external_file": "symbol_not_in_external_file",
+        "duplicate_symbol_rows": "external_duplicate_symbol_ambiguous",
     }.get(status, "unclassified_external_status")
 
 
@@ -124,6 +126,16 @@ def _external_commit(client: httpx.Client) -> str:
     return str(response.json()["sha"])
 
 
+def resolve_external_commit(client: httpx.Client | None, pinned: str | None) -> str:
+    if pinned is not None:
+        if not re.fullmatch(r"[0-9a-f]{40}", pinned):
+            raise ValueError("external commit must be a 40-character lowercase Git SHA")
+        return pinned
+    if client is None:
+        raise ValueError("a client is required when no external commit is pinned")
+    return _external_commit(client)
+
+
 def _fetch_external_day(
     client: httpx.Client, commit_sha: str, day: str
 ) -> dict[str, Any]:
@@ -133,23 +145,33 @@ def _fetch_external_day(
     )
     response = _get(client, url)
     if response.status_code == 404:
-        return {"date": day, "status": "not_published", "rows": {}, "url": url}
+        return {"date": day, "status": "not_published", "rows": {}, "duplicate_symbols": [], "url": url}
     content = response.content
     reader = csv.DictReader(io.StringIO(content.decode("utf-8-sig")))
     rows = {}
+    duplicate_rows: dict[str, list[dict[str, Any]]] = {}
     for row in reader:
         symbol = str(row.get("symbol") or "").strip().upper()
-        if symbol:
-            rows[symbol] = {field: row.get(field) for field in FIELDS}
+        if not symbol:
+            continue
+        evidence_row = {field: row.get(field) for field in FIELDS}
+        if symbol in duplicate_rows:
+            duplicate_rows[symbol].append(evidence_row)
+        elif symbol in rows:
+            duplicate_rows[symbol] = [rows.pop(symbol), evidence_row]
+        else:
+            rows[symbol] = evidence_row
     return {
         "date": day, "status": "downloaded", "rows": rows,
+        "duplicate_rows": duplicate_rows,
+        "duplicate_symbols": sorted(duplicate_rows),
         "sha256": hashlib.sha256(content).hexdigest(),
         "bytes": len(content), "url": url,
     }
 
 
 def crosscheck(
-    audit: dict[str, Any], *, workers: int = 8
+    audit: dict[str, Any], *, workers: int = 8, external_commit_sha: str | None = None
 ) -> dict[str, Any]:
     candidates = load_candidates(audit)
     token = os.getenv("GITHUB_TOKEN", "").strip()
@@ -158,7 +180,7 @@ def crosscheck(
         headers["Authorization"] = f"Bearer {token}"
 
     with httpx.Client(timeout=TIMEOUT, headers=headers, follow_redirects=True) as client:
-        commit_sha = _external_commit(client)
+        commit_sha = resolve_external_commit(client, external_commit_sha)
         days = sorted({day for day, _ in candidates})
         day_results = {}
         errors = []
@@ -185,6 +207,15 @@ def crosscheck(
         elif external_day["status"] == "not_published":
             record = {**item, "external_status": "not_published",
                       "classification": unmatched_classification("not_published"), "source_comparisons": {}}
+        elif symbol in external_day.get("duplicate_symbols", []):
+            duplicate_rows = external_day.get("duplicate_rows", {}).get(symbol, [])
+            record = {
+                **item, "external_status": "duplicate_symbol_rows",
+                "classification": unmatched_classification("duplicate_symbol_rows"),
+                "duplicate_external_rows": duplicate_rows,
+                "duplicate_external_row_count": len(duplicate_rows),
+                "source_comparisons": {},
+            }
         elif symbol not in external_day["rows"]:
             record = {**item, "external_status": "symbol_not_in_external_file",
                       "classification": unmatched_classification("symbol_not_in_external_file"), "source_comparisons": {}}
@@ -237,11 +268,12 @@ def main() -> None:
     parser.add_argument("--input", type=Path, default=Path("data/reports/ohlcv-archive-audit.json"))
     parser.add_argument("--output", type=Path, default=Path("data/reports/ohlcv-socrateai-crosscheck.json"))
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--external-commit", help="Pin SocrateAI data to an exact 40-character commit SHA")
     args = parser.parse_args()
     if not 1 <= args.workers <= 16:
         parser.error("--workers must be between 1 and 16")
     audit = json.loads(args.input.read_text(encoding="utf-8"))
-    result = crosscheck(audit, workers=args.workers)
+    result = crosscheck(audit, workers=args.workers, external_commit_sha=args.external_commit)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps({

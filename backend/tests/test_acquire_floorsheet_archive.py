@@ -1,16 +1,44 @@
 import hashlib
+import os
+import urllib.error
+import urllib.request
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
 
 from acquire_floorsheet_archive import (
     dated_csv,
+    request_json,
     git_blob_sha1,
     verify_local_file,
 )
 
 
 class FloorsheetArchiveAcquisitionTests(unittest.TestCase):
+    def test_token_is_scoped_to_api_and_not_forwarded_on_redirect(self):
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), patch("urllib.request.urlopen") as open_url:
+            open_url.return_value.__enter__.return_value.read.return_value = b"{}"
+            request_json("https://api.github.com/repos/owner/repo")
+            req = open_url.call_args.args[0]
+            self.assertEqual(req.get_header("Authorization"), "Bearer test-token")
+            redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+                req, None, 302, "Found", {}, "https://example.com/")
+            self.assertIsNone(redirected.get_header("Authorization"))
+            for url in ("https://raw.githubusercontent.com/owner/repo/main/data",
+                        "https://api.github.com.example.com/repos/owner/repo",
+                        "http://api.github.com/repos/owner/repo"):
+                request_json(url)
+                self.assertIsNone(open_url.call_args.args[0].get_header("Authorization"))
+
+    def test_rate_limit_remains_a_failure(self):
+        with patch.dict(os.environ, {"GITHUB_TOKEN": ""}), patch("urllib.request.urlopen") as open_url:
+            open_url.side_effect = urllib.error.HTTPError(
+                "https://api.github.com/repos/owner/repo", 403, "rate limit", {}, None)
+            with self.assertRaises(urllib.error.HTTPError):
+                request_json("https://api.github.com/repos/owner/repo")
+            self.assertIsNone(open_url.call_args.args[0].get_header("Authorization"))
+
     def test_extracts_valid_date_from_filename(self):
         self.assertEqual(
             dated_csv("floorsheet/floorsheet_2026-11-24.csv"), "2026-11-24"

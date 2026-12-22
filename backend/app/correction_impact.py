@@ -164,7 +164,8 @@ def load_excluded_geometry_keys(path, expected_sha256=None):
     return out, None
 
 
-def load_correction_ledger(path, excluded_keys_path=None):
+def load_correction_ledger(path, excluded_keys_path=None,
+                         expected_excluded_sha256=None):
     """Load a correction-request ledger (CSV or JSON). Returns
     {records, rejected, summary}. Fail-closed on unreadable input.
 
@@ -418,7 +419,8 @@ def load_staged_corrections(ledger_path, excluded_keys_path):
                 "records": [], "key_set": set(),
                 "admitted_records": 0}
     out = load_correction_ledger(
-        ledger_path, excluded_keys_path=excluded_keys_path)
+        ledger_path, excluded_keys_path=excluded_keys_path,
+        expected_excluded_sha256=AGENT10_EXCLUDED21_SHA256)
     staged = [r for r in out["replay_eligible"]]
     key_set = {(r["symbol"], r["trade_date"], r["field"])
                for r in staged}

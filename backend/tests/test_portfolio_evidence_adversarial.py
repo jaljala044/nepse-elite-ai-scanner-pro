@@ -35,6 +35,7 @@ def _resolve(eid, symbol="NABIL", record=None, **kwargs):
     provider = lambda key: {eid: record if record is not None else _record()}.get(key)
     kwargs.setdefault("quarantine_keys", None)
     kwargs.setdefault("security_master", _master(str(symbol).strip().upper()))
+    kwargs.setdefault("as_of", "2026-11-30")
     return evidence.resolve_price_mark(eid, symbol, record_provider=provider, **kwargs)
 
 
@@ -45,6 +46,7 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
     def _prov(self, eid, symbol="NABIL", **kwargs):
         kwargs.setdefault("quarantine_keys", None)
         kwargs.setdefault("security_master", _master(symbol))
+        kwargs.setdefault("as_of", "2026-11-30")
         return evidence.resolve_price_mark(eid, symbol,
                                            record_provider=self.provider({eid: kwargs.pop("record")}),
                                            **kwargs)

@@ -26,7 +26,7 @@ For five-year floorsheet and chart collection across every equity, follow [Five-
 | OmitNomis ShareSansarScraper | Historical daily OHLCV archive, latest session, symbols | Public JSON archive; unofficial ShareSansar-derived data. Repository code is MIT, but its README explicitly excludes the market data from that licence and grants no data rights | Capture now fails closed pending written permission covering automated access, storage and processing; redistribution requires separate rights |
 | Nepalytix | Advertised open JSON API, indices, prices, floorsheets and historical data | Terms permit API use for personal/research purposes but prohibit automated bots/scripts without prior written consent and copying/redistribution without written permission | Not integrated; BLOCKED_RIGHTS pending written permission and exact API contract/schema |
 | Kaggle: qramkrishna/nepal-stock-exchange-data | Historical trade-level floorsheet, per-company CSVs | Public Kaggle dataset; description says data through 2019-10-10, 218 companies, noncommercial/educational use | Identified; local Kaggle-authenticated staging helper added; date field/schema validation required |
-| Hugging Face: urekmazino69/Nepse-floorsheet-and-indices | Daily trade-level floorsheet and sector indices | Public dataset; floorsheets 2024-01-02 to 2026-08-26; index files 1997-07-20 to 2026-08-26; MIT | Inventory measured 7,032 files / 728.024 MiB; gzip download, normalization and sample audit passed |
+| Hugging Face: urekmazino69/Nepse-floorsheet-and-indices | Daily trade-level floorsheet and sector indices | Public publisher-declared MIT dataset; upstream rights and independent acquisition lineage are NOT verified | Existing pinned manifest and bounded sample are historical research evidence only; no new download, retention or canonical promotion until rights-holder permission and upstream lineage are verified |
 | Hugging Face: AnkitSanjyal/nepse-market-data | Long daily OHLCV history, recent floorsheet, minute bars and derived broker flow | Public Parquet dataset; 306 files / ~29.3 MB; 1,139,853 rows across six tables | All files downloaded and inspected; source-separated DuckDB warehouse built in CI; quality report available; EOD history needs review |
 | SamirWagle/Nepse-All-Scraper | Daily floorsheet CSV/JSON, sector-index CSVs, company list | Public GitHub Pages API and flat files; current repository snapshot may be behind current session | Collector configured; inspect last available session before relying on it |
 | jaljala044/nepse-history-starter | User-maintained OHLCV imports and source records | Public GitHub repository at inspection time | GitHub raw-file collector implemented |
@@ -52,17 +52,11 @@ Run these commands from `backend/` after `pip install -r requirements.txt`:
 # Inventory both public datasets without downloading data
 python collect_hf_datasets.py
 
-# Download a small 50 MiB test sample
-python collect_hf_datasets.py --dataset floorsheet_indices_2024 --download --max-total-mb 50
-
-# Download the full observed Urek archive (inventory size ~728 MiB compressed)
-# Re-running is safe: completed files are skipped only when size + LFS SHA-256 match.
-python collect_hf_datasets.py --dataset floorsheet_indices_2024 --download \
-  --max-total-mb 800 --max-file-mb 20 --max-files 10000
-
-# Download selected daily sessions only (path-based date filter)
-python collect_hf_datasets.py --dataset floorsheet_indices_2024 --download \
-  --from-date 2026-08-01 --to-date 2026-08-26 --max-total-mb 50
+# Rights gate: DO NOT use --download for Urek or any other dataset whose
+# upstream rights, retention permission and acquisition lineage are unverified.
+# The existing manifest/sample evidence may be inspected read-only. A future
+# download requires a documented rights-holder grant and a separate reviewed
+# authorization change; publisher-declared MIT metadata alone is insufficient.
 
 # Inventory Ankit's Parquet data without downloading the full archive
 python collect_hf_datasets.py --dataset market_data_2026

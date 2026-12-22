@@ -117,9 +117,9 @@ def verify_existing_unsafe_volume_refused() -> None:
         try:
             request("/v1/portfolios")
         except urllib.error.HTTPError as exc:
-            if exc.code != 500:
+            if exc.code != 503:
                 raise AssertionError(
-                    f"unsafe existing volume should fail closed with 500, got {exc.code}"
+                    f"unsafe existing volume should fail closed with 503, got {exc.code}"
                 ) from exc
         else:
             raise AssertionError("unsafe existing volume unexpectedly allowed private DB access")

@@ -186,7 +186,7 @@ def _component_sector_participation(con) -> dict[str, Any]:
                     WHERE date < (SELECT d FROM latest)
                     GROUP BY sector) p
                 ON s.sector = p.sector AND s.date = p.d)
-            SELECT count(*),
+            SELECT count(day.sector), count(prev.sector),
                    sum(CASE WHEN day.close > prev.close THEN 1 ELSE 0 END),
                    sum(CASE WHEN day.close < prev.close THEN 1 ELSE 0 END)
             FROM day LEFT JOIN prev USING (sector)""")
@@ -195,13 +195,18 @@ def _component_sector_participation(con) -> dict[str, Any]:
         return _unavail(f"sector_query_failed:{exc}")
     if not row or not row[0]:
         return _unavail("sector_indices_empty")
-    n, up, down = row
+    n, comparable, up, down = row
+    n = int(n or 0)
+    comparable = int(comparable or 0)
+    if not n or not comparable:
+        return _unavail("no_comparable_sector_closes")
     return _ok({
         "session": str(latest_day[0]) if latest_day else UNKNOWN,
-        "sectors_tracked": int(n),
+        "sectors_tracked": n,
+        "sectors_compared": comparable,
         "sectors_up": int(up or 0), "sectors_down": int(down or 0),
-        "participation_pct_up": round(100.0 * (up or 0) / n, 1),
-    }, 1.0)
+        "participation_pct_up": round(100.0 * int(up or 0) / comparable, 1),
+    }, comparable / n)
 
 
 def _component_volatility(con) -> dict[str, Any]:
@@ -238,19 +243,20 @@ def _component_volatility(con) -> dict[str, Any]:
     return _ok({
         "volatility_20d_annualized": round(ann, 4),
         "returns_used": len(rets),
-        "methodology": "equal_weight_proxy_index_log_returns",
+        "methodology": "equal_weight_proxy_index_simple_returns",
     }, min(1.0, len(rets) / 20.0))
 
 
 def _latest_session(con) -> str | None:
+    observed = []
     for table, col in (("daily_ohlcv", "trading_date"),
                        ("market_indices", "date"),
                        ("ohlcv_2026", "trade_date")):
         if _table_exists(con, table):
             r = _scalar(con, f"SELECT max({col}) FROM {table}")
             if r and r[0] is not None:
-                return str(r[0])
-    return None
+                observed.append(str(r[0]))
+    return max(observed) if observed else None
 
 
 def build_market_health() -> dict[str, Any]:

@@ -55,7 +55,13 @@ assert.match(sw, /caches\.delete/, "activate must delete stale caches");
 assert.match(sw, /req\.method !== "GET"/, "non-GET requests must never be intercepted");
 assert.match(sw, /url\.origin !== self\.location\.origin/, "cross-origin requests must pass through");
 assert.match(sw, /startsWith\(SCOPE\)/, "requests outside the app scope (API) must not be cached");
-assert.match(sw, /req\.mode === "navigate"/, "navigation must be network-first with shell fallback");
+assert.match(sw, /req\.mode === "navigate"/, "navigation must be handled by the service worker");
+assert.match(sw, /cache\.match\(new URL\("index\.html", self\.registration\.scope\)\.href\)/,
+  "navigation HTML must come from the active worker's versioned shell cache");
+assert.match(sw, /caches\.open\(CACHE\)\.then\(\(cache\) => cache\.match\(req\)\)/,
+  "static assets must be read from the same worker cache generation");
+assert.doesNotMatch(sw, /fetch\(req\)\.catch\(\(\) => caches\.match/,
+  "network-first navigation must not mix new HTML with old cached assets");
 // The fetch handler must not cache API paths: /v1 and /health live outside SCOPE,
 // and the handler returns early for anything not under SCOPE.
 assert.ok(!/caches\.(open|match|put)\([^)]*v1\//.test(sw), "API responses must never enter the cache");

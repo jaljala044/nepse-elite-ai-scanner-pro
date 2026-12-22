@@ -189,8 +189,8 @@ def _load_operator_keys(keyring_path: str | None = None,
     except ValueError:
         pass
     try:
-        doc = json.loads(kp.read_text())
-    except (OSError, json.JSONDecodeError):
+        doc = json.loads(kp.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return {}, "keyring_unreadable"
     keys = doc.get("keys") if isinstance(doc, dict) else None
     if not isinstance(keys, list):
@@ -316,7 +316,18 @@ def verify_operator_token(authorization: str | None, *,
     if nb is not None and nb > ref:
         out["reasons"].append("key_not_yet_valid")
         return out
-    expected = hmac.new(entry["key"], body.encode("ascii"),
+    if (not body or any(c not in
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+            for c in body) or len(sig) != 64
+            or any(c not in "0123456789abcdefABCDEF" for c in sig)):
+        out["reasons"].append("malformed_token_encoding")
+        return out
+    try:
+        body_bytes = body.encode("ascii")
+    except UnicodeEncodeError:
+        out["reasons"].append("malformed_token_encoding")
+        return out
+    expected = hmac.new(entry["key"], body_bytes,
                         hashlib.sha256).hexdigest()
     if not hmac.compare_digest(sig, expected):
         out["reasons"].append("invalid_signature")
@@ -410,6 +421,10 @@ def resolve_confined_bundle_path(candidate: str | Path,
         return None, "bundle_root_unavailable"
     try:
         p = literal if literal.is_absolute() else root / literal
+        # Validate the literal absolute prefix before dropping it; resolving
+        # first could erase a symlink alias into the trusted root.
+        if p.is_absolute() and p.parts[:len(root.parts)] != root.parts:
+            return None, "bundle_path_escape"
         # reject intermediate symlinks on the literal path first
         cur = root
         rel_parts = p.relative_to(root).parts if not p.is_absolute() \

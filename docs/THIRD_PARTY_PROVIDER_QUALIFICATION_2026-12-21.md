@@ -14,7 +14,7 @@ This directive does not authorize scraping, copying, storing, redistributing or 
 
 Reuse the existing source registry, `backend/app/source_collector.py`, provider URL-template support, raw capture manifests, source-specific normalizers and two-lineage evidence policy. Do not create a parallel ingestion pipeline.
 
-The collector is designed to preserve raw bytes, retrieval timestamps, source URLs, content types and SHA-256 hashes. It does not grant provider rights. All configured providers remain blocked until their access method, rights, schema and retention terms are documented.
+The collector is designed to preserve raw bytes, retrieval timestamps, source URLs, content types and SHA-256 hashes. It does not grant provider rights. All configured providers remain blocked until their access method, rights, schema and retention terms are documented. The removal of owner-supplied ShareSansar environment attestations in PR #848 does not authorize collection while rights are unknown: ShareSansar entry points must return `BLOCKED_RIGHTS` before network access until written source-use permission is verified.
 
 ## Provider rights audit — 2026-12-21
 

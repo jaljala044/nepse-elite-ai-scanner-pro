@@ -73,7 +73,7 @@ written to a private temporary file, fsynced, atomically replaced, and followed
 by a parent-directory fsync. A stale-config comparison detects an operator edit that completes before the
 final comparison; it cannot close the compare-to-rename race against an editor
 that ignores the lock. Operator config edits must take the same stable
-`<ledger_path>.rotation.lock` sidecar lock (or stop all continuation writers)
+`<provider-config-path>.rotation.lock` sidecar lock (or stop all continuation writers)
 before changing the file. Acquire the lock first, then read the current config and edit that copy; never write back bytes read before acquiring the lock. Alternatively, stop all continuation writers before editing. No existing archive is overwritten or deleted.
 
 A stable config-sidecar lock coordinates current appenders with rotation,

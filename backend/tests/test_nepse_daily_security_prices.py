@@ -36,6 +36,75 @@ class NepseDailySecurityPriceTests(unittest.TestCase):
         self.assertTrue(result["pagination_incomplete"])
         self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
 
+    def test_invalid_ohlc_geometry_is_flagged_as_review_exception(self):
+        payload = {"content": [{
+            "businessDate": "2026-12-18", "symbol": "AHPC",
+            "openPrice": "10.0", "highPrice": "9.5",
+            "lowPrice": "10.0", "closePrice": "9.5",
+        }], "totalPages": 1, "totalElements": 1}
+        result = analyze_daily_payload(payload, "2026-12-18")
+        self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
+        self.assertEqual(result["invalid_rows"][0]["reason"], "invalid_ohlc_geometry")
+
+    def test_partial_and_nonfinite_ohlc_fields_are_rejected(self):
+        cases = [
+            {"openPrice": "10", "highPrice": "12", "lowPrice": "9"},
+            {"openPrice": "10", "highPrice": "NaN", "lowPrice": "9", "closePrice": "11"},
+            {"openPrice": "10", "highPrice": "12", "lowPrice": "0", "closePrice": "11"},
+            {"openPrice": True, "highPrice": "12", "lowPrice": "9", "closePrice": "11"},
+        ]
+        for fields in cases:
+            with self.subTest(fields=fields):
+                row = {"businessDate": "2026-12-18", "symbol": "AHPC", **fields}
+                result = analyze_daily_payload({"content": [row]}, "2026-12-18")
+                self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
+                self.assertEqual(result["invalid_rows"][0]["reason"], "invalid_or_partial_ohlc_fields")
+
+    def test_explicit_null_ohlc_fields_are_not_absent(self):
+        for fields in (
+            {"openPrice": None},
+            {key: None for key in ("openPrice", "highPrice", "lowPrice", "closePrice")},
+        ):
+            with self.subTest(fields=fields):
+                row = {"businessDate": "2026-12-18", "symbol": "AHPC", **fields}
+                result = analyze_daily_payload({"content": [row]}, "2026-12-18")
+                self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
+                self.assertEqual(result["invalid_rows"][0]["reason"], "invalid_or_partial_ohlc_fields")
+
+    def test_conflicting_or_invalid_ohlc_aliases_are_review_exceptions(self):
+        for alias in ("12", None, True, "NaN"):
+            with self.subTest(alias=alias):
+                row = {
+                    "businessDate": "2026-12-18", "symbol": "AHPC",
+                    "openPrice": "10", "open": alias,
+                    "highPrice": "12", "lowPrice": "9", "closePrice": "11",
+                }
+                result = analyze_daily_payload({"content": [row]}, "2026-12-18")
+                self.assertEqual(result["status"], "REVIEW_EXCEPTIONS")
+                expected = ("conflicting_ohlc_aliases" if alias == "12"
+                            else "invalid_or_partial_ohlc_fields")
+                self.assertEqual(result["invalid_rows"][0]["reason"], expected)
+
+    def test_equivalent_ohlc_aliases_remain_review_only(self):
+        row = {
+            "businessDate": "2026-12-18", "symbol": "AHPC",
+            "openPrice": "10.00", "open": 10,
+            "highPrice": "12", "lowPrice": "9", "closePrice": "11",
+        }
+        result = analyze_daily_payload({"content": [row]}, "2026-12-18")
+        self.assertEqual(result["status"], "ROWS_RETURNED_REVIEW_ONLY")
+        self.assertEqual(result["invalid_rows"], [])
+
+    def test_valid_ohlc_geometry_remains_review_only(self):
+        row = {
+            "businessDate": "2026-12-18", "symbol": "AHPC",
+            "openPrice": "10.0", "highPrice": "12.0",
+            "lowPrice": "9.0", "closePrice": "11.0",
+        }
+        result = analyze_daily_payload({"content": [row]}, "2026-12-18")
+        self.assertEqual(result["status"], "ROWS_RETURNED_REVIEW_ONLY")
+        self.assertEqual(result["invalid_rows"], [])
+
     def test_nested_page_shape_is_supported(self):
         payload = {"securityDailyTradeStatVos": {"content": [
             {"businessDate": "2026-11-19", "symbol": "ABC"}

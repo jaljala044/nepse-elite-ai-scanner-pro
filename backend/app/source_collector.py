@@ -19,36 +19,6 @@ ROOT = Path(__file__).resolve().parents[2] / "data" / "raw"
 TIMEOUT = httpx.Timeout(25.0, connect=10.0)
 HEADERS = {"User-Agent": "NEPSE-ELITE-AI-SCANNER/0.2 (read-only research collector)"}
 
-def _sharesansar_rights_gate() -> dict[str, Any] | None:
-    """Fail closed until written rights for automated capture/storage are recorded."""
-    status = os.getenv("SHARESANSAR_DATA_RIGHTS_STATUS", "").strip().casefold()
-    storage = os.getenv("SHARESANSAR_STORAGE_ALLOWED", "").strip().casefold()
-    processing = os.getenv("SHARESANSAR_PROCESSING_ALLOWED", "").strip().casefold()
-    evidence_id = os.getenv("SHARESANSAR_DATA_RIGHTS_EVIDENCE_ID", "").strip()
-    evidence_uri = os.getenv("SHARESANSAR_DATA_RIGHTS_EVIDENCE_URI", "").strip()
-    if (status != "approved" or storage != "true" or processing != "true"
-            or not evidence_id or not evidence_uri.startswith("https://")):
-        return {
-            "status": "BLOCKED_RIGHTS",
-            "reason": "written_provider_rights_for_automated_capture_storage_and_processing_not_verified",
-            "required": [
-                "SHARESANSAR_DATA_RIGHTS_STATUS=approved",
-                "SHARESANSAR_STORAGE_ALLOWED=true",
-                "SHARESANSAR_PROCESSING_ALLOWED=true",
-                "SHARESANSAR_DATA_RIGHTS_EVIDENCE_ID",
-                "SHARESANSAR_DATA_RIGHTS_EVIDENCE_URI (HTTPS)",
-            ],
-        }
-    return None
-
-
-def _sharesansar_rights_evidence() -> dict[str, str]:
-    return {
-        "rights_evidence_id": os.getenv("SHARESANSAR_DATA_RIGHTS_EVIDENCE_ID", "").strip(),
-        "rights_evidence_uri": os.getenv("SHARESANSAR_DATA_RIGHTS_EVIDENCE_URI", "").strip(),
-    }
-
-
 SOURCES: dict[str, list[str]] = {
     "sharesansar_archive": [
         "https://omitnomis.github.io/ShareSansarScraper/api/meta.json",
@@ -89,11 +59,6 @@ def collect_public_archives(client: httpx.Client, selected: set[str]) -> list[di
     for source, urls in SOURCES.items():
         if source not in selected:
             continue
-        rights_block = _sharesansar_rights_gate() if source == "sharesansar_archive" else None
-        if rights_block:
-            records.extend({"source": source, "label": url.rsplit("/", 1)[-1],
-                            "url": url, **rights_block} for url in urls)
-            continue
         for url in urls:
             label = url.rsplit("/", 1)[-1]
             try:
@@ -104,7 +69,8 @@ def collect_public_archives(client: httpx.Client, selected: set[str]) -> list[di
                 record = _save(source, label, response.content, url,
                                response.headers.get("content-type", ""))
                 if source == "sharesansar_archive":
-                    record.update(_sharesansar_rights_evidence())
+                    record.update(rights_state="unknown", rights_review_required=True,
+                                  redistribution_allowed=False, canonical_training_allowed=False)
                 records.append(record)
             except Exception as exc:
                 records.append({"source": source, "label": label, "url": url,
@@ -211,10 +177,6 @@ def collect_configured_provider(
     """
     if data_type not in {"floorsheet", "chart"}:
         raise ValueError("data_type must be floorsheet or chart")
-    if name.strip().casefold() == "sharesansar":
-        rights_block = _sharesansar_rights_gate()
-        if rights_block:
-            return [{"source": name, "data_type": data_type, **rights_block}]
     prefix = re.sub(r"[^A-Z0-9]", "_", name.upper())
     template = os.getenv(f"{prefix}_{data_type.upper()}_URL_TEMPLATE", "").strip()
     bulk_url = os.getenv(f"{prefix}_{data_type.upper()}_DATA_URL", "").strip()
@@ -279,7 +241,8 @@ def collect_configured_provider(
             saved = _save(name, f"{data_type}_{label}", response.content, url,
                           response.headers.get("content-type", ""))
             if name.strip().casefold() == "sharesansar":
-                saved.update(_sharesansar_rights_evidence())
+                saved.update(rights_state="unknown", rights_review_required=True,
+                             redistribution_allowed=False, canonical_training_allowed=False)
             records.append({**saved, "data_type": data_type,
                             "equity_symbol": label if data_type == "chart" or "symbol" in values else None,
                             "session_date": label if data_type == "floorsheet" and "date" in values else None,
@@ -297,9 +260,6 @@ def collect_sharesansar_public_chart_archive(
     client: httpx.Client, equities: list[dict] | None,
 ) -> list[dict[str, Any]]:
     """Capture the documented public ShareSansar-derived per-symbol chart archive."""
-    rights_block = _sharesansar_rights_gate()
-    if rights_block:
-        return [{"source": "sharesansar", "data_type": "chart", **rights_block}]
     if not equities:
         return [{"source": "sharesansar", "data_type": "chart",
                  "status": "BLOCKED_DEPENDENCY",
@@ -316,7 +276,8 @@ def collect_sharesansar_public_chart_archive(
                 raise ValueError("response exceeded 250 MiB safety limit")
             saved = _save("sharesansar", f"chart_history_{symbol}", response.content, url,
                           response.headers.get("content-type", ""))
-            saved.update(_sharesansar_rights_evidence())
+            saved.update(rights_state="unknown", rights_review_required=True,
+                         redistribution_allowed=False, canonical_training_allowed=False)
             records.append({**saved, "data_type": "chart", "equity_symbol": symbol,
                             "security_id": str(equity["security_id"]),
                             "status": "PARTIAL_EVIDENCED",

@@ -5,10 +5,42 @@ import re
 from collections import Counter
 from datetime import date
 
+from .reviewed_capture_verification import (
+    _read_bounded_regular_file, _MAX_IDENTITY_MANIFEST_BYTES,
+)
+
 
 TARGET_COUNTS = {"equity": 281, "mutual_fund": 47}
 ACTIVE_STATUSES = {"active", "listed", "trading"}
+IDENTITY_SOURCE_TIERS = {"primary", "owner_provided", "credible_alternative"}
 ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _json_nesting_within_limit(text: str, *, max_depth: int = 128) -> bool:
+    """Reject deeply nested decoded JSON before the stdlib decoder recurses."""
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > max_depth:
+                return False
+        elif char in "]}":
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0 and not in_string and not escaped
 
 
 def _parse_iso_date(value: object) -> date:
@@ -18,7 +50,7 @@ def _parse_iso_date(value: object) -> date:
 
 
 def validate_instrument_manifest(records: list[dict], *, as_of: str,
-                                  require_primary_evidence: bool = True) -> dict:
+                                  require_primary_evidence: bool = False) -> dict:
     """Validate a supplied dated manifest; never synthesize missing instruments."""
     effective_date = _parse_iso_date(as_of)
     if not isinstance(records, list):
@@ -26,7 +58,8 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
     errors, active, lifecycle = [], [], []
     required = (
         "security_id", "symbol", "instrument_type", "status",
-        "valid_from", "evidence_id", "source_id",
+        "valid_from", "evidence_id", "source_id", "source_tier",
+        "source_record_id",
     )
     for index, row in enumerate(records):
         if not isinstance(row, dict):
@@ -39,11 +72,24 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         if missing:
             errors.append({"row": index, "error": "missing_or_invalid_required_fields", "fields": missing})
             continue
+        for field in ("evidence_id", "source_id", "source_record_id"):
+            if row[field] != row[field].strip():
+                errors.append({"row": index, "error": "identity_evidence_locator_has_surrounding_whitespace",
+                               "field": field})
+                break
+        else:
+            pass
+        if any(row[field] != row[field].strip()
+               for field in ("evidence_id", "source_id", "source_record_id")):
+            continue
         if row["security_id"] != row["security_id"].strip():
             errors.append({"row": index, "error": "security_id_has_surrounding_whitespace"})
             continue
         if row["symbol"] != row["symbol"].strip() or row["symbol"] != row["symbol"].upper():
             errors.append({"row": index, "error": "symbol_must_be_trimmed_uppercase"})
+            continue
+        if row["source_tier"] not in IDENTITY_SOURCE_TIERS:
+            errors.append({"row": index, "error": "unsupported_identity_source_tier"})
             continue
         if row["instrument_type"] not in {
             "equity", "mutual_fund", "convertible_debenture",
@@ -113,12 +159,10 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         errors.append({"error": "duplicate_active_symbols", "values": duplicate_symbols})
     if require_primary_evidence:
         non_primary = [r for r in active if r.get("source_tier") != "primary"]
-        missing_source = [r for r in active if not isinstance(r.get("source_record_id"), str)
-                          or not r["source_record_id"].strip()]
         if non_primary:
             errors.append({"error": "active_rows_lack_primary_source_tier", "count": len(non_primary)})
-        if missing_source:
-            errors.append({"error": "active_rows_lack_source_record_id", "count": len(missing_source)})
+    identity_valid = not errors and len(active) == sum(TARGET_COUNTS.values())
+    all_primary = bool(active) and all(r.get("source_tier") == "primary" for r in active)
     return {
         "as_of": effective_date.isoformat(),
         "input_lifecycle_rows": len(records),
@@ -130,7 +174,95 @@ def validate_instrument_manifest(records: list[dict], *, as_of: str,
         "duplicate_active_symbols": duplicate_symbols,
         "overlapping_lifecycle_identity_intervals": overlapping_intervals,
         "errors": errors,
-        "manifest_verified": not errors and len(active) == sum(TARGET_COUNTS.values()),
-        "promotion_allowed": not errors and len(active) == sum(TARGET_COUNTS.values()),
-        "policy": "dated_evidence_required_no_count_fabrication",
+        "manifest_verified": identity_valid,
+        "identity_lookup_allowed": identity_valid,
+        "promotion_allowed": identity_valid and all_primary,
+        "identity_source_tiers": sorted({r["source_tier"] for r in active}),
+        "policy": "effective_dated_identity_resolution_accepts_owner_or_credible_alternative_sources_no_nonprimary_promotion",
     }
+
+def load_pinned_security_lookup(
+    manifest_path, *, trusted_sha256: str, decision_cutoff: str,
+):
+    """Build a read-only identity lookup from a deployment-approved snapshot.
+
+    The digest and path must originate in trusted server configuration, never
+    HTTP input. This resolves identity only; it does not certify market data
+    or admit records. Owner-provided and credible alternative source tiers
+    are acceptable when the exact dated manifest is pinned, complete,
+    unambiguous and traceable. This lookup resolves identity only: every
+    returned identity explicitly has promotion_allowed=False. Data promotion
+    requires separate evidence and authorization gates. Invalid or missing
+    input denies all identities.
+    """
+    import hashlib
+    import json
+    from pathlib import Path
+    from datetime import datetime, timedelta, timezone
+    from types import MappingProxyType
+    from .source_trust_registry import _utc
+
+    def reject_duplicates(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate_manifest_key")
+            obj[key] = value
+        return obj
+
+    try:
+        if not isinstance(trusted_sha256, str) or not re.fullmatch(
+                r"[0-9a-f]{64}", trusted_sha256):
+            return lambda symbol: None
+        cutoff = _utc(decision_cutoff, "decision_cutoff")
+        if cutoff > datetime.now(timezone.utc):
+            return lambda symbol: None
+        snapshot = _read_bounded_regular_file(
+            manifest_path, limit=_MAX_IDENTITY_MANIFEST_BYTES)
+        if hashlib.sha256(snapshot).hexdigest() != trusted_sha256:
+            return lambda symbol: None
+        manifest_text = snapshot.decode(json.detect_encoding(snapshot))
+        if not _json_nesting_within_limit(manifest_text):
+            return lambda symbol: None
+        manifest = json.loads(
+            manifest_text, object_pairs_hook=reject_duplicates,
+            parse_constant=lambda _value: (_ for _ in ()).throw(
+                ValueError("nonfinite_manifest_number")))
+        if not isinstance(manifest, dict) or type(manifest.get("schema_version")) is not int or manifest["schema_version"] != 1:
+            return lambda symbol: None
+        as_of = cutoff.astimezone(timezone(timedelta(hours=5, minutes=45))).date()
+        if manifest.get("as_of") != as_of.isoformat():
+            return lambda symbol: None
+        if _utc(manifest.get("published_at"), "published_at") > cutoff:
+            return lambda symbol: None
+        records = manifest["records"]
+        report = validate_instrument_manifest(
+            records, as_of=as_of.isoformat(), require_primary_evidence=False)
+        if not report["manifest_verified"] or not report["identity_lookup_allowed"]:
+            return lambda symbol: None
+        active = {}
+        for record in records:
+            if (record["instrument_type"] in TARGET_COUNTS
+                    and record["status"].casefold() in ACTIVE_STATUSES
+                    and _parse_iso_date(record["valid_from"]) <= as_of
+                    and (record.get("valid_to") is None
+                         or as_of <= _parse_iso_date(record["valid_to"]))):
+                active[record["symbol"]] = MappingProxyType({
+                    "symbol": record["symbol"],
+                    "security_id": record["security_id"],
+                    "manifest_sha256": trusted_sha256,
+                    "as_of": as_of.isoformat(),
+                    "instrument_type": record["instrument_type"],
+                    "source_tier": record["source_tier"],
+                    "source_id": record["source_id"],
+                    "evidence_id": record["evidence_id"],
+                    "source_record_id": record["source_record_id"],
+                    "identity_lookup_allowed": True,
+                    # Identity resolution never grants market-data promotion.
+                    "promotion_allowed": False,
+                    "valid_from": record["valid_from"],
+                    "valid_to": record.get("valid_to"),
+                })
+        return MappingProxyType(active).get
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+        return lambda symbol: None

@@ -1,12 +1,44 @@
+import os
+from unittest.mock import patch
+import httpx
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from build_market_date_crosscheck import INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, ohlcv_audit_scope_status
+from build_market_date_crosscheck import _get, INDEX_RE, index_path_date, load_floorsheet_dates, validate_index_csv, ohlcv_audit_scope_status, apply_index_anomaly_quarantine
 
 
 class MarketDateCrosscheckTests(unittest.TestCase):
+    def test_api_token_is_not_sent_to_raw_or_other_origins(self):
+        requests = []
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(200, json={})
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+            transport=httpx.MockTransport(handler), follow_redirects=True
+        ) as client:
+            for url in ("https://api.github.com/repos/owner/repo",
+                        "https://raw.githubusercontent.com/owner/repo/main/data",
+                        "https://api.github.com.example.com/repos/owner/repo",
+                        "http://api.github.com/repos/owner/repo"):
+                _get(client, url)
+        self.assertEqual(requests[0].headers["Authorization"], "Bearer test-token")
+        self.assertTrue(all("Authorization" not in r.headers for r in requests[1:]))
+
+    def test_api_redirect_and_rate_limit_fail_closed(self):
+        for status in (302, 403):
+            requests = []
+            def handler(request):
+                requests.append(request)
+                return httpx.Response(status, headers={"Location": "https://example.com/"})
+            with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+                transport=httpx.MockTransport(handler), follow_redirects=True
+            ) as client:
+                with self.assertRaises(httpx.HTTPStatusError):
+                    _get(client, "https://api.github.com/repos/owner/repo")
+            self.assertEqual(len(requests), 1)
+
     def test_index_archive_filename_pattern(self):
         self.assertEqual(INDEX_RE.fullmatch("ohlc_index/adj_2026-11-24.csv").group(1), "2026-11-24")
         self.assertIsNone(INDEX_RE.fullmatch("ohlc_index/unadj_2026-11-24.csv"))
@@ -68,6 +100,95 @@ class MarketDateCrosscheckTests(unittest.TestCase):
         raw = b"date,symbol,open,high,low,close,volume\n2026-11-24,Banking_index,100,110,95,105,1\n"
         with self.assertRaisesRegex(ValueError, "nepse_index_row_missing"):
             validate_index_csv(raw, "2026-11-24")
+
+    def test_exact_hash_quarantine_marks_but_does_not_validate_anomaly(self):
+        rows = {
+            "2026-07-03": {
+                "nepse_index_row_valid": False,
+                "index_row_status": "row_validation_error",
+                "validation_errors": ["row_1:index_high_below_ohlc"],
+                "path": "ohlc_index/adj_2026-07-03.csv",
+                "file_sha256": "a" * 64,
+            }
+        }
+        manifest = {"source_repo": "socrateai-official/nepse-open-data", "source_commit_sha": "b" * 40, "quarantines": [{
+            "date": "2026-07-03", "source_repo": "socrateai-official/nepse-open-data",
+            "source_commit_sha": "b" * 40, "path": "ohlc_index/adj_2026-07-03.csv",
+            "sha256": "a" * 64, "reason": "reviewed third-party rounding anomaly",
+        }]}
+        unresolved = apply_index_anomaly_quarantine(
+            rows, manifest, source_commit_sha="b" * 40,
+            repo="socrateai-official/nepse-open-data",
+        )
+        self.assertEqual(unresolved, [])
+        self.assertFalse(rows["2026-07-03"]["nepse_index_row_valid"])
+        self.assertEqual(rows["2026-07-03"]["quarantine_status"], "quarantined_exact_source_hash")
+
+    def test_quarantine_does_not_apply_after_source_hash_changes(self):
+        rows = {
+            "2026-07-03": {
+                "nepse_index_row_valid": False,
+                "index_row_status": "row_validation_error",
+                "validation_errors": ["row_1:index_high_below_ohlc"],
+                "path": "ohlc_index/adj_2026-07-03.csv",
+                "file_sha256": "c" * 64,
+            }
+        }
+        manifest = {"source_repo": "socrateai-official/nepse-open-data", "source_commit_sha": "b" * 40, "quarantines": [{
+            "date": "2026-07-03", "source_repo": "socrateai-official/nepse-open-data",
+            "source_commit_sha": "b" * 40, "path": "ohlc_index/adj_2026-07-03.csv",
+            "sha256": "a" * 64, "reason": "reviewed third-party rounding anomaly",
+        }]}
+        unresolved = apply_index_anomaly_quarantine(
+            rows, manifest, source_commit_sha="b" * 40,
+            repo="socrateai-official/nepse-open-data",
+        )
+        self.assertEqual([x["date"] for x in unresolved], ["2026-07-03"])
+        self.assertEqual(rows["2026-07-03"]["quarantine_status"], "unquarantined")
+
+    def test_quarantine_inherits_and_validates_manifest_repository(self):
+        rows = {"2026-07-03": {"nepse_index_row_valid": False, "index_row_status": "row_validation_error",
+            "validation_errors": ["row_1:index_high_below_ohlc"], "path": "ohlc_index/adj_2026-07-03.csv", "file_sha256": "a" * 64}}
+        manifest = {"source_repo": "socrateai-official/nepse-open-data", "source_commit_sha": "b" * 40,
+            "quarantines": [{"date": "2026-07-03", "source_commit_sha": "b" * 40,
+                "path": "ohlc_index/adj_2026-07-03.csv", "sha256": "a" * 64, "reason": "reviewed anomaly"}]}
+        unresolved = apply_index_anomaly_quarantine(rows, manifest, source_commit_sha="b" * 40, repo="socrateai-official/nepse-open-data")
+        self.assertEqual(unresolved, [])
+        self.assertEqual(rows["2026-07-03"]["quarantine_status"], "quarantined_exact_source_hash")
+
+    def test_quarantine_rejects_missing_repository_identity(self):
+        rows = {"2026-07-03": {"nepse_index_row_valid": False, "index_row_status": "row_validation_error",
+            "validation_errors": ["row_1:index_high_below_ohlc"], "path": "ohlc_index/adj_2026-07-03.csv", "file_sha256": "a" * 64}}
+        manifest = {"quarantines": [{"date": "2026-07-03", "source_commit_sha": "b" * 40,
+            "path": "ohlc_index/adj_2026-07-03.csv", "sha256": "a" * 64, "reason": "reviewed anomaly"}]}
+        with self.assertRaisesRegex(ValueError, "requires source_repo"):
+            apply_index_anomaly_quarantine(rows, manifest, source_commit_sha="b" * 40, repo="socrateai-official/nepse-open-data")
+
+    def test_stale_manifest_commit_preserves_diagnostic_and_leaves_anomaly_unquarantined(self):
+        rows = {"2026-07-03": {
+            "nepse_index_row_valid": False,
+            "index_row_status": "index_high_below_ohlc",
+            "validation_errors": ["index_high_below_ohlc"],
+            "path": "ohlc_index/adj_2026-07-03.csv",
+            "file_sha256": "c" * 64,
+        }}
+        manifest = {"source_repo": "socrateai-official/nepse-open-data",
+            "source_commit_sha": "b" * 40, "quarantines": [{
+                "date": "2026-07-03", "source_commit_sha": "b" * 40,
+                "path": "ohlc_index/adj_2026-07-03.csv", "sha256": "c" * 64,
+                "reason": "reviewed anomaly",
+            }]}
+        unresolved = apply_index_anomaly_quarantine(
+            rows, manifest, source_commit_sha="d" * 40,
+            repo="socrateai-official/nepse-open-data",
+        )
+        self.assertEqual(len(unresolved), 1)
+        self.assertEqual(rows["2026-07-03"]["quarantine_status"], "unquarantined")
+
+    def test_quarantine_rejects_manifest_repository_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "manifest source_repo mismatch"):
+            apply_index_anomaly_quarantine({}, {"source_repo": "other/repo", "quarantines": []},
+                source_commit_sha="b" * 40, repo="socrateai-official/nepse-open-data")
 
     def test_start_date_scope_is_preserved_in_crosscheck_rows(self):
         # A scoped OHLCV report must not turn an unaudited earlier date into

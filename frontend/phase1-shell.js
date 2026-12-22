@@ -15,6 +15,8 @@
   const options = form.querySelector("datalist");
   const status = form.querySelector("#phase1-search-status");
   let symbols = new Set();
+  let selectedSymbol = "";
+  let synchronizingSymbol = false;
 
   function message(text) {
     status.textContent = text;
@@ -25,13 +27,49 @@
     status.hidden = true;
   }
 
+  // A shared stock selection is accepted only from the structurally validated
+  // candidate universe. This is not authoritative security-master membership.
+  function selectSymbol(value, sourceId = "") {
+    const symbol = String(value || "").trim().toUpperCase();
+    if (!/^[A-Z0-9._-]{1,20}$/.test(symbol) || !symbols.has(symbol)) return false;
+    selectedSymbol = symbol;
+    synchronizingSymbol = true;
+    try {
+      for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol", "scan-symbols"]) {
+        const field = document.getElementById(id);
+        if (!field || id === sourceId || field.value === symbol) continue;
+        field.value = symbol;
+        if (id === "broker-context-symbol") {
+          // This field's change handler invalidates stale broker output but does
+          // not execute a new evidence query.
+          field.dispatchEvent(new Event("change", {bubbles:true}));
+        } else if (id === "chart-symbol" || id === "broker-symbol" || id === "scan-symbols") {
+          field.dispatchEvent(new Event("input", {bubbles:true}));
+        }
+      }
+    } finally {
+      synchronizingSymbol = false;
+    }
+    document.dispatchEvent(new CustomEvent("nepse:symbol-open", {detail:{symbol}}));
+    return true;
+  }
+
   async function loadSymbols() {
     try {
-      const response = await fetch("/v1/symbols", {cache:"no-store", signal:AbortSignal.timeout(10000)});
+      const response = await fetch("/v1/universe", {cache:"no-store", signal:AbortSignal.timeout(10000)});
       if (!response.ok) throw new Error("HTTP " + response.status);
       const payload = await response.json();
-      if (!Array.isArray(payload.symbols)) throw new Error("Symbol list unavailable");
-      symbols = new Set(payload.symbols.filter(value => typeof value === "string").map(value => value.trim().toUpperCase()));
+      if (payload.manifest_structurally_validated !== true ||
+          !Array.isArray(payload.symbols) ||
+          payload.promotion_allowed !== false ||
+          payload.membership_authoritatively_verified !== false) {
+        throw new Error("Candidate universe unavailable");
+      }
+      const candidates = payload.symbols;
+      if (!candidates.every(value => typeof value === "string" && /^[A-Z0-9._-]{1,20}$/.test(value)) ||
+          new Set(candidates).size !== candidates.length ||
+          payload.record_count !== candidates.length) throw new Error("Invalid candidate symbols");
+      symbols = new Set(candidates);
       const fragment = document.createDocumentFragment();
       [...symbols].sort().forEach(symbol => {
         const option = document.createElement("option");
@@ -39,10 +77,11 @@
         fragment.append(option);
       });
       options.replaceChildren(fragment);
-      message(symbols.size ? symbols.size + " symbols loaded from the research API." : "No symbols are currently loaded.");
+      message(symbols.size ? symbols.size + " candidate equities (secondary snapshot; historical data may be unavailable)." : "No candidate symbols are currently available.");
     } catch (_) {
       symbols = new Set();
-      message("Symbol search unavailable — research API did not return a verified symbol list.");
+      options.replaceChildren();
+      message("Symbol search unavailable — candidate universe could not be validated.");
     }
   }
 
@@ -54,15 +93,13 @@
       return;
     }
     if (!symbols.has(symbol)) {
-      message("Symbol not found in the currently loaded API symbol list. No price or chart has been assumed.");
+      message("Symbol not found in the candidate equity universe. No price or chart has been assumed.");
       return;
     }
-    const chartInput = document.getElementById("chart-symbol");
-    const brokerInput = document.getElementById("broker-symbol");
-    const scanInput = document.getElementById("scan-symbols");
-    if (chartInput) chartInput.value = symbol;
-    if (brokerInput) brokerInput.value = symbol;
-    if (scanInput) scanInput.value = symbol;
+    if (!selectSymbol(symbol)) {
+      message("Symbol is not in the currently validated candidate equity universe.");
+      return;
+    }
     const chart = document.getElementById("chart");
     if (chart) chart.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",block:"start"});
     const load = document.getElementById("chart-load");
@@ -87,5 +124,25 @@
     sections.forEach(section => observer.observe(section));
   }
   links.forEach(link => link.addEventListener("click", () => activate(link.hash.slice(1))));
+  for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"]) {
+    const field = document.getElementById(id);
+    field?.addEventListener("change", event => {
+      if (synchronizingSymbol) return;
+      const value = event.currentTarget.value.trim().toUpperCase();
+      if (!value) {
+        event.currentTarget.value = selectedSymbol;
+        message("Select a symbol from the validated candidate universe.");
+        return;
+      }
+      if (!selectSymbol(value, id)) {
+        event.currentTarget.value = selectedSymbol;
+        message("Symbol not found in the validated candidate equity universe; the prior selection was retained.");
+        return;
+      }
+      clearMessage();
+      message(selectedSymbol + " selected across research views. Load history or run a new evidence query explicitly.");
+    });
+  }
+
   loadSymbols();
 })();

@@ -10,11 +10,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -35,7 +36,13 @@ FIELD_PAIRS = {
 
 
 def _get(client: httpx.Client, url: str) -> bytes:
-    response = client.get(url)
+    token = os.getenv("GITHUB_TOKEN", "").strip()
+    parsed = urlsplit(url)
+    if token and parsed.scheme == "https" and parsed.netloc == "api.github.com":
+        # Scope the credential to the API origin; never forward it on redirects.
+        response = client.get(url, headers={"Authorization": f"Bearer {token}"}, follow_redirects=False)
+    else:
+        response = client.get(url)
     response.raise_for_status()
     return response.content
 

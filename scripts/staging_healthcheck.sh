@@ -38,21 +38,18 @@ else
   echo "db_integrity=SKIP (no market.duckdb at $DATA_DIR)"
 fi
 
-# Missing session evidence is UNKNOWN, never a freshness pass. This healthcheck
-# remains non-fatal for service liveness; release readiness must separately
+# Missing session evidence is UNKNOWN. Release readiness must separately
 # require data_freshness=OK and checks_unknown=0.
 if resp=$(curl -fsS --max-time 10 --connect-timeout 5 \
   -H "x-nepse-proxy-secret: ${NEPSE_PROXY_SECRET:?set NEPSE_PROXY_SECRET}" \
-  -H "x-nepse-subject: monitor" "$BASE/v1/research/readiness" 2>/dev/null); then
+  -H "x-nepse-subject: ${NEPSE_SUBJECT:-monitor}" "$BASE/v1/research/readiness" 2>/dev/null); then
   freshness=$(printf '%s' "$resp" | python3 scripts/staging_data_freshness.py \
-    --max-age-days "$MAX_DATA_AGE_DAYS" 2>/dev/null || true)
+    --max-age-days "$MAX_DATA_AGE_DAYS" 2>/dev/null) || freshness=INVALID
 else
-  freshness="INVALID"
+  freshness=INVALID
 fi
 case "$freshness" in
-  FRESH)
-    echo "data_freshness=OK"
-    ;;
+  FRESH) echo "data_freshness=OK" ;;
   STALE)
     echo "data_freshness=FAIL (session older than $MAX_DATA_AGE_DAYS days)"
     fails=$((fails+1))
@@ -80,8 +77,15 @@ else
 fi
 
 if [ -n "${RELEASE_MANIFEST:-}" ]; then
-  ck release_manifest_integrity python3 scripts/staging_release_refresh.py \
-    --manifest "$RELEASE_MANIFEST" --payload-dir "${RELEASE_PAYLOAD_DIR:-.}" --dry-run
+  if [ -z "${RELEASE_MANIFEST_SHA256:-}" ]; then
+    echo "release_manifest_integrity=FAIL (RELEASE_MANIFEST_SHA256 is required)"
+    fails=$((fails+1))
+  else
+    ck release_manifest_integrity python3 scripts/staging_release_refresh.py \
+      --manifest "$RELEASE_MANIFEST" \
+      --expected-manifest-sha256 "$RELEASE_MANIFEST_SHA256" \
+      --dry-run --require-quarantine
+  fi
 else
   echo "release_manifest_integrity=SKIP (RELEASE_MANIFEST unset)"
 fi

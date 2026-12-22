@@ -112,7 +112,9 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
             ("ULHC", "2025-07-28"),
         }
         self.assertEqual(set(USER_AUTHORITATIVE_RESOLUTIONS), expected)
-        self.assertEqual(set(FIELD_SCOPED_NEPSE_RESOLUTIONS), {("API", "2026-11-19"), ("RHGCL", "2026-11-19")})
+        self.assertEqual(set(FIELD_SCOPED_NEPSE_RESOLUTIONS), {
+            ("API", "2026-11-19"), ("RHGCL", "2026-11-19"),
+        })
         self.assertEqual(FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"]["close"], "258.00")
         self.assertNotIn("open", FIELD_SCOPED_NEPSE_RESOLUTIONS[("RHGCL", "2026-11-19")]["supported_fields"])
 
@@ -132,23 +134,46 @@ class ExceptionLedgerBuilderTests(unittest.TestCase):
         self.assertEqual(conflict["disposition"], "quarantined_unresolved")
 
 
-    def test_hrl_2026_11_19_remains_a_source_conflict(self):
+    def test_hrl_2026_11_19_records_owner_authorized_option_a_with_source_evidence(self):
         report = report_fixture()
-        for repo in ("source-a", "source-b"):
-            report["repositories"][repo]["files"][0]["symbol"] = "HRL"
-            report["repositories"][repo]["files"][0]["path"] = "HRL_OHLCV.csv"
-            report["repositories"][repo]["files"][0]["invalid_rows"] = []
+        report["repositories"]["source-a"]["commit_sha"] = "6b8042e6602efad678743fd585c9b1f960dd0d4a"
+        report["repositories"]["source-a"]["files"][0].update({
+            "symbol": "HRL", "path": "03_stock_charts_ohlcv/HRL_OHLCV.csv",
+            "sha256": "2aaac3df4b8bf236d1d1864fc5af96e6548eac95dc20c23f97cec82d0c972db3",
+            "invalid_rows": [],
+        })
+        report["repositories"]["source-b"]["commit_sha"] = "ef9e217cd143f840ab22521b51293284d8e7a063"
+        report["repositories"]["source-b"]["files"][0].update({
+            "symbol": "HRL", "path": "03_stock_charts_ohlcv/HRL_OHLCV.csv",
+            "sha256": "371f9c06df7fb81309db7d86b529818fc796621799f6f68d1c994eed68b82662",
+            "invalid_rows": [],
+        })
         report["cross_source"]["conflicts"][0]["symbol"] = "HRL"
         report["cross_source"]["conflicts"][0]["date"] = "2026-11-19"
+        report["cross_source"]["conflicts"][0]["source_rows"] = {
+            "source-a": {"symbol": "HRL", "date": "2026-11-19", "open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "source_csv_line": 935},
+            "source-b": {"symbol": "HRL", "date": "2026-11-19", "open": "483.00", "high": "488.00", "low": "480.00", "close": "483.90", "volume": "49184", "source_csv_line": 654},
+        }
         ledger = build_ledger(report, expected_invalid_rows=0, expected_conflicts=1)
         conflict = ledger["exceptions"][0]
-        self.assertEqual(conflict["disposition"], "quarantined_unresolved")
-        self.assertNotIn("resolution_evidence", conflict)
-        self.assertEqual(conflict["project_owner_context"]["project_designated"], {"open": "483.00", "low": "483.90"})
-        self.assertEqual(conflict["project_owner_context"]["exchange_observed"], {"low": "480.00"})
-        self.assertEqual(conflict["project_owner_context"]["sharehub_observed"], {"low": "480.00"})
-        self.assertFalse(conflict["project_owner_context"]["canonical_promotion_allowed"])
-
+        self.assertEqual(conflict["disposition"], "resolved_with_owner_authorized_field_mapping")
+        self.assertEqual(conflict["resolution_evidence"]["authority"], "explicit_project_owner_option_a")
+        self.assertEqual(conflict["resolution_evidence"]["selected_fields"], {"low": "480.00", "close": "483.90"})
+        self.assertEqual(conflict["resolution_evidence"]["independent_review"], "approved")
+        self.assertEqual(conflict["resolution_evidence"]["reviewer"], "yagya18124-cyber")
+        self.assertEqual(conflict["resolution_evidence"]["pull_request"], 778)
+        self.assertEqual(conflict["resolution_evidence"]["reviewed_commit_sha"], "edfded303f6c7f5d7d5aed772a000aa50439b344")
+        self.assertFalse(conflict["resolution_evidence"]["canonical_promotion_allowed"])
+        self.assertFalse(conflict["resolution_evidence"]["raw_source_rows_modified"])
+        context = conflict["project_owner_context"]
+        self.assertEqual(context["current_archive_values"]["low"], "480.00")
+        self.assertEqual(context["current_archive_values"]["close"], "483.90")
+        self.assertEqual(context["primary_nepse_values"]["volume"], "49184")
+        self.assertEqual(context["nepse_response_sha256"],
+                         "5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d")
+        self.assertEqual(context["owner_decision"]["option"], "A")
+        self.assertEqual(context["owner_decision"]["independent_review"], "approved")
+        self.assertFalse(context["canonical_promotion_allowed"])
     def test_rhgcl_nepse_evidence_is_field_scoped_and_omits_open(self):
         report = report_fixture()
         for repo in ("source-a", "source-b"):

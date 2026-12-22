@@ -8,13 +8,20 @@ from __future__ import annotations
 import os
 import re
 import sqlite3
+import json
 from datetime import date, datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, localcontext
 from pathlib import Path
 from uuid import uuid4
 
 _SYMBOL = re.compile(r"[A-Z0-9]{1,20}")
 _NAME_LIMIT = 100
+MAX_TRANSACTION_QUANTITY = Decimal("9" * 64)
+# Legacy ledgers may contain quantities far beyond the write cap (e.g.
+# "1E+5000"). Decimal context precision must exceed their digit count
+# so position/balance arithmetic stays exact instead of rounding or
+# hitting Python's int<->str digit limit.
+_LEDGER_DECIMAL_PRECISION = 10000
 
 
 def _decimal(value, field: str, *, allow_zero: bool = False) -> Decimal:
@@ -70,6 +77,18 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_tx_order
             ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, created_at, id);
+        CREATE TABLE IF NOT EXISTS portfolio_position_balances (
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            symbol TEXT NOT NULL,
+            quantity TEXT NOT NULL,
+            PRIMARY KEY(owner, portfolio_id, symbol)
+        );
+        CREATE TABLE IF NOT EXISTS portfolio_metadata (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS portfolio_holding_preferences (
             owner TEXT NOT NULL,
             portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
@@ -82,13 +101,40 @@ def _connect():
         );
         CREATE INDEX IF NOT EXISTS idx_portfolio_preferences_owner
             ON portfolio_holding_preferences(owner, portfolio_id);
+        CREATE TABLE IF NOT EXISTS portfolio_alert_rules (
+            id TEXT PRIMARY KEY,
+            owner TEXT NOT NULL,
+            portfolio_id TEXT NOT NULL REFERENCES portfolios(id) ON DELETE CASCADE,
+            symbol TEXT NOT NULL,
+            rule_type TEXT NOT NULL CHECK(rule_type IN (
+                'price_above','price_below','volume_above','indicator_cross','level_touch'
+            )),
+            config_json TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            idempotency_key TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_portfolio_alert_owner
+            ON portfolio_alert_rules(owner, portfolio_id, created_at, id);
     """)
+    alert_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_alert_rules)")}
+    if "idempotency_key" not in alert_columns:
+        con.execute("ALTER TABLE portfolio_alert_rules ADD COLUMN idempotency_key TEXT")
+    con.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_alert_idempotency "
+        "ON portfolio_alert_rules(owner, idempotency_key) WHERE idempotency_key IS NOT NULL"
+    )
     columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolios)")}
     if "deleted_at" not in columns:
         con.execute("ALTER TABLE portfolios ADD COLUMN deleted_at TEXT")
     tx_columns = {row["name"] for row in con.execute("PRAGMA table_info(portfolio_transactions)")}
     if "ledger_sequence" not in tx_columns:
         con.execute("ALTER TABLE portfolio_transactions ADD COLUMN ledger_sequence INTEGER")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_portfolio_tx_symbol_sequence "
+        "ON portfolio_transactions(owner, portfolio_id, symbol, trade_date, ledger_sequence)"
+    )
     # Repair any rows left without a sequence by an interrupted additive
     # migration. BEGIN IMMEDIATE in writers serializes future sequence allocation.
     next_sequence = con.execute(
@@ -107,6 +153,44 @@ def _connect():
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_portfolio_tx_sequence "
         "ON portfolio_transactions(ledger_sequence)"
     )
+    con.commit()
+    migrated = con.execute(
+        "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
+    ).fetchone()
+    if migrated is None:
+        con.execute("BEGIN IMMEDIATE")
+        # Another connection may have completed the migration while this
+        # connection waited for the writer reservation. Recheck under the lock.
+        migrated = con.execute(
+            "SELECT 1 FROM portfolio_metadata WHERE key='position_balances_v1'"
+        ).fetchone()
+        if migrated is None:
+            rows = con.execute(
+                """SELECT owner,portfolio_id,symbol,side,quantity
+                   FROM portfolio_transactions
+                   ORDER BY owner,portfolio_id,symbol,trade_date,ledger_sequence"""
+            ).fetchall()
+            balances = {}
+            with localcontext() as ctx:
+                ctx.prec = _LEDGER_DECIMAL_PRECISION
+                for row in rows:
+                    key = (row["owner"], row["portfolio_id"], row["symbol"])
+                    quantity = Decimal(row["quantity"])
+                    balance = balances.get(key, Decimal(0))
+                    balance = balance + quantity if row["side"] == "BUY" else balance - quantity
+                    if balance < 0:
+                        raise ValueError("historical sells exceed buys for " + row["symbol"])
+                    balances[key] = balance
+            con.executemany(
+                """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+                   VALUES (?,?,?,?)""",
+                [(owner, portfolio_id, symbol, str(quantity))
+                 for (owner, portfolio_id, symbol), quantity in balances.items()],
+            )
+            con.execute(
+                "INSERT INTO portfolio_metadata(key,value) VALUES ('position_balances_v1','complete')"
+            )
+        con.commit()
     return con
 
 
@@ -135,6 +219,21 @@ def list_portfolios(owner: str) -> list[dict]:
         rows = con.execute("SELECT * FROM portfolios WHERE owner=? AND deleted_at IS NULL ORDER BY created_at,id",
                            (owner,)).fetchall()
     return [_portfolio(row) for row in rows]
+
+
+def list_archived_portfolios(owner: str) -> list[dict]:
+    with _connect() as con:
+        rows = con.execute(
+            """SELECT id,name,created_at,updated_at,deleted_at
+               FROM portfolios WHERE owner=? AND deleted_at IS NOT NULL
+               ORDER BY deleted_at,id""",
+            (owner,),
+        ).fetchall()
+    return [
+        {"id": row["id"], "name": row["name"], "created_at": row["created_at"],
+         "updated_at": row["updated_at"], "archived_at": row["deleted_at"]}
+        for row in rows
+    ]
 
 
 def get_portfolio(owner: str, portfolio_id: str) -> dict | None:
@@ -183,6 +282,7 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
     qty = _decimal(quantity, "quantity")
     if qty != qty.to_integral_value():
         raise ValueError("quantity must be a positive whole share count")
+    qty = qty.to_integral_value()
     unit_price = _decimal(price, "price")
     fee = _decimal(fees, "fees", allow_zero=True)
     date_text = str(trade_date)
@@ -217,6 +317,8 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
                     portfolio_id, symbol, side, qty, unit_price, fee, normalized_date):
                     raise ValueError("idempotency_key already used for a different transaction")
                 return _transaction(prior)
+        if qty > MAX_TRANSACTION_QUANTITY:
+            raise ValueError("quantity exceeds supported whole share limit")
         portfolio = con.execute("SELECT id FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
                                 (portfolio_id, owner)).fetchone()
         if portfolio is None:
@@ -238,6 +340,24 @@ def add_transaction(owner: str, portfolio_id: str, *, symbol: str, side: str,
         # Recompute the complete chronological ledger before committing. This
         # rejects backdated sells that would make an earlier position negative.
         _calculate_positions(con, owner, portfolio_id)
+        prior_balance = con.execute(
+            """SELECT quantity FROM portfolio_position_balances
+               WHERE owner=? AND portfolio_id=? AND symbol=?""",
+            (owner, portfolio_id, symbol),
+        ).fetchone()
+        with localcontext() as ctx:
+            ctx.prec = _LEDGER_DECIMAL_PRECISION
+            balance = Decimal(prior_balance["quantity"]) if prior_balance else Decimal(0)
+            balance = balance + qty if side == "BUY" else balance - qty
+        if balance < 0:
+            raise ValueError("portfolio holding ledger is invalid")
+        con.execute(
+            """INSERT INTO portfolio_position_balances(owner,portfolio_id,symbol,quantity)
+               VALUES (?,?,?,?)
+               ON CONFLICT(owner,portfolio_id,symbol)
+               DO UPDATE SET quantity=excluded.quantity""",
+            (owner, portfolio_id, symbol, str(balance)),
+        )
         row = con.execute("SELECT * FROM portfolio_transactions WHERE id=?",
                           (transaction_id,)).fetchone()
     return _transaction(row)
@@ -316,23 +436,31 @@ def _calculate_positions(con, owner: str, portfolio_id: str) -> dict[str, dict]:
             "quantity": Decimal(0), "cost_basis": Decimal(0), "realized_pnl": Decimal(0)
         })
         qty, price, fees = Decimal(row["quantity"]), Decimal(row["price"]), Decimal(row["fees"])
-        if row["side"] == "BUY":
-            position["quantity"] += qty
+        shares = qty.to_integral_value(rounding=ROUND_DOWN)
+        prior_quantity = position["quantity"]
+        is_buy = row["side"] == "BUY"
+        if not is_buy and shares > prior_quantity:
+            raise ValueError(f"historical sells exceed buys for {symbol}")
+        # Keep whole-share totals within the legacy ledger precision while
+        # leaving money arithmetic at the established Decimal context.
+        with localcontext() as ctx:
+            ctx.prec = _LEDGER_DECIMAL_PRECISION
+            position["quantity"] = prior_quantity + shares if is_buy else prior_quantity - shares
+        if is_buy:
             position["cost_basis"] += qty * price + fees
         else:
-            if qty > position["quantity"]:
-                raise ValueError(f"historical sells exceed buys for {symbol}")
-            average_cost = position["cost_basis"] / position["quantity"]
+            average_cost = position["cost_basis"] / prior_quantity
             position["realized_pnl"] += qty * price - fees - average_cost * qty
-            position["quantity"] -= qty
             position["cost_basis"] = average_cost * position["quantity"]
     result = {}
     for symbol, p in state.items():
-        avg = p["cost_basis"] / p["quantity"] if p["quantity"] else Decimal(0)
+        avg = p["cost_basis"] / Decimal(p["quantity"]) if p["quantity"] else Decimal(0)
         result[symbol] = {
             "symbol": symbol,
             "quantity": str(p["quantity"]),
-            "cost_basis": str(p["cost_basis"]),
+            # The allocation parser consumes ordinary decimal notation; avoid
+            # scientific notation for extreme but valid legacy ledger values.
+            "cost_basis": format(p["cost_basis"], "f"),
             "average_cost": str(avg),
             "realized_pnl": str(p["realized_pnl"]),
             "market_value": None,
@@ -399,3 +527,198 @@ def list_holding_preferences(owner: str, portfolio_id: str) -> list[dict] | None
             return None
         rows = con.execute("SELECT symbol,horizon,risk_preference,created_at,updated_at FROM portfolio_holding_preferences WHERE owner=? AND portfolio_id=? ORDER BY symbol", (owner, portfolio_id)).fetchall()
     return [dict(row) for row in rows]
+
+
+# SQLite stores quantities as text and the ledger uses Decimal arithmetic.
+# Keep a generous 64-digit ceiling to reject pathological exponents without
+# breaking exact large-share ledger reconciliations already supported by tests.
+MAX_WHOLE_SHARE_QUANTITY = MAX_TRANSACTION_QUANTITY
+ALERT_RULE_TYPES = {"price_above", "price_below", "volume_above", "indicator_cross", "level_touch"}
+# Alert configuration shares the private accounting database. Bound the amount
+# of preference data any owner can add so alert writes cannot grow without
+# limit or monopolize the serialized SQLite writer.
+ALERT_RULES_PER_PORTFOLIO_LIMIT = 50
+ALERT_RULES_PER_OWNER_LIMIT = 200
+
+
+def _alert_config(rule_type: str, config: dict) -> dict:
+    if rule_type not in ALERT_RULE_TYPES or not isinstance(config, dict):
+        raise ValueError("unsupported alert rule")
+    allowed = {
+        "price_above": {"threshold"},
+        "price_below": {"threshold"},
+        "volume_above": {"minimum_volume"},
+        "indicator_cross": {"indicator", "period", "direction", "threshold"},
+        "level_touch": {"level", "direction"},
+    }[rule_type]
+    if set(config) != allowed:
+        raise ValueError("alert config fields do not match rule type")
+    normalized = {}
+    if rule_type in {"price_above", "price_below"}:
+        value = _decimal(config["threshold"], "threshold")
+        normalized["threshold"] = str(value)
+    elif rule_type == "volume_above":
+        value = _decimal(config["minimum_volume"], "minimum_volume")
+        if value != value.to_integral_value():
+            raise ValueError("minimum_volume must be a whole share count")
+        normalized["minimum_volume"] = str(value)
+    elif rule_type == "indicator_cross":
+        indicator = str(config["indicator"]).strip().upper()
+        if indicator not in {"RSI", "EMA", "SMA", "MACD"}:
+            raise ValueError("unsupported alert indicator")
+        period = config["period"]
+        if type(period) is not int or not 1 <= period <= 500:
+            raise ValueError("indicator period must be between 1 and 500")
+        direction = str(config["direction"]).strip().lower()
+        if direction not in {"cross_above", "cross_below"}:
+            raise ValueError("unsupported indicator direction")
+        threshold = _decimal(config["threshold"], "threshold", allow_zero=True)
+        normalized.update(indicator=indicator, period=period, direction=direction,
+                          threshold=str(threshold))
+    else:
+        level = _decimal(config["level"], "level")
+        direction = str(config["direction"]).strip().lower()
+        if direction not in {"touch", "cross_above", "cross_below"}:
+            raise ValueError("unsupported level direction")
+        normalized.update(level=str(level), direction=direction)
+    return normalized
+
+
+def create_alert_rule(owner: str, portfolio_id: str, *, symbol: str,
+                      rule_type: str, config: dict, enabled: bool = False,
+                      idempotency_key: str | None = None) -> dict:
+    key = None if idempotency_key is None else str(idempotency_key).strip().lower()
+    if key is not None and not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("idempotency_key must be a 64-character lowercase hexadecimal token")
+    ticker = str(symbol).strip().upper()
+    if not _SYMBOL.fullmatch(ticker):
+        raise ValueError("symbol must be 1 to 20 uppercase letters or digits")
+    if type(enabled) is not bool:
+        raise ValueError("enabled must be boolean")
+    normalized = _alert_config(rule_type, config)
+    now = datetime.now(timezone.utc).isoformat()
+    rule_id = str(uuid4())
+    with _connect() as con:
+        # Finish any additive migration, then serialize the open-holding check and insert.
+        con.commit()
+        con.execute("BEGIN IMMEDIATE")
+        prior = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE owner=? AND idempotency_key=?""",
+            (owner, key),
+        ).fetchone() if key is not None else None
+        if prior is not None:
+            same_request = (
+                prior["portfolio_id"] == portfolio_id
+                and prior["symbol"] == ticker
+                and prior["rule_type"] == rule_type
+                and json.loads(prior["config_json"]) == normalized
+                and bool(prior["enabled"]) is enabled
+            )
+            if not same_request:
+                raise ValueError("idempotency_key already used for a different alert rule")
+            return _alert_rule(prior)
+        exists = con.execute(
+            "SELECT 1 FROM portfolios WHERE id=? AND owner=? AND deleted_at IS NULL",
+            (portfolio_id, owner),
+        ).fetchone()
+        if exists is None:
+            raise LookupError("portfolio not found")
+        portfolio_rule_count = con.execute(
+            "SELECT COUNT(*) FROM portfolio_alert_rules WHERE owner=? AND portfolio_id=?",
+            (owner, portfolio_id),
+        ).fetchone()[0]
+        owner_rule_count = con.execute(
+            "SELECT COUNT(*) FROM portfolio_alert_rules WHERE owner=?",
+            (owner,),
+        ).fetchone()[0]
+        if portfolio_rule_count >= ALERT_RULES_PER_PORTFOLIO_LIMIT:
+            raise ValueError("portfolio alert rule limit reached")
+        if owner_rule_count >= ALERT_RULES_PER_OWNER_LIMIT:
+            raise ValueError("owner alert rule limit reached")
+
+        # Re-validate the immutable chronological ledger before trusting a
+        # cached balance. A corrupt/backdated ledger must fail closed rather
+        # than create an alert against a stale position projection.
+        positions = _calculate_positions(con, owner, portfolio_id)
+        position = positions.get(ticker)
+        open_quantity = Decimal(position["quantity"]) if position else Decimal(0)
+        if open_quantity <= 0:
+            raise LookupError("open holding not found")
+        con.execute(
+            """INSERT INTO portfolio_alert_rules
+               (id,owner,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at,idempotency_key)
+               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (rule_id, owner, portfolio_id, ticker, rule_type,
+             json.dumps(normalized, sort_keys=True, separators=(",", ":")),
+             int(enabled), now, now, key),
+        )
+        row = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE id=? AND owner=?""",
+            (rule_id, owner),
+        ).fetchone()
+    return _alert_rule(row)
+
+
+def _alert_rule(row) -> dict:
+    return {
+        "id": row["id"], "portfolio_id": row["portfolio_id"],
+        "symbol": row["symbol"], "rule_type": row["rule_type"],
+        "config": json.loads(row["config_json"]), "enabled": bool(row["enabled"]),
+        "created_at": row["created_at"], "updated_at": row["updated_at"],
+    }
+
+
+def list_alert_rules(owner: str, portfolio_id: str) -> list[dict] | None:
+    # Archived portfolios remain owner-readable for alert cleanup. Rule listing
+    # does not make an archived portfolio writable or eligible for evaluation.
+    with _connect() as con:
+        exists = con.execute(
+            "SELECT 1 FROM portfolios WHERE id=? AND owner=?",
+            (portfolio_id, owner),
+        ).fetchone()
+        if exists is None:
+            return None
+        rows = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE owner=? AND portfolio_id=?
+               ORDER BY created_at,id""",
+            (owner, portfolio_id),
+        ).fetchall()
+    return [_alert_rule(row) for row in rows]
+
+
+def set_alert_rule_enabled(owner: str, portfolio_id: str, rule_id: str,
+                           enabled: bool) -> dict | None:
+    if type(enabled) is not bool:
+        raise ValueError("enabled must be boolean")
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect() as con:
+        changed = con.execute(
+            """UPDATE portfolio_alert_rules SET enabled=?,updated_at=?
+               WHERE id=? AND owner=? AND portfolio_id=?
+               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?
+                           AND p.deleted_at IS NULL)""",
+            (int(enabled), now, rule_id, owner, portfolio_id, portfolio_id, owner),
+        ).rowcount
+        if not changed:
+            return None
+        row = con.execute(
+            """SELECT id,portfolio_id,symbol,rule_type,config_json,enabled,created_at,updated_at
+               FROM portfolio_alert_rules WHERE id=? AND owner=? AND portfolio_id=?""",
+            (rule_id, owner, portfolio_id),
+        ).fetchone()
+    return _alert_rule(row)
+
+
+def delete_alert_rule(owner: str, portfolio_id: str, rule_id: str) -> bool:
+    # Permit the owner to reclaim quota after archiving a portfolio. The
+    # archived portfolio's immutable transaction ledger is not affected.
+    with _connect() as con:
+        return bool(con.execute(
+            """DELETE FROM portfolio_alert_rules
+               WHERE id=? AND owner=? AND portfolio_id=?
+               AND EXISTS (SELECT 1 FROM portfolios p WHERE p.id=? AND p.owner=?)""",
+            (rule_id, owner, portfolio_id, portfolio_id, owner),
+        ).rowcount)

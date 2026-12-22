@@ -181,3 +181,16 @@ API and RHGCL 2026-11-19 are no longer classified as user-authoritative. Their r
 HRL 2026-11-19 remains `quarantined_unresolved` as a source conflict. Preserve the user-finalized project low NPR 483.90 and the NEPSE/ShareHub observed low NPR 480.00 side by side. The project value is not silently replaced, but it is not re-labelled as exchange-verified. The OHLC geometry discrepancy (open NPR 483.00 versus project low NPR 483.90) remains visible.
 
 The corrected disposition totals are 1,332 unresolved (1,331 invalid rows plus HRL), five user-authoritative resolutions and two field-scoped NEPSE resolutions. Neither resolution class permits canonical promotion or source-row mutation. Regression tests and the strict validator now enforce the exact keys and supported field sets.
+
+
+## Final integrated disposition — 2026-12-21
+
+This section supersedes earlier interim status statements in this historical report.
+
+- The complete immutable ledger contains **1,339 unique exceptions**: 1,331 invalid OHLC rows and eight cross-source conflict keys. JSON/CSV parity, source hashes, original row locators, validation rules, conflict-side evidence, and third-party corroboration metadata are validated by the exact pinned audit pipeline.
+- All **1,331 invalid OHLC rows remain `quarantined_unresolved`**. This is the required safe disposition where exchange-origin evidence does not justify a repair. It is not a claim that the source-quality defect has been repaired or that those candles are eligible for canonical, training, backtest, scanner or production use.
+- The eight source conflicts are fully dispositioned: five user-authoritative project values (2025-07-28), two field-scoped NEPSE responses (API and RHGCL, 2026-11-19), and HRL 2026-11-19 under the owner's explicit Option A. The HRL mapping is Low 480.00 / Close 483.90; its historical project assertion is retained as context.
+- HRL independent approval is complete: `yagya18124-cyber` approved PR #778 against exact head `edfded303f6c7f5d7d5aed772a000aa50439b344`; PR #778 merged at `54c292928f2ae756b02553380c99935cdea431c0`.
+- The clean-mainline recovery and checksummed JSON/CSV/manifest integrity implementation was independently approved and merged via PR #777, exact reviewed head `ef03371a52e1366c37357b67b8d6dcd034df4c5d`, merge commit `91ccf5612af9e1563f4a2bfd82d0a03b2f876bbf`.
+- The recovery workflow validated 1,331 unique dispositions, 1,294 research-only candidates, 36 pre-2015 AHPC legacy exceptions retained in quarantine/out-of-scope, and one non-trading exclusion. It produced a checksummed JSON/CSV/manifest artifact pair. The 1,294 candidates remain research-only and are not canonical repairs.
+- No raw source row was changed, deleted, clamped, interpolated, merged or promoted. The source integrity audit remains intentionally non-clean while invalid raw rows remain. Issue #4's quarantine-ledger acceptance scope is complete; historical source-quality repair and any canonical promotion remain separate future work requiring new primary evidence and review.

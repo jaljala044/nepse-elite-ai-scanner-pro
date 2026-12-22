@@ -101,6 +101,16 @@ esac
 """,
                 "docker": "#!/usr/bin/env bash\nexit 1\n",
                 "df": "#!/usr/bin/env bash\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n/dev/root 10000000 1000 9999000 1% /\\n'\n",
+                "python3": """#!/usr/bin/env bash
+if [ "$1" = scripts/staging_release_refresh.py ]; then
+  [ "$#" -eq 7 ] &&
+  [ "$2" = --manifest ] && [ "$3" = "$RELEASE_MANIFEST" ] &&
+  [ "$4" = --expected-manifest-sha256 ] && [ "$5" = "$RELEASE_MANIFEST_SHA256" ] &&
+  [ "$6" = --dry-run ] && [ "$7" = --require-quarantine ]
+  exit $?
+fi
+exec "$NEPSE_TEST_PYTHON" "$@"
+""",
             }
             for name, content in stubs.items():
                 path = bin_dir / name
@@ -114,10 +124,12 @@ esac
                     "STAGING_DATA_DIR": str(data_dir),
                     "STAGING_BASE": "http://staging.test",
                     "NEPSE_PROXY_SECRET": "ci-test-secret",
+                    "NEPSE_TEST_PYTHON": sys.executable,
                 }
             )
             env.pop("STAGING_BACKUP_DIR", None)
             env.pop("RELEASE_MANIFEST", None)
+            env.pop("RELEASE_MANIFEST_SHA256", None)
 
             result = subprocess.run(
                 ["bash", str(ROOT / "scripts" / "staging_healthcheck.sh")],
@@ -135,6 +147,22 @@ esac
             )
             self.assertIn("checks_unknown=1", result.stdout)
             self.assertNotIn("data_freshness=OK", result.stdout)
+
+            env["RELEASE_MANIFEST"] = str(root / "fixture manifest.json")
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts" / "staging_healthcheck.sh")],
+                cwd=ROOT, env=env, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("RELEASE_MANIFEST_SHA256 is required", result.stdout)
+
+            env["RELEASE_MANIFEST_SHA256"] = "a" * 64
+            result = subprocess.run(
+                ["bash", str(ROOT / "scripts" / "staging_healthcheck.sh")],
+                cwd=ROOT, env=env, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("release_manifest_integrity=OK", result.stdout)
 
 
 if __name__ == "__main__":

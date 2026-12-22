@@ -246,8 +246,14 @@ class BrokerRawCaptureTests(unittest.TestCase):
         self.assertEqual(record_lineage[0]["raw_record_locator"], "csv:row:2")
         self.assertEqual(record_lineage[0]["contract_id"], "CONTRACT-1")
         self.assertEqual(stored_rows[0]["raw_capture_batch_id"], manifest.capture_id)
-        self.assertEqual(stored_rows[0]["raw_capture_captured_at"], "2026-11-26 03:15:00+00")
-        self.assertEqual(stored_rows[0]["raw_capture_available_at"], "2026-11-26 03:16:00+00")
+        # DuckDB renders TIMESTAMPTZ in the session zone; compare instants.
+        from datetime import datetime, timezone
+        def _utc(value):
+            return datetime.fromisoformat(value.replace(" ", "T")).astimezone(timezone.utc)
+        self.assertEqual(_utc(stored_rows[0]["raw_capture_captured_at"]),
+                         datetime(2026, 11, 26, 3, 15, tzinfo=timezone.utc))
+        self.assertEqual(_utc(stored_rows[0]["raw_capture_available_at"]),
+                         datetime(2026, 11, 26, 3, 16, tzinfo=timezone.utc))
         self.assertEqual(stored_rows[0]["parser_name"], manifest.parser_name)
         self.assertEqual(stored_rows[0]["parser_version"], manifest.parser_version)
         self.assertEqual(stored_rows[0]["reconciliation_sha256"], digest)

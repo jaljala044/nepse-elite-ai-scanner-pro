@@ -1,7 +1,7 @@
 {
   "task": "issue-633",
-  "source_pr": 624,
-  "source_commit": "d7c8c8e2069e291c1f7fe57b085230a75d913abe",
+  "source_pr": 789,
+  "source_commit": "caeb9553938ebd617cff8246bcbc661928414810",
   "execution_environment": "Google Colab free CPU",
   "colab_execution_status": "NOT_EXECUTED",
   "real_data_status": "BLOCKED_REAL_DATA",
@@ -17,14 +17,16 @@
   "strategy_modified": false,
   "production_signals_enabled": false,
   "performance_claims": false,
-  "exit_rules_status": "BLOCKED_ORIGINAL_SPECIFICATION_CONFLICT",
+  "exit_rules_status": "CHAT_SPECIFICATION_RECONCILED_ORIGINAL_ARTIFACT_MISSING",
+  "original_prompt_artifact_status": "MISSING",
+  "rule_source": "USER_CHAT_SPECIFIED_RULES_DOCUMENTED_IN_PHASE8_2_RESEARCH",
   "outputs": [
     "run_manifest.json",
     "run_report.md",
     "test-logs/",
     "run_bundle.zip"
   ],
-  "source_branch": "chatgpt/phase8-ema9-55-research",
+  "source_branch": "chatgpt/phase8-ema9-55-research-rebased-20261221",
   "test_status": "NOT_RUN",
   "source_commit_verified": false,
   "run_id": null,

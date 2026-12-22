@@ -15,6 +15,19 @@ from app.main import app
 
 
 class ScopedHistoryApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # The global app middleware has a shared process-local budget; this
+        # suite tests the route contract, not the production rate-limit value.
+        cls._research_limit_patch = patch("app.broker_research_security.LIMIT", 1000)
+        cls._research_limit_patch.start()
+        cls.addClassCleanup(cls._research_limit_patch.stop)
+        cls._research_global_limit_patch = patch(
+            "app.broker_research_security.GLOBAL_LIMIT", 1000
+        )
+        cls._research_global_limit_patch.start()
+        cls.addClassCleanup(cls._research_global_limit_patch.stop)
+
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -88,6 +101,26 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertIsNone(
             _warmup_start(calendar, "2025-02-01", "2026-11-30T12:00:00Z", 1))
 
+    def test_legacy_dates_do_not_satisfy_warmup(self):
+        calendar = {
+            day: {"status": "verified_open", "verified_at_utc": day + "T08:00:00Z"}
+            for day in ("2014-12-31", "2015-01-01")
+        }
+        cutoff = "2018-01-02T00:00:00Z"
+        self.assertIsNone(api._warmup_start(calendar, "2015-01-02", cutoff, 2))
+        self.assertEqual(api._warmup_start(calendar, "2015-01-02", cutoff, 1),
+                         date(2015, 1, 1))
+
+    def test_early_cutoffs_respect_exchange_local_scope(self):
+        with patch.object(api, "_load_inputs") as load:
+            with self.assertRaisesRegex(api.InvalidScopedCutoff, "predates_retained_scope"):
+                api.evaluate_scoped_history("NABIL", "2014-12-31T18:14:59Z")
+            load.assert_not_called()
+        result = api.evaluate_scoped_history("NABIL", "2014-12-31T18:15:00Z")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["scope"]["scope_start"], "2015-01-01")
+        self.assertIn("rolling_window_predates_retained_scope", result["blockers"])
+
     def test_point_in_time_availability_rejects_naive_and_late_evidence(self):
         from app.scoped_history_api import _available_at_not_after
         cutoff = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
@@ -118,6 +151,11 @@ class ScopedHistoryApiTests(unittest.TestCase):
             "NABIL", "2026-11-30T12:00:00Z", years=3)
         self.assertEqual(result["status"], "blocked")
         self.assertFalse(result["review_candidate"])
+        self.assertEqual(result["security_id"], "999")
+        self.assertEqual(result["coverage"]["active_session_coverage_status"], "lifecycle_unverified")
+        self.assertIsNone(result["coverage"]["in_window_expected_active_sessions"])
+        self.assertIsNone(result["coverage"]["in_window_classified_active_sessions"])
+        self.assertIsNone(result["coverage"]["in_window_classified_coverage"])
         self.assertIn("no_exchange_verified_open_sessions", result["blockers"])
         self.assertIn("unresolved_calendar_dates", result["blockers"])
         self.assertIn("lifecycle_manifest_missing_required_evidence_fields",
@@ -137,6 +175,73 @@ class ScopedHistoryApiTests(unittest.TestCase):
                 "NABIL", "2026-11-30T12:00:00Z", years=5)
         review.assert_not_called()
         self.assertEqual(result["status"], "blocked")
+
+    def test_lifecycle_review_reports_session_coverage_when_ohlcv_is_missing(self):
+        inputs = {
+            "calendar": {}, "calendar_sha256": "a" * 64,
+            "lifecycle_sha256": "b" * 64, "canonical_rows_sha256": "c" * 64,
+            "security_id": "999",
+            "lifecycle": {"listing_date": "2020-01-01", "delisting_date": None,
+                          "suspensions": []},
+            "records": [],
+            "scope": {"audit_start": "2023-01-01", "scope_start": "2023-11-30",
+                      "scope_end": "2026-11-30",
+                      "groups": {"verified_open": [], "verified_closed": [], "unresolved": []}},
+            "blockers": ["canonical_reviewed_ohlcv_unavailable"],
+            "coverage": {"canonical_reviewed_rows": 0,
+                         "exchange_verified_open_sessions": 0},
+        }
+        adapter = {
+            "review_candidate": False, "blockers": ["no_verified_open_sessions"],
+            "in_window_expected_active_sessions": 0,
+            "in_window_classified_active_sessions": 0,
+            "in_window_classified_coverage": None, "segment_review": None,
+        }
+        with patch.object(api, "_load_inputs", return_value=inputs), \
+             patch.object(api, "review_scoped_history", return_value=adapter) as review:
+            result = api.evaluate_scoped_history(
+                "NABIL", "2026-11-30T12:00:00Z", years=3)
+        review.assert_called_once()
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["security_id"], "999")
+        self.assertEqual(result["coverage"]["in_window_expected_active_sessions"], 0)
+        self.assertEqual(result["coverage"]["in_window_classified_active_sessions"], 0)
+        self.assertIsNone(result["coverage"]["in_window_classified_coverage"])
+        self.assertEqual(result["coverage"]["active_session_coverage_status"], "no_verified_open_sessions")
+        self.assertFalse(result["approved_backtest"])
+        self.assertFalse(result["canonical_promotion_allowed"])
+        self.assertFalse(result["training_allowed"])
+        self.assertFalse(result["buy_authorized"])
+
+    def test_real_adapter_keeps_partial_calendar_diagnostics_blocked(self):
+        cutoff = "2026-11-30T12:00:00Z"
+        calendar = {date(2026, 11, 30): {
+            "status": "verified_open", "verified_at_utc": "2026-11-30T10:00:00Z",
+        }}
+        scope = api.audit_scope(calendar, available_as_of=cutoff, years=3)
+        inputs = {
+            "calendar": calendar, "calendar_sha256": "a" * 64,
+            "lifecycle_sha256": "b" * 64, "canonical_rows_sha256": "c" * 64,
+            "security_id": "999",
+            "lifecycle": {"listing_date": "2020-01-01", "delisting_date": None,
+                          "suspensions": []},
+            "records": [], "scope": scope,
+            "blockers": ["canonical_reviewed_ohlcv_unavailable",
+                         "unresolved_calendar_dates"],
+            "coverage": {"canonical_reviewed_rows": 0},
+        }
+        with patch.object(api, "_load_inputs", return_value=inputs):
+            result = api.evaluate_scoped_history("NABIL", cutoff)
+        coverage = result["coverage"]
+        self.assertEqual(coverage["in_window_expected_active_sessions"], 1)
+        self.assertEqual(coverage["in_window_classified_active_sessions"], 0)
+        self.assertEqual(coverage["in_window_classified_coverage"], 0.0)
+        self.assertEqual(coverage["active_session_coverage_status"], "verified_open_subset")
+        self.assertIn("canonical_reviewed_ohlcv_unavailable", result["blockers"])
+        self.assertFalse(result["review_candidate"])
+        self.assertFalse(result["approved_backtest"])
+        self.assertFalse(result["training_allowed"])
+        self.assertFalse(result["buy_authorized"])
 
     def test_invalid_or_future_cutoff_is_rejected(self):
         for cutoff in ("2026-11-30", "2026-11-30T12:00:00", "9999-01-01T00:00:00Z"):
@@ -177,6 +282,12 @@ class ScopedHistoryApiTests(unittest.TestCase):
         adapter_result = {
             "review_candidate": True, "exploratory_replay_allowed": True,
             "blockers": [], "scope": {"scope_start": "2023-11-30"},
+            "segment_review": {
+                "exploratory_replay_allowed": True,
+                "rows": [{"classification": "traded",
+                          "reasons": [],
+                          "nested": {"exploratory_replay_allowed": True}}],
+            },
         }
         with patch.object(api, "_load_inputs", return_value=inputs), \
              patch.object(api, "review_scoped_history",
@@ -192,7 +303,13 @@ class ScopedHistoryApiTests(unittest.TestCase):
         self.assertEqual(kwargs["minimum_sessions"], 120)
         self.assertEqual(kwargs["years"], 5)
         self.assertEqual(result["status"], "eligible_for_independent_review")
-        self.assertTrue(result["exploratory_replay_allowed"])
+        self.assertFalse(result["exploratory_replay_allowed"])
+        self.assertNotIn("exploratory_replay_allowed", result["review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed", result["review"]["segment_review"])
+        self.assertNotIn(
+            "exploratory_replay_allowed",
+            result["review"]["segment_review"]["rows"][0]["nested"])
         self.assertFalse(result["approved_backtest"])
         self.assertFalse(result["training_allowed"])
         self.assertFalse(result["canonical_promotion_allowed"])

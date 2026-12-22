@@ -25,6 +25,18 @@ class HistoricalScopeTests(unittest.TestCase):
                                      available_as_of=cutoff)
         self.assertEqual(a, b)
 
+    def test_early_rolling_window_reports_only_retained_dates(self):
+        report = audit_scope({
+            date(2014, 12, 31): row("verified_open", "2014-12-31T00:00:00Z"),
+            date(2015, 1, 1): row("verified_open", "2015-01-01T00:00:00Z"),
+        }, available_as_of="2015-01-01T06:00:00Z", years=3)
+        self.assertEqual(report["requested_scope_start"], "2012-01-01")
+        self.assertEqual(report["scope_start"], "2015-01-01")
+        self.assertEqual(report["groups"]["verified_open"], ["2015-01-01"])
+        with self.assertRaisesRegex(ValueError, "invalid warmup boundary"):
+            audit_scope({}, available_as_of="2018-01-02T06:00:00Z", years=3,
+                        warmup_start=date(2014, 12, 31))
+
     def test_boundaries_and_future(self):
         report = audit_scope({
             date(2023, 11, 29): row("project_accepted_open"),

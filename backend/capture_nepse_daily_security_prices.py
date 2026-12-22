@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -18,6 +19,22 @@ ID_KEYS = ("securityId", "security_id", "id")
 VOLUME_KEYS = ("totalTradedQuantity", "total_traded_quantity", "volume")
 TURNOVER_KEYS = ("totalTradedValue", "total_traded_value", "turnover")
 TRADE_KEYS = ("totalTrades", "total_trades", "totalTransactions")
+OHLC_KEYS = {
+    "open": ("openPrice", "open", "openingPrice", "open_price"),
+    "high": ("highPrice", "high", "maxPrice", "high_price"),
+    "low": ("lowPrice", "low", "minPrice", "low_price"),
+    "close": ("closePrice", "close", "closingPrice", "close_price"),
+}
+
+
+def _decimal(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return parsed if parsed.is_finite() else None
 
 
 def _rows_from_payload(payload: object) -> tuple[list, dict]:
@@ -68,6 +85,47 @@ def analyze_daily_payload(payload: object, requested_date: str) -> dict:
         if symbol in symbols:
             duplicates.append(symbol)
         symbols.add(symbol)
+
+        # Distinguish an absent OHLC schema from explicitly published nulls.
+        # Validate every present alias; selecting only the first can conceal
+        # contradictory or malformed prices in the same source row.
+        present_aliases = {
+            field: [key for key in aliases if key in row]
+            for field, aliases in OHLC_KEYS.items()
+        }
+        if any(present_aliases.values()):
+            ohlc_fields = {
+                field: aliases[0] if aliases else None
+                for field, aliases in present_aliases.items()
+            }
+            parsed_aliases = {
+                field: [_decimal(row[key]) for key in aliases]
+                for field, aliases in present_aliases.items()
+            }
+            values = {
+                field: prices[0] if prices else None
+                for field, prices in parsed_aliases.items()
+            }
+            if any(
+                not prices or any(price is None or price <= 0 for price in prices)
+                for prices in parsed_aliases.values()
+            ):
+                invalid.append({
+                    "row_index": index, "reason": "invalid_or_partial_ohlc_fields",
+                    "field_map": ohlc_fields,
+                })
+            elif any(len(set(prices)) != 1 for prices in parsed_aliases.values()):
+                invalid.append({
+                    "row_index": index, "reason": "conflicting_ohlc_aliases",
+                    "field_map": present_aliases,
+                })
+            elif (values["high"] < max(values["open"], values["low"], values["close"])
+                  or values["low"] > min(values["open"], values["high"], values["close"])
+                  or values["low"] > values["high"]):
+                invalid.append({
+                    "row_index": index, "reason": "invalid_ohlc_geometry",
+                    "ohlc": {field: str(value) for field, value in values.items()},
+                })
     total_pages = page.get("total_pages")
     total_elements = page.get("total_elements")
     pagination_incomplete = (

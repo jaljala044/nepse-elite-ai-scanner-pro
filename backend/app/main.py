@@ -1,7 +1,12 @@
+import duckdb
+import os
 from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from .broker_context_server import server_context
 from .broker_mode_research import mode_research
@@ -12,6 +17,8 @@ from .broker_research_security import BrokerResearchSecurity
 from .broker_context_metrics import concentration, sector_rotation
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
+from .market_scan import run_market_scan
+from .decision_engine import evaluate_all_horizons
 from .structure_timeframes import evaluate_timeframes
 from .smc_confluence import evaluate_confluence
 from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
@@ -24,13 +31,57 @@ from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence
 from .verified_sector_rotation import build_verified_sector_rotation
 from .sector_intelligence_confluence import build_sector_intelligence_confluence
+from .restricted_candidate_ingestion import integrity_report as restricted_integrity_report
+
+from .horizon_research_api import router as horizon_research_router
+from .chart_preferences_api import router as chart_preferences_router
+from .chart_preferences_security import ChartPreferencesSecurity
+from .reviewed_risk_provider import load_reviewed_risk_provider
+import logging
+import csv
 
 app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
               description="Research-only NEPSE analytics API. No trade execution.")
+
+@app.middleware("http")
+async def horizon_private_response_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def horizon_validation_errors(request: Request, exc: RequestValidationError):
+    if request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
+        return await request_validation_exception_handler(request, exc)
+    details = [{
+        "loc": [str(part) for part in error.get("loc", ())],
+        "msg": str(error.get("msg", "Invalid request")),
+        "type": str(error.get("type", "value_error")),
+    } for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": details},
+        headers={"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"})
+
+
 app.add_middleware(BrokerResearchSecurity)
+app.add_middleware(ChartPreferencesSecurity)
+app.include_router(horizon_research_router)
+app.include_router(chart_preferences_router)
+
+# Install only an explicitly pinned, operator-provisioned evidence configuration.
+# Missing/invalid configuration leaves the authenticated research route NO_TRADE.
+try:
+    app.state.reviewed_risk_provider = load_reviewed_risk_provider()
+except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError, csv.Error):
+    app.state.reviewed_risk_provider = None
+    logging.getLogger(__name__).error("Reviewed-risk provider disabled: deployment trust configuration invalid")
 
 from .scoped_history_api import router as scoped_history_router
+from .idpat_readiness_api import router as idpat_readiness_router
 app.include_router(scoped_history_router)
+app.include_router(idpat_readiness_router)
 
 _UNIVERSE_PATH = Path(__file__).resolve().parents[2] / "data/reference/nepse_active_equity_manifest_2026-11-26.csv"
 try:
@@ -368,6 +419,45 @@ def research_readiness():
         "missing_evidence_policy": "UNKNOWN",
     }
 
+@app.get("/v1/research/restricted-candidates/status")
+def restricted_candidate_status(request: Request):
+    """Report restricted staging integrity without exposing candidate records.
+
+    Candidates are never admitted, certified or production-eligible, so this
+    endpoint intentionally returns counts and checks only, never price rows or
+    candidate payloads.
+    """
+    headers = {"Cache-Control": "private, no-store, max-age=0", "Pragma": "no-cache"}
+    try:
+        owner = principal(request)
+    except HTTPException as exc:
+        raise HTTPException(exc.status_code, exc.detail, headers=headers) from exc
+    admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",") if s.strip()}
+    if owner not in admins:
+        raise HTTPException(403, "Administrator required", headers=headers)
+    path = Path(os.getenv(
+        "NEPSE_RESTRICTED_CANDIDATE_DB",
+        str(Path(__file__).resolve().parents[1] / "data" / "nepse-restricted-candidates.duckdb"),
+    )).expanduser()
+    try:
+        report = restricted_integrity_report(path)
+    except (OSError, ValueError, duckdb.Error) as exc:
+        raise HTTPException(503, "Restricted candidate staging unavailable", headers=headers) from exc
+    return JSONResponse(headers=headers, content={
+        "schema_version": 1,
+        "mode": "restricted_staging_only",
+        "production": "HOLD",
+        "ai_buy": "DISABLED",
+        "production_eligible": False,
+        "records_exposed": 0,
+        "rows_on_disk": report["rows_on_disk"],
+        "distinct_symbols": report["distinct_symbols"],
+        "certified": report["certified"],
+        "admitted": report["admitted"],
+        "checks": report["checks"],
+        "ok": report["ok"],
+    })
+
 @app.get("/v1/symbols")
 def symbols():
     candidate_symbols = set(EQUITY_UNIVERSE["symbols"]) if EQUITY_UNIVERSE else set()
@@ -407,6 +497,62 @@ async def ingest_csv(file: UploadFile = File(...), x_source_label: str = Header(
     except (ValueError, UnicodeDecodeError) as exc:
         raise HTTPException(422, str(exc)) from exc
     return result
+
+@app.post("/v1/scan/market-wide")
+def scan_market_wide(request: ScanRequest):
+    """Run the 3A.01 candidate-universe pass without authorizing rankings."""
+    if EQUITY_UNIVERSE is None:
+        raise HTTPException(503, "Equity candidate universe unavailable; scanner is fail-closed")
+    selected = request.symbols or EQUITY_UNIVERSE["symbols"]
+    candidate_symbols = set(EQUITY_UNIVERSE["symbols"])
+    if len(set(selected)) != len(selected):
+        raise HTTPException(422, "Duplicate symbols are not allowed")
+    invalid_symbols = sorted(set(selected) - candidate_symbols)
+    if invalid_symbols:
+        raise HTTPException(422, "Symbols outside the candidate equity universe: " + ", ".join(invalid_symbols))
+
+    now_nepal = datetime.now(ZoneInfo("Asia/Kathmandu"))
+    today_nepal = now_nepal.date()
+    effective_as_of = min(request.as_of or today_nepal, today_nepal)
+    cutoff = datetime.now(timezone.utc)
+    if request.as_of and request.as_of <= today_nepal:
+        cutoff = min(cutoff, datetime.combine(effective_as_of, time.max, ZoneInfo("Asia/Kathmandu")))
+
+    def scan_one(symbol, rows, as_of):
+        result = analyze(symbol, rows)
+        errors = assess(symbol, rows, cutoff.isoformat(), REVIEWED_ROWS)
+        result["eligibility"] = {"eligible": not errors, "reasons": errors}
+        if errors:
+            if result.get("status") != "data_quality_failed":
+                result["status"] = "eligibility_unverified"
+            result["signals"] = []
+            result["metrics"] = {}
+            result["ranking_eligible"] = False
+            result["buy_list_eligible"] = False
+            result["result_bucket"] = "unknown_results"
+            result["limitations"] = list(result.get("limitations", [])) + errors
+        else:
+            result["result_bucket"] = "research_only"
+            result["ranking_eligible"] = False
+            result["buy_list_eligible"] = False
+        return result
+
+    payload = run_market_scan(selected, DATA, as_of=effective_as_of, scan_symbol=scan_one)
+    payload["candidate_universe_provenance"] = {
+        "record_count": EQUITY_UNIVERSE.get("record_count", len(candidate_symbols)),
+        "observed_on": EQUITY_UNIVERSE.get("observed_on"),
+        "source": EQUITY_UNIVERSE.get("source"),
+        "source_snapshot_sha256": EQUITY_UNIVERSE.get("source_snapshot_sha256"),
+        "evidence_tier": EQUITY_UNIVERSE.get("evidence_tier", "unverified"),
+        "membership_authoritatively_verified": False,
+        "promotion_allowed": False,
+        "warning": (
+            "Candidate set only: secondary-provider snapshot. It is not an "
+            "authoritative or point-in-time NEPSE active-equity universe."
+        ),
+    }
+    return payload
+
 
 @app.post("/v1/scan")
 def scan(request: ScanRequest):
@@ -522,6 +668,42 @@ def scan(request: ScanRequest):
             ]
         result["structure_timeframes"] = timeframes
         result["smc_confluence"] = evaluate_confluence(result["market_structure"], timeframes, eligible=not errors)
+
+        # Stage 3 is a separate, fail-closed research preview. It must not
+        # alter the top-level UNKNOWN / ranking / BUY-list eligibility policy.
+        reviewed_for_stage3 = [
+            REVIEWED_ROWS[(symbol.upper(), str(row["date"]))]
+            for row in rows if not errors
+        ]
+        stage3_evidence_refs = [
+            f'{item["source_id"]}:{item["evidence_id"]}'
+            for item in reviewed_for_stage3
+            if item.get("source_id") and item.get("evidence_id")
+        ]
+        stage1_stage3 = {
+            "eligible": not errors,
+            "data_quality": "LOW",
+            "identity_valid": not errors,
+            "session_valid": not errors,
+            "source_valid": not errors,
+            "corporate_actions_clear": not errors,
+            "point_in_time_valid": not errors,
+            "liquidity_pass": False,
+            "market_tradeable": False,
+            "stage2_calibration_approved": False,
+        }
+        stage2_stage3 = {"components": {}, "structure": {}}
+        result["stage3_decisions"] = evaluate_all_horizons(
+            symbol.upper(), stage1_stage3, stage2_stage3, {},
+            evidence_refs=stage3_evidence_refs,
+        )
+        result["stage3_status"] = "fail_closed_preview"
+        result["stage3_limitations"] = [
+            "Stage 3 preview is not a production signal or order authorization.",
+            "All eight weighted Stage 2 components are not integrated or calibrated.",
+            "Execution-liquidity and market-regime gates remain unapproved.",
+            "No evidence-backed horizon entry, stop or target plans are supplied.",
+        ]
 
         # Unknown is a first-class scan outcome for every equity whose evidence
         # is incomplete, not a special case for UNL. A structurally plausible
@@ -701,7 +883,7 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
 async def private_deployment_gate(request: Request, call_next):
     # Portfolio and account payloads contain private financial information.
     # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status"}
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"
@@ -759,6 +941,7 @@ if (_public_frontend / "index.html").is_file():
 from . import portfolio_routes as _portfolio_routes
 app.add_api_route("/v1/portfolios", _portfolio_routes.portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios", _portfolio_routes.create_portfolio, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/archived", _portfolio_routes.archived_portfolios, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.get_portfolio, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.update_portfolio, methods=["PATCH"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}", _portfolio_routes.delete_portfolio, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
@@ -770,6 +953,10 @@ app.add_api_route("/v1/portfolios/transactions/reconcile-ledger", _portfolio_rou
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences", _portfolio_routes.holding_preferences, methods=["GET"], tags=["private-portfolios"])
 app.add_api_route("/v1/portfolios/{portfolio_id}/preferences/{symbol}", _portfolio_routes.update_holding_preference, methods=["PUT"], tags=["private-portfolios"])
 
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.list_alert_rules, methods=["GET"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts", _portfolio_routes.create_alert_rule, methods=["POST"], status_code=201, tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.update_alert_rule_enabled, methods=["PATCH"], tags=["private-portfolios"])
+app.add_api_route("/v1/portfolios/{portfolio_id}/alerts/{rule_id}", _portfolio_routes.delete_alert_rule, methods=["DELETE"], status_code=204, tags=["private-portfolios"])
 
 # CH09 publisher-linked headline feed; public metadata only, no article-body storage.
 from .news_feed import router as news_router

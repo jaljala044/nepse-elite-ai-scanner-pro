@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Continuous synthetic authenticated release rehearsal — Level 2.
 
-Executes ONE end-to-end release workflow across both repositories with
-identical artifact hashes at every hop:
+Exercises two separately verified synthetic paths across the producer and
+consumer repositories: the typed release-bundle import into rehearsal.duckdb,
+and a separate application API projection ingested from the same canonical
+CSV source files. The app API does NOT read rehearsal.duckdb; this rehearsal
+does not claim a hash-identical typed-import-to-API handoff:
 
   signed authorization (p166.v1 HMAC gate approval, synthetic key)
     -> record admission (frozen key set + admitted CA-clearance file)
@@ -15,8 +18,10 @@ identical artifact hashes at every hop:
        imported tables + manifest JSONs)
     -> typed DuckDB import (scripts/staging_release_refresh.py with
        --allow-eligible-records + bound gate evidence)
-    -> verify-db + SQL readback -> app ingest -> /v1/data + /v1/scan
-       -> backtesting_engine.run_strategy_horizons -> PWA shell
+    -> verify-db + SQL readback
+    -> separate app projection: canonical CSV -> /v1/ingest/csv
+       -> /v1/data + /v1/scan -> backtesting_engine.run_strategy_horizons
+    -> PWA shell
     -> second generation switch -> consumer rollback
     -> revocation (producer refuses re-activation) -> tamper rejection
 
@@ -41,6 +46,7 @@ import importlib.util
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -59,6 +65,12 @@ RESULTS = []
 TRADE_DATES = [f"{y}-01-05" for y in range(2015, 2027)]
 ELIGIBLE_DATE = "2015-01-05"   # the single CA-cleared record
 LATEST_SESSION = "2026-12-31"
+
+
+def _free_loopback_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
 
 
 def record(step, ok, detail=None):
@@ -439,7 +451,7 @@ def main():
                      "--expected-digest", ds1,
                      "--allow-eligible-records",
                      "--release-gate-evidence", ev1)
-    record("consumer typed import gen1 (20 tables, eligible=1)",
+    record(f"consumer typed import gen1 ({ncsv1} CSV tables, eligible=1)",
            r.returncode == 0,
            (r.stdout + r.stderr).strip().splitlines()[-1:])
 
@@ -508,27 +520,30 @@ def main():
     app_env = dict(os.environ)
     app_env["NEPSE_API_DATABASE"] = str(app_db)
     app_env["NEPSE_DEPLOYMENT_MODE"] = ""
+    api_port = _free_loopback_port()
+    api_base = f"http://127.0.0.1:{api_port}"
     api_log = open(workdir / "uvicorn.log", "w")
     proc = subprocess.Popen(
         [PY, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
-         "--port", "18777"],
+         "--port", str(api_port)],
         cwd=str(REPO / "backend"), env=app_env,
         stdout=api_log, stderr=subprocess.STDOUT)
     api_ok = False
     try:
         deadline = time.time() + 90
         while time.time() < deadline:
+            if proc.poll() is not None:
+                break
             try:
-                with urllib.request.urlopen(
-                        "http://127.0.0.1:18777/health", timeout=2) as resp:
-                    if resp.status == 200:
+                with urllib.request.urlopen(api_base + "/health", timeout=2) as resp:
+                    if resp.status == 200 and proc.poll() is None:
                         api_ok = True
                         break
             except Exception:
                 time.sleep(1)
     finally:
         pass
-    record("API readback (app boots, /health 200)", api_ok,
+    record("separate app projection API process health", api_ok,
            "/health 200" if api_ok else
            (workdir / "uvicorn.log").read_text()[-300:])
 
@@ -552,7 +567,7 @@ def main():
                 f"Content-Type: text/csv\r\n\r\n{app_csv}\r\n"
                 f"--{boundary}--\r\n").encode()
         req = urllib.request.Request(
-            "http://127.0.0.1:18777/v1/ingest/csv", data=body,
+            api_base + "/v1/ingest/csv", data=body,
             headers={"Content-Type":
                      f"multipart/form-data; boundary={boundary}"})
         try:
@@ -569,7 +584,7 @@ def main():
 
         # data-bearing API responses (not just health checks)
         try:
-            st, dat = http_json("http://127.0.0.1:18777/v1/data/REH")
+            st, dat = http_json(api_base + "/v1/data/REH")
             record("GET /v1/data/REH returns ingested bars",
                    st == 200 and len(dat.get("rows", [])) == len(canon_rows),
                    f"status={st} rows={len(dat.get('rows', []))} "
@@ -579,7 +594,7 @@ def main():
         try:
             body = json.dumps({"symbols": ["REH"]}).encode()
             req = urllib.request.Request(
-                "http://127.0.0.1:18777/v1/scan", data=body,
+                api_base + "/v1/scan", data=body,
                 headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 scan = json.loads(resp.read().decode())
@@ -628,21 +643,22 @@ def main():
 
     # PWA rendering: serve the real frontend statically
     pwa_ok, pwa_detail = False, ""
+    pwa_port = _free_loopback_port()
+    pwa_base = f"http://127.0.0.1:{pwa_port}"
     proc = subprocess.Popen(
-        [PY, "-m", "http.server", "18778", "--bind", "127.0.0.1"],
+        [PY, "-m", "http.server", str(pwa_port), "--bind", "127.0.0.1"],
         cwd=str(REPO / "frontend"),
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        time.sleep(1)
+        time.sleep(0.2)
+        if proc.poll() is not None:
+            raise RuntimeError("PWA static server exited before probes")
         man = urllib.request.urlopen(
-            "http://127.0.0.1:18778/manifest.webmanifest",
-            timeout=5).status
-        sw = urllib.request.urlopen(
-            "http://127.0.0.1:18778/sw.js", timeout=5).status
-        idx = urllib.request.urlopen(
-            "http://127.0.0.1:18778/index.html", timeout=5).status
-        pwa_ok = man == sw == idx == 200
-        pwa_detail = f"manifest={man} sw={sw} index={idx}"
+            pwa_base + "/manifest.webmanifest", timeout=5).status
+        sw = urllib.request.urlopen(pwa_base + "/sw.js", timeout=5).status
+        idx = urllib.request.urlopen(pwa_base + "/index.html", timeout=5).status
+        pwa_ok = man == sw == idx == 200 and proc.poll() is None
+        pwa_detail = f"pid_alive={proc.poll() is None} port={pwa_port} manifest={man} sw={sw} index={idx}"
     except Exception as e:
         pwa_detail = str(e)
     finally:
@@ -707,8 +723,12 @@ def main():
     g3 = cr.cmd_build(troot, adm_path, out, "2026-12-03c")
     a3 = cr.cmd_activate(troot, out, "rel-2026-12-03c") if g3.get("ok") \
         else {"ok": False, "errors": g3.get("errors")}
-    record("revocation blocks new activation", not a3["ok"],
-           a3.get("errors"))
+    rejection_detail = a3.get("errors") or g3.get("errors") or []
+    revocation_specific = (not a3.get("ok")
+                           and "revok" in str(rejection_detail).lower())
+    record("revocation blocks new activation", revocation_specific,
+           {"build_errors": g3.get("errors"),
+            "activation_errors": a3.get("errors")})
     (troot / "evidence/release_gate_revocations.json").unlink()
 
     # ---------- tamper: consumer verify-db must reject --------------
@@ -741,6 +761,10 @@ def main():
     prod_head = subprocess.run(
         ["git", "-C", str(prod), "rev-parse", "HEAD"],
         capture_output=True, text=True).stdout.strip()
+    prod_ref_result = subprocess.run(
+        ["git", "-C", str(prod), "symbolic-ref", "--quiet", "--short", "HEAD"],
+        capture_output=True, text=True)
+    prod_ref = prod_ref_result.stdout.strip() if prod_ref_result.returncode == 0 else None
     evidence = {
         "kind": "agent9_release_rehearsal_l2_evidence",
         "date_utc": __import__("datetime").datetime.now(
@@ -748,8 +772,11 @@ def main():
         "synthetic": True,
         "admitted_records": 0,
         "producer_root": str(prod),
-        "producer_branch": "agent9/cert-level2-eligibility",
+        "producer_branch": prod_ref,
+        "producer_ref": prod_ref or "DETACHED",
         "producer_head": prod_head,
+        "application_projection_is_separate_from_typed_import": True,
+        "direct_typed_import_api_readback": "not_wired_not_claimed",
         "consumer_script": str(CONSUMER),
         "consumer_head": subprocess.run(
             ["git", "-C", str(REPO), "rev-parse", "HEAD"],

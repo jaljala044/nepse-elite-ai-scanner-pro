@@ -34,5 +34,21 @@ class CorporateActionPortfolioLedgerAPITests(unittest.TestCase):
         self.assertEqual(response.status_code, 422)
 
 
+    def test_boolean_cash_and_entitlements_return_422(self):
+        for value in (False, True):
+            payloads = (
+                dict(self.payload, cash=value),
+                dict(self.payload, actions=[
+                    dict(self.payload["actions"][0], entitlement_quantity=value)
+                ]),
+            )
+            for payload in payloads:
+                with self.subTest(payload=payload):
+                    response = self.client.post(
+                        "/v1/research/portfolio/corporate-actions/apply", json=payload)
+                    self.assertEqual(response.status_code, 422, response.text)
+
+
+
 if __name__ == "__main__":
     unittest.main()

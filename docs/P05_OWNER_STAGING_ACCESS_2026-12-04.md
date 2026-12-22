@@ -118,19 +118,19 @@ cd /private/tmp/agent9-wt
 # backend
 NEPSE_API_DATABASE=/tmp/owner_staging/staging.duckdb \
 NEPSE_DEPLOYMENT_MODE=private \
-NEPSE_PROXY_SECRET=$(cat /tmp/owner_staging/proxy_secret.txt) \
+NEPSE_PROXY_SECRET="$(cat /tmp/owner_staging/proxy_secret.txt)" \
 NEPSE_ADMIN_SUBJECTS="" \
 NEPSE_PRIVATE_DB=/tmp/owner_staging/accounts.sqlite3 \
 NEPSE_PUBLIC_FRONTEND=/private/tmp/agent9-wt/frontend/public-build \
 NEPSE_STAGING_DB=/tmp/owner_staging/staging.duckdb \
 NEPSE_RELEASE_EVIDENCE_DIR=/private/tmp/agent9-wt/deploy/staging/evidence \
-python3 -m uvicorn app.main:app --host 127.0.0.1 --port 8000   # cwd: backend/
+python3 -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
 # proxy
 NEPSE_STAGING_PORT=8443 NEPSE_STAGING_BIND=0.0.0.0 \
 NEPSE_STAGING_TLS_CERT=/tmp/owner_staging/cert.pem \
 NEPSE_STAGING_TLS_KEY=/tmp/owner_staging/key.pem \
 NEPSE_STAGING_USER=owner \
-NEPSE_STAGING_PASS_HASH=<hash from docs or regenerate> \
+NEPSE_STAGING_PASS_HASH="$(caddy hash-password)" \
 NEPSE_PROXY_SECRET=$(cat /tmp/owner_staging/proxy_secret.txt) \
 python3 scripts/owner_staging_proxy.py
 ```

@@ -538,6 +538,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
             self.tmp / "imp.duckdb")
         bp = self.t.build_bundle(self.repo,
                                  keyring_dir=self.tmp / "gatekeys")
+        os.environ["NEPSE_RELEASE_GATE_KEYRING"] = str(
+            self.tmp / "gatekeys" / "release_gate_keyring.json")
         r = self._import(str(bp.relative_to(self.repo)))
         # verification runs; outcome depends on gate state — must NOT be
         # a confinement/path rejection
@@ -803,7 +805,7 @@ class BundleLayerControls(unittest.TestCase):
         chc = _import_fresh(CHC)
         return chc.inspect_release_bundle(
             bp, repo_root=self.root,
-            keyring_path=self.krdir / "operator_keyring.json",
+            keyring_path=self.krdir / "release_gate_keyring.json",
             **kw)
 
     def test_control_forged_payload_hash_rejected(self):

@@ -79,7 +79,7 @@ class SuspensionReplayTests(unittest.TestCase):
     def test_suspension_covering_all_exits_leaves_trade_pending(self):
         result = self.run_case([{"symbol": "AAA", "start_date": "2026-01-08",
                                  "end_date": "2026-01-09"}])
-        self.assertEqual(result["sample_size"], 0)
+        self.assertEqual(result["metrics"]["sample_size"], 0)
         self.assertEqual(result["pending_exits"][0]["reason"],
                          "no_executable_session_after_suspension")
 

@@ -54,14 +54,14 @@ assert.equal(
 );
 
 
-const htmlIds = new Set([...html.matchAll(/\\bid="([^"]+)"/g)].map(match => match[1]));
-const duplicateIds = [...html.matchAll(/\\bid="([^"]+)"/g)].map(match => match[1])
+const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
+const duplicateIds = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1])
   .filter((id, index, all) => all.indexOf(id) !== index);
 assert.deepEqual(duplicateIds, [], "dashboard HTML must not duplicate element IDs");
 
 const scriptPaths = [...html.matchAll(/<script[^>]+src="([^"]+)"/g)]
   .map(match => match[1])
-  .filter(source => !/^https?:\\/\\//.test(source));
+  .filter(source => !/^https?:\/\//.test(source));
 const dynamicContracts = new Map([
   ["phase1-search-status", { source: "phase1-shell.js", marker: 'id="phase1-search-status"' }]
 ]);
@@ -69,8 +69,8 @@ for (const source of scriptPaths) {
   const script = fs.readFileSync(path.join(root, source), "utf8");
   const references = [];
   for (const pattern of [
-    /(?:byId|element|el|getElementById)\\(\\s*["']([^"']+)["']\\s*\\)/g,
-    /querySelector\\(\\s*["']#([A-Za-z][\\w-]*)["']\\s*\\)/g
+    /(?:byId|element|el|getElementById)\(\s*["']([^"']+)["']\s*\)/g,
+    /querySelector\(\s*["']#([A-Za-z][\w-]*)["']\s*\)/g
   ]) {
     for (const match of script.matchAll(pattern)) references.push(match[1]);
   }

@@ -20,7 +20,7 @@ Rules:
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 # Agent-6 regime_v2 vocabulary -> dashboard SUPPORTED_REGIMES.
 # Extend only with verified label evidence; unmapped -> "unknown".
@@ -40,8 +40,20 @@ SUPPORTED_REGIMES = {"bull", "accumulation", "markup", "sideways",
 
 
 def _day(v):
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    if not isinstance(v, str):
+        return None
+    value = v.strip()
     try:
-        return date.fromisoformat(str(v)[:10])
+        if len(value) == 10:
+            return date.fromisoformat(value)
+        # Accept timestamps only when the complete timestamp is valid.
+        return datetime.fromisoformat(
+            value[:-1] + "+00:00" if value.endswith("Z") else value
+        ).date()
     except (TypeError, ValueError):
         return None
 
@@ -50,7 +62,7 @@ def build_regime_lookup(rows, *, label_map=None):
     """rows: iterable of regime-feed dicts. Returns
     {date_iso: regime_label} plus a rejected-rows report."""
     mapping = REGIME_V2_MAP if label_map is None else label_map
-    lookup, rejected = {}, []
+    lookup, rejected, conflicted = {}, [], set()
     for r in rows or []:
         if not isinstance(r, dict):
             rejected.append({"reason": "row_malformed"})
@@ -69,7 +81,13 @@ def build_regime_lookup(rows, *, label_map=None):
         if mapped not in SUPPORTED_REGIMES:
             mapped = "unknown"
         iso = d.isoformat()
+        if iso in conflicted:
+            rejected.append({"date": iso,
+                             "reason": "date_already_conflicted"})
+            continue
         if iso in lookup and lookup[iso] != mapped:
+            lookup.pop(iso, None)
+            conflicted.add(iso)
             rejected.append({"date": iso,
                              "reason": "conflicting_regime_rows"})
             continue
@@ -94,7 +112,8 @@ def regime_for_date(lookup, decision_date, *, latest_verified_date=None):
     if latest_verified_date is not None:
         lv = _day(latest_verified_date)
         rd = _day(iso)
-        if lv is not None and rd is not None and rd < lv:
-            freshness = "STALE"
+        if lv is not None and rd is not None:
+            freshness = ("STALE" if rd < lv else
+                         "CURRENT" if rd == lv else "UNKNOWN")
     return {"regime": regime, "freshness": freshness,
             "regime_date": iso}

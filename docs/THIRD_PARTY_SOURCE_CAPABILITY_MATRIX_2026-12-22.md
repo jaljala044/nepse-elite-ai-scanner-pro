@@ -53,6 +53,6 @@ Before changing any status from restricted/research-only to qualified, attach:
 - No official NEPSE website or API was contacted to prepare this matrix.
 - No third-party endpoint was called and no new dataset bytes were downloaded.
 - No raw archive, source dataset, canonical history, certification ledger, production configuration, scanner state or admission count was changed.
-- Do not run existing collectors merely because a URL is public or an endpoint is advertised.
+- Do not run existing collectors merely because a URL is public or an endpoint is advertised. ShareSansar collectors return `BLOCKED_RIGHTS` before network access while permission remains unknown; this is a source-use policy, not an owner-supplied environment attestation.
 - Production remains **HOLD / NO_TRADE**; AI/BUY remains disabled; canonical admissions remain zero.
 - This matrix completes a documentation inventory task only. It does not satisfy Issue #813's provider-rights, complete-coverage, lineage, independent-review or production-qualification acceptance criteria.

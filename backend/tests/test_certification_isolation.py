@@ -18,8 +18,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-os.environ.setdefault("NEPSE_API_DATABASE",
-                      str(Path(tempfile.mkdtemp()) / "iso.duckdb"))
+# Always override inherited database configuration inside this test
+# process. setdefault would let a developer/CI environment direct synthetic
+# fixture writes into an existing application database.
+os.environ["NEPSE_API_DATABASE"] = str(
+    Path(tempfile.mkdtemp(prefix="cert-isolation-")) / "iso.duckdb")
 
 from app import storage, scanner, backtesting_engine  # noqa: E402
 from app import canonical_history_consumer as chc  # noqa: E402
@@ -77,8 +80,9 @@ class TestResearchIngestCannotCreateEligibility(unittest.TestCase):
         # consumer must fail closed rather than read research rows
         out = chc.inspect_release_bundle(
             Path(tempfile.mkdtemp()) / "not_a_bundle.json")
-        # any non-crashing result must carry rejection reasons
-        self.assertIsNotNone(out)
+        self.assertEqual(out.get("status"), "BLOCKED")
+        self.assertIs(out.get("admission_allowed"), False)
+        self.assertTrue(out.get("reasons"))
 
 
 class TestRestrictedRowsCannotInfluenceCertifiedScores(unittest.TestCase):

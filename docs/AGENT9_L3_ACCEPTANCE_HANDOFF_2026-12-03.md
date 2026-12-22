@@ -37,13 +37,15 @@
 ## Test commands (reproduce)
 
 ```bash
+PRODUCER_ROOT=/path/to/Nepse-master-data
+WORKDIR=/tmp/agent9-l3-rehearsal
+python3 scripts/release_rehearsal.py --producer-root "$PRODUCER_ROOT" --workdir "$WORKDIR" --keep  # 31/31 (synthetic)
 (cd backend && python3 -m unittest discover -s tests)  # 2668+ tests
 python3 scripts/positive_path_qualification.py         # 68/68
-python3 scripts/ops_resilience_cases.py                # 9/9
-python3 scripts/failure_scenarios.py                   # 12/12
+python3 scripts/ops_resilience_cases.py --workdir "$WORKDIR" --producer-root "$PRODUCER_ROOT"  # 9/9
+python3 scripts/failure_scenarios.py --workdir "$WORKDIR" --producer-root "$PRODUCER_ROOT"     # 12/12
 python3 scripts/dashboard_dataflow_verify.py           # historical result; rerun before claiming current status
 python3 scripts/load_benchmark.py                      # current script workload: 16 workers × 400 requests per endpoint
-python3 scripts/release_rehearsal.py --producer-root /path/to/Nepse-master-data  # 31/31 (synthetic)
 ```
 
 ## Durable artifacts

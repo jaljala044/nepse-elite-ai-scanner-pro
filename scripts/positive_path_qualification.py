@@ -572,7 +572,11 @@ def main() -> int:
               and all(datetime.fromisoformat(
                   b["available_at"].replace("Z", "+00:00")) <= decision_dt
                       for b in stop_source_bars))
+        level_available_at = bars[sig_idx - 1]["available_at"]
         sig_target = round(bars[sig_idx - 1]["close"] * 1.15, 2)
+        check(f"replay_{hz}_risk_levels_available_before_decision",
+              datetime.fromisoformat(
+                  level_available_at.replace("Z", "+00:00")) <= decision_dt)
         sig = {"strategy_id": "trend_momentum", "horizon": hz,
                "symbol": "AAA", "decision_date": sig_day,
                "decision_time": sig_day + "T15:00:00+05:45",
@@ -582,12 +586,12 @@ def main() -> int:
                         "evidence_status": "verified",
                         "source_id": "syn-levels-v1",
                         "evidence_id": f"STP-{hz}",
-                        "available_at": sig_day + "T14:00:00+05:45"},
+                        "available_at": level_available_at},
                "target": {"price": f"{sig_target:.2f}",
                           "evidence_status": "verified",
                           "source_id": "syn-levels-v1",
                           "evidence_id": f"TGT-{hz}",
-                          "available_at": sig_day + "T14:00:00+05:45"}}
+                          "available_at": level_available_at}}
         rep = replay_strategy_horizon(
             strategy_id="trend_momentum", horizon=hz, signals=[sig],
             bars_by_symbol={"AAA": bars}, partition="out_of_sample",
@@ -614,17 +618,17 @@ def main() -> int:
     z_stop = round(min(b["low"] for b in bars[165:180]) * 0.98, 2)
     z_target = round(bars[z_idx - 2]["close"] * 1.15, 2)
 
-    def _sig(sid, day, idx, stop, target):
+    def _sig(sid, day, idx, stop, target, level_available_at):
         return {"strategy_id": "trend_momentum", "horizon": "swing",
                 "symbol": "AAA", "decision_date": day,
                 "decision_time": day + "T15:00:00+05:45",
                 "sample_partition": "out_of_sample", "signal_id": sid,
                 "stop": {"price": f"{stop:.2f}", "evidence_status": "verified",
                          "source_id": "syn-levels-v1", "evidence_id": "STP-" + sid,
-                         "available_at": day + "T14:00:00+05:45"},
+                         "available_at": level_available_at},
                 "target": {"price": f"{target:.2f}", "evidence_status": "verified",
                            "source_id": "syn-levels-v1", "evidence_id": "TGT-" + sid,
-                           "available_at": day + "T14:00:00+05:45"}}
+                           "available_at": level_available_at}}
 
     # Adversarial settlement-lock case: use only the prior completed close
     # to place a stop that is below the next-session entry but breached by
@@ -654,7 +658,8 @@ def main() -> int:
               == Decimal(str(bars[lock_first_sellable_idx]["open"]))
           and lock_trade["holding_sessions"] == 3)
 
-    sig0 = _sig("SIG-ZERO", sig_day0, z_idx, z_stop, z_target)
+    sig0 = _sig("SIG-ZERO", sig_day0, z_idx, z_stop, z_target,
+                bars[z_idx - 2]["available_at"])
     rep0 = replay_strategy_horizon(
         strategy_id="trend_momentum", horizon="swing", signals=[sig0],
         bars_by_symbol={"AAA": bars}, partition="out_of_sample",

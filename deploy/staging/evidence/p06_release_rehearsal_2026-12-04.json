@@ -20,7 +20,7 @@
   {
    "step": "signed authorization (p166.v1 HMAC, synthetic key)",
    "ok": true,
-   "detail": "key_id=k_425ed4e4a36b30\u2026 approval_sha256=ccbdff3c7e97dcd8\u2026"
+   "detail": "key_id=k_425ed4e4a36b30… approval_sha256=ccbdff3c7e97dcd8…"
   },
   {
    "step": "record admission artifact (frozen keys)",
@@ -50,7 +50,7 @@
   {
    "step": "bundle contract spot-check",
    "ok": true,
-   "detail": "dataset_sha256=e06374643b4e8614\u2026 files=24 csv_tables=21 eligible_records=1"
+   "detail": "dataset_sha256=e06374643b4e8614… files=24 csv_tables=21 eligible_records=1"
   },
   {
    "step": "full contract + eligible record + turnover sidecar",
@@ -63,7 +63,7 @@
    "detail": []
   },
   {
-   "step": "consumer typed import gen1 (20 tables, eligible=1)",
+   "step": "consumer typed import gen1 (21 tables, eligible=1)",
    "ok": true,
    "detail": [
     "IMPORTED+ACTIVATED staging_bundle_rel-2026-12-03a_2026-12-03a: 21 tables, previous=None (transactional, views live, obsolete_views_dropped=0)"
@@ -72,7 +72,7 @@
   {
    "step": "eligible bundle rejected without opt-in flag",
    "ok": true,
-   "detail": "REJECT: eligible_records nonzero \u2014 record admission not authorized (pass --allow-eligible-records with bound gate eviden"
+   "detail": "REJECT: eligible_records nonzero — record admission not authorized (pass --allow-eligible-records with bound gate eviden"
   },
   {
    "step": "consumer verify-db gen1",
@@ -85,7 +85,7 @@
    "detail": "expected_views=21 missing=[] total_rows=80 eligible_rows=[('REH', datetime.date(2015, 1, 5), 'ELIGIBLE')]"
   },
   {
-   "step": "API readback (app boots, /health 200)",
+   "step": "separate app projection API process health",
    "ok": true,
    "detail": "/health 200"
   },
@@ -179,5 +179,21 @@
    "detail": "REJECT: post-import tampering detected: [('ohlcv_2015', 'digest mismatch')]\n"
   }
  ],
- "all_ok": true
+ "all_ok": true,
+ "application_projection_is_separate_from_typed_import": true,
+ "direct_typed_import_api_readback": "not_wired_not_claimed",
+ "corrections": [
+  {
+   "field": "steps[consumer typed import gen1].step",
+   "original_value": "consumer typed import gen1 (20 tables, eligible=1)",
+   "corrected_value": "consumer typed import gen1 (21 tables, eligible=1)",
+   "reason": "csv_tables_gen1 and the import output both report 21 tables; the step label was stale."
+  },
+  {
+   "field": "steps[API process health].step",
+   "original_value": "API readback (app boots, /health 200)",
+   "corrected_value": "separate app projection API process health",
+   "reason": "the application API projection uses a separate app.duckdb populated through CSV ingest; it is not a readback of the typed-import rehearsal.duckdb."
+  }
+ ]
 }

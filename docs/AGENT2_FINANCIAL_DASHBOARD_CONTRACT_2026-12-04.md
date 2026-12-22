@@ -69,9 +69,7 @@ Resolution is fail-closed: unknown IDs → errors, never fabricated evidence.
 
 ## 3. Recommended dashboard read contract
 
-No new endpoint was implemented (frozen scope). Agent 9 should either
-(a) consume the committed JSONL/DuckDB artifacts directly at build time, or
-(b) request a read-only endpoint in a successor task. Required fields:
+Use the existing read-only `GET /v1/research/financial-evidence?as_of=<ISO-8601>&symbol=<optional>&record_type=<optional>` endpoint. It returns manifest-bound fundamental and valuation records only when authoritative `available_at <= as_of`, and fails closed on store or manifest hash mismatch. Do not read committed JSONL/DuckDB artifacts directly from the dashboard or invent a parallel endpoint. The response is research-only and does not promote records. Required fields:
 
 ### 3.1 Financial statement metrics (fundamental_observation.payload)
 - `symbol`, `reporting_period` (e.g. "1st Quarter 2083/2084"), `sector`

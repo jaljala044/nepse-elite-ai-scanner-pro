@@ -107,7 +107,7 @@ def classify(status: int, raw: bytes) -> dict:
     def nonempty(v):
         if isinstance(v, dict):
             status = str(v.get("status", "")).lower()
-            if status in ("unavailable", "unknown", "not_configured"):
+            if status in ("unavailable", "unknown", "blocked", "not_configured"):
                 return False
             return bool(v)
         return bool(v) if isinstance(v, (list, str)) else v is not None
@@ -285,11 +285,9 @@ def main() -> int:
         probe("strategy_modes", "GET", "/v1/research/strategy-modes")
         probe("readiness", "GET", "/v1/research/readiness")
         probe("release_status", "GET", "/v1/release-status")
-        probe("financial_symbols", "GET", "/v1/research/financial-symbols",
-              expect="RESTRICTED")
+        probe("financial_symbols", "GET", "/v1/research/financial-symbols")
         probe("financial_overview", "GET",
-              "/v1/research/financial-overview?symbol=EBL",
-              expect="RESTRICTED")
+              "/v1/research/financial-overview?symbol=EBL")
         # release-status is a live status panel: its honest markers
         # (research_only, UNKNOWN fields) trip the generic classifier, so
         # reclassify it explicitly from its own schema contract.

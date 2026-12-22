@@ -17,6 +17,7 @@ cd "$(dirname "$0")/.."
 MANIFEST="" PAYLOAD="" IMPORT_DB="" STATE_DIR="/tmp/staging-refresh"
 EXPECTED_DIGEST="" MAX_AGE_H=26 CAL_FILE="" CAL_THROUGH="" READBACK_SQL=""
 APP_URL="" APP_PATH="" EXPECTED_STATE_DIGEST=""
+IMPORT_CHANGED=0
 while [ $# -gt 0 ]; do case "$1" in
   --manifest) MANIFEST="$2"; shift 2;;
   --payload-dir) PAYLOAD="$2"; shift 2;;
@@ -58,6 +59,15 @@ PY
 }
 jfield(){ python3 -c "import json;d=json.load(open('$1'));print(d.get('$2',''))" 2>/dev/null || echo ""; }
 fail_rec(){ jwrite "$FAILREC" "{\"status\":\"$1\",\"bundle_id\":\"${BID:-}\",\"dataset_sha256\":\"${DDATA:-}\",\"reason\":\"$2\",\"at\":\"$(ts)\"}"; }
+rollback_db(){
+  if [ "${IMPORT_CHANGED:-0}" != 1 ]; then
+    log "rollback skipped: import was an idempotent no-op; active bundle unchanged by this run"
+    return 3
+  fi
+  python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
+    --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" --rollback \
+    --expected-active-bundle "$BID" >>"$LOG" 2>&1
+}
 
 read -r BID DDATA <<EOF2
 $(python3 -c "import json;m=json.load(open('$MANIFEST'));print(m['bundle_id'],m['dataset_sha256'])")
@@ -121,25 +131,45 @@ log "manifest validated (digest-bound)"
 
 # 2. transactional import
 if [ -n "$IMPORT_DB" ]; then
+  IMPORT_RESULT="$STATE_DIR/.import-result.$$"
   if ! python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
        --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" \
-       --expected-digest "$EXPECTED_DIGEST" >>"$LOG" 2>&1; then
+       --expected-digest "$EXPECTED_DIGEST" >"$IMPORT_RESULT" 2>&1; then
+    cat "$IMPORT_RESULT" >>"$LOG"
+    rm -f "$IMPORT_RESULT"
     log "FATAL: transactional import failed — previous generation retained"
     fail_rec failed "import"; exit 1
   fi
-  log "import committed"
+  cat "$IMPORT_RESULT" >>"$LOG"
+  if grep -qF "IDEMPOTENT $BID:" "$IMPORT_RESULT"; then
+    IMPORT_CHANGED=0
+    log "import was an idempotent no-op; active bundle was not changed"
+  elif grep -qF "IMPORTED+ACTIVATED $BID:" "$IMPORT_RESULT"; then
+    IMPORT_CHANGED=1
+    log "import changed the active bundle pointer"
+  else
+    rm -f "$IMPORT_RESULT"
+    log "FATAL: import returned success without a recognized pointer-change result"
+    fail_rec failed "import_result_unrecognized"; exit 1
+  fi
+  rm -f "$IMPORT_RESULT"
 
   # 3a. DB-level verification
   if ! python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
        --payload-dir "$PAYLOAD" --verify-db "$IMPORT_DB" \
        ${EXPECTED_STATE_DIGEST:+--expected-state-digest "$EXPECTED_STATE_DIGEST"} \
        >>"$LOG" 2>&1; then
-    log "FATAL: post-import verification failed — attempting rollback to previous generation"
-    python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
-      --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" --rollback \
-      >>"$LOG" 2>&1 \
-      && log "rolled back to previous verified generation" \
-      || log "rollback unavailable/failed — failed generation may remain active; operator action required"
+    log "FATAL: post-import verification failed — attempting guarded rollback"
+    if rollback_db; then
+      log "rolled back to previous verified generation"
+    else
+      rc=$?
+      if [ "$rc" -eq 3 ]; then
+        log "rollback not required: this import was an idempotent no-op"
+      else
+        log "rollback unavailable/failed — active generation may remain; operator action required"
+      fi
+    fi
     fail_rec failed_generation "verify"; exit 1
   fi
 
@@ -153,10 +183,8 @@ print(f"readback ok: {len(rows)} rows")
 con.close()
 PY
     then
-      log "FATAL: SQL readback failed — attempting rollback"
-      python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
-        --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" --rollback \
-        >>"$LOG" 2>&1 || true
+      log "FATAL: SQL readback failed — attempting guarded rollback"
+      rollback_db || true
       fail_rec failed_generation "readback"; exit 1
     fi
   fi
@@ -166,15 +194,14 @@ PY
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$APP_URL/health" || echo 000)
     if [ "$code" != "200" ]; then
       log "FATAL: app /health returned $code — deployment not accepting"
+      rollback_db || true
       fail_rec failed_generation "app_health"; exit 1
     fi
     if [ -n "$APP_PATH" ]; then
       code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$APP_URL$APP_PATH" || echo 000)
       if [ "$code" != "200" ]; then
-        log "FATAL: app endpoint $APP_PATH returned $code — rolling back"
-        python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
-          --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" --rollback \
-          >>"$LOG" 2>&1 || true
+        log "FATAL: app endpoint $APP_PATH returned $code — attempting guarded rollback"
+        rollback_db || true
         fail_rec failed_generation "app_endpoint"; exit 1
       fi
       log "app endpoint $APP_PATH -> $code"

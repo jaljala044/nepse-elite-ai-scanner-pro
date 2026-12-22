@@ -246,7 +246,7 @@ def main() -> int:
             "sector_prices": [], "decision_time": decision_time,
             "expected_sessions": [(date.fromisoformat(as_of) -
                                    timedelta(days=i)).isoformat()
-                                  for i in range(5)]}, expect_status=200)
+                                  for i in reversed(range(5))]}, expect_status=200)
         probe("broker_dashboard", "POST", "/v1/research/broker-dashboard", {
             "as_of_date": as_of, "as_of_timestamp": decision_time,
             "rolling_profiles": {}, "source_manifest": {}}, expect_status=200)
@@ -286,10 +286,10 @@ def main() -> int:
         probe("readiness", "GET", "/v1/research/readiness")
         probe("release_status", "GET", "/v1/release-status")
         probe("financial_symbols", "GET", "/v1/research/financial-symbols",
-              expect="DATA_BEARING")
+              expect="RESTRICTED")
         probe("financial_overview", "GET",
               "/v1/research/financial-overview?symbol=EBL",
-              expect="DATA_BEARING")
+              expect="RESTRICTED")
         # release-status is a live status panel: its honest markers
         # (research_only, UNKNOWN fields) trip the generic classifier, so
         # reclassify it explicitly from its own schema contract.

@@ -11,6 +11,6 @@ Both pinned project archives agree on Open 483.00, High 488.00, Low 480.00, Clos
 
 The preserved NEPSE response SHA-256 is `5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d`. It confirms High 488.00, Low 480.00, Close 483.90, Volume 49,184 and 420 trades; Open is omitted by that endpoint and supported by both pinned archives.
 
-The prior project assertion `open=483.00, low=483.90` remains preserved as historical context and is now classified as a field-label error: 483.90 is Close, not Low. The research-ledger disposition is `resolved_with_owner_authorized_field_mapping`, with independent review still pending.
+The prior project assertion `open=483.00, low=483.90` remains preserved as historical context and is now classified as a field-label error: 483.90 is Close, not Low. The research-ledger disposition is `resolved_with_owner_authorized_field_mapping`, with independent review approved by `yagya18124-cyber` on PR #778 at exact head `edfded303f6c7f5d7d5aed772a000aa50439b344`.
 
 **Safety boundary:** no raw source rows are modified; no canonical, training, backtest, scanner, production or AI/BUY promotion is authorized. Independent review is required before Issue #4 closure.

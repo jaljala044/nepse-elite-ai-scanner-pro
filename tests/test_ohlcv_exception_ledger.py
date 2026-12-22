@@ -51,7 +51,7 @@ def record(kind, number):
                     "owner_decision":"A",
                     "selected_fields":{"low":"480.00","close":"483.90"},
                     "source_response_sha256":"5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d",
-                    "independent_review":"pending",
+                    "independent_review":"approved","reviewer":"yagya18124-cyber","pull_request":778,"reviewed_commit_sha":"edfded303f6c7f5d7d5aed772a000aa50439b344",
                     "canonical_promotion_allowed":False,
                     "raw_source_rows_modified":False
                 }

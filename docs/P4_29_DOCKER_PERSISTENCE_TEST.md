@@ -37,6 +37,12 @@ docker compose down -v
 **Never run the reset command against a deployment containing data that must
 be retained.** The smoke test itself does not delete data.
 
+## Fresh-volume security and existing-volume behavior
+
+The image creates `/var/lib/nepse` with mode `0700`, so a newly initialized named volume inherits a private directory owned by the container service UID/GID. The CI drill verifies the directory owner/mode, creates and reads an authenticated portfolio (exercising SQLite bootstrap), and verifies the database file is mode `0600` and service-owned. It then temporarily changes only the disposable CI volume to `0755` and confirms the service refuses access without silently changing the existing mode; the test restores `0700` before restart verification.
+
+An existing deployment volume that fails this check must be handled as an operator migration: stop the service, take and verify a backup, inspect volume ownership, then explicitly set the directory owner to the service UID/GID and mode to `0700` before restarting. The application does not auto-chmod or chown an existing volume. Never run this migration on an unreviewed production volume.
+
 ## Acceptance criteria
 
 - Compose configuration validates.

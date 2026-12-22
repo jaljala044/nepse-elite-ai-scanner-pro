@@ -66,11 +66,31 @@ class TestRegimeFeedAdapter(unittest.TestCase):
         rows = [{"date": "2026-01-05", "regime_v2": "bull"},
                 {"date": "2026-01-05", "regime_v2": "markdown"}]
         lk = mrf.build_regime_lookup(rows)
-        # first wins; conflict reported
-        self.assertEqual(lk["by_date"]["2026-01-05"], "bull")
+        # Conflicting labels quarantine the date independent of order.
+        self.assertNotIn("2026-01-05", lk["by_date"])
+        reversed_lk = mrf.build_regime_lookup(list(reversed(rows)))
+        self.assertNotIn("2026-01-05", reversed_lk["by_date"])
+        replayed = mrf.build_regime_lookup(rows + [rows[0]])
+        self.assertNotIn("2026-01-05", replayed["by_date"])
         self.assertTrue(any(r.get("reason") ==
                             "conflicting_regime_rows"
                             for r in lk["rejected"]))
+
+    def test_malformed_suffix_is_not_truncated_to_a_valid_date(self):
+        lk = mrf.build_regime_lookup([
+            {"date": "2026-01-05-invalid", "regime_v2": "bull"}
+        ])
+        self.assertEqual(lk["by_date"], {})
+        self.assertIn("date_invalid", [r["reason"] for r in lk["rejected"]])
+
+    def test_valid_timestamp_is_parsed_and_future_freshness_is_unknown(self):
+        lk = mrf.build_regime_lookup([
+            {"date": "2026-01-08T10:30:00+05:45", "regime_v2": "bull"}
+        ])
+        self.assertIn("2026-01-08", lk["by_date"])
+        future = mrf.regime_for_date(
+            lk, "2026-01-08", latest_verified_date="2026-01-07")
+        self.assertEqual(future["freshness"], "UNKNOWN")
 
     def test_empty_feed_all_unknown(self):
         lk = mrf.build_regime_lookup([])

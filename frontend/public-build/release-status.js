@@ -44,7 +44,8 @@
       ["Restricted records", dig(phd, "held_records") ?? d.restricted_records],
       [`Quarantined ${d.quarantined_records_unit === "duplicate_groups" ? "duplicate groups" : "records"}`, d.quarantined_records],
       ["Turnover sidecar rows", turn.sidecar_rows ?? turn.sidecar_status],
-      ["Turnover corroborated", turn.corroboration_exact_agree ?? turn.corroboration_status],
+      ["Turnover exact agreements", turn.corroboration_exact_agree],
+      ["Turnover corroboration status", turn.corroboration_status],
       ["Pending human decisions",
         typeof phd === "object" && phd !== null
           ? `held=${fmt(dig(phd, "held_records"))} owner_pending=${fmt(dig(phd, "owner_decisions_pending"))}`

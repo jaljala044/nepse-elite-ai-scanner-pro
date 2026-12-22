@@ -6,8 +6,12 @@ and restricted instruments. No synthetic gap filling anywhere.
 """
 import unittest
 import os
+import sys
+from pathlib import Path
 from unittest.mock import patch
 from datetime import date, timedelta
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import historical_reader as hr
 
@@ -29,11 +33,11 @@ MASTER = {"instrument_class": "EQUITY", "lifecycle_class": "ACTIVE",
 
 
 def bar(day, o="100", h="110", l="90", c="105", v="1000",
-        sid="100", prov=True, avail="2024-01-01T00:00:00Z",
+        sid="100", prov=True, avail=None,
         basis="raw", adjusted=False):
     r = {"trade_date": day.isoformat(), "open": o, "high": h,
          "low": l, "close": c, "volume": v, "security_id": sid,
-         "available_at": avail, "price_basis": basis,
+         "available_at": avail if avail is not None else f"{day.isoformat()}T12:30:00Z", "price_basis": basis,
          "adjusted": adjusted}
     if prov:
         r["provenance"] = {"source_id": "test_src",
@@ -96,7 +100,7 @@ class AssembleIntegrityTests(unittest.TestCase):
         try:
             out = hr.assemble("TEST", "100", [fut], CAL, MASTER)
             self.assertEqual(out["row_count"], 0)
-            self.assertEqual(out["withheld_by_reason"]["future_observation"], 1)
+            self.assertEqual(out["withheld_by_reason"]["available_after_cutoff"], 1)
         finally:
             del CAL[date.today() + timedelta(days=10)]
 
@@ -164,10 +168,6 @@ class ValidBarUnitTests(unittest.TestCase):
              "close": "NaN", "volume": "1"}))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ConflictAndPitTests(unittest.TestCase):
     """T09-T13 adversarial regressions."""
 
@@ -194,6 +194,10 @@ class ConflictAndPitTests(unittest.TestCase):
             out["withheld_by_reason"].get(
                 "exact_duplicate_collapsed"), 1)
 
+    def test_fixture_availability_is_not_before_observation(self):
+        for day in DATES:
+            self.assertEqual(bar(day)["available_at"][:10], day.isoformat())
+
     def test_cutoff_withholds_late_availability(self):
         late = bar(DATES[0], avail="2025-06-01T00:00:00Z")
         out = hr.assemble("TEST", "100", [late], CAL, MASTER,
@@ -206,7 +210,7 @@ class ConflictAndPitTests(unittest.TestCase):
         fut = bar(DATES[3])
         out = hr.assemble("TEST", "100", [fut], CAL, MASTER,
                           cutoff=DATES[1].isoformat())
-        # DATES[3] > cutoff day -> withheld even though available_at ok
+        # Both the observation and its publication are after the cutoff.
         self.assertNotIn(DATES[3].isoformat(),
                          [r["date"] for r in out["rows"]])
 
@@ -298,10 +302,6 @@ class GenerationIsolationTests(unittest.TestCase):
         self.assertEqual(out["rows"], [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class GenerationPositiveReadbackTests(unittest.TestCase):
     """T09: positive typed readback + binding rejection on a real
     temporary DuckDB store."""
@@ -345,7 +345,7 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
             self._mkdb(db)
             with patch.dict(os.environ,
                             {"NEPSE_API_DATABASE": db}):
-                rows, err = hr._generation_rows(
+                rows, err, _c = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-2026-12-04a")
                 # Legacy synthetic generation has an import binding but no
                 # activation, receipt or typed-row proof. It must not serve
@@ -353,12 +353,12 @@ class GenerationPositiveReadbackTests(unittest.TestCase):
                 self.assertEqual(rows, [])
                 self.assertEqual(err, "generation_not_activated")
                 # wrong release binding rejected
-                rows2, err2 = hr._generation_rows(
+                rows2, err2, _c2 = hr._generation_rows(
                     "NABIL", "100", "gen-a", "rel-WRONG")
                 self.assertEqual(rows2, [])
                 self.assertEqual(err2, "release_generation_mismatch")
                 # unknown generation rejected
-                rows3, err3 = hr._generation_rows(
+                rows3, err3, _c3 = hr._generation_rows(
                     "NABIL", "100", "gen-nope", None)
                 self.assertEqual(err3, "unknown_generation")
 
@@ -458,3 +458,7 @@ class RouteContractTests(unittest.TestCase):
                 self.assertEqual(r2.status_code, 404)
                 self.assertIn("release_generation_mismatch",
                               r2.json()["reasons"])
+
+
+if __name__ == "__main__":
+    unittest.main()

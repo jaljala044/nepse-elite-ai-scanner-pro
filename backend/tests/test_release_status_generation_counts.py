@@ -88,7 +88,8 @@ def _make_staging_db(path):
         VALUES
         ('NMB','2026-01-05',1,2,1,2,10,'OK'),
         ('NMB','2024-03-10',1,2,1,2,10,'UNRESOLVED_RESTRICTED'),
-        ('ADBL','2024-08-01',1,2,1,2,10,'UNRESOLVED_RESTRICTED')""")
+        ('ADBL','2024-08-01',1,2,1,2,10,'UNRESOLVED_RESTRICTED'),
+        ('RSTR','2024-08-02',1,2,1,2,10,'UNRESOLVED_RESTRICTED')""")
     views = {
         "ohlcv_2026": "staging_gen_rel_test_ohlcv_2026",
         "agent6_deduplicated_history":
@@ -141,17 +142,18 @@ class TestStagingDbCounts(unittest.TestCase):
 
     def test_staging_schema_counts(self):
         from app.main import _staging_db_counts
-        out = _staging_db_counts(["NMB", "ADBL"])
+        out = _staging_db_counts(["NMB", "ADBL", "RSTR"])
         self.assertEqual(out["staging_db"], "connected")
         self.assertEqual(out["active_generation"],
                          "staging_bundle_rel-test_2026-01-01")
         self.assertEqual(out["previous_generation"], "prev-bundle")
-        # 4 ohlcv + 1 dedup + 3 floorsheet = 8 price observations
-        self.assertEqual(out["loaded_price_bars"], 8)
-        # distinct symbols across price views: NMB, ADBL, ZZZZ = 3
-        self.assertEqual(out["symbols_with_price_history_all"], 3)
-        # candidate intersection excludes ZZZZ
-        self.assertEqual(out["symbols_with_price_history"], 2)
+        # 4 ohlcv + 1 dedup + 4 floorsheet = 9 price observations
+        self.assertEqual(out["loaded_price_bars"], 9)
+        # RSTR is present only in restricted rows; ZZZZ is non-candidate.
+        self.assertEqual(out["symbols_with_price_history_all"], 4)
+        # Candidate history counts only NMB/ADBL; restricted-only RSTR is excluded.
+        self.assertEqual(out["symbols_with_price_history"], 0)
+        self.assertEqual(out["candidate_symbols_with_price_history"], 3)
         self.assertEqual(out["latest_session"].isoformat()
                          if hasattr(out["latest_session"], "isoformat")
                          else out["latest_session"], "2026-01-07")
@@ -160,15 +162,15 @@ class TestStagingDbCounts(unittest.TestCase):
         self.assertEqual(out["turnover_rows"], 1)
         self.assertEqual(out["held_records"], 2)
         self.assertEqual(out["quarantined_records"], 3)
-        # 2 UNRESOLVED_RESTRICTED floorsheet rows, 1 OK excluded
-        self.assertEqual(out["restricted_or_quarantined"], 2)
+        # 3 UNRESOLVED_RESTRICTED floorsheet rows, 1 OK excluded
+        self.assertEqual(out["restricted_or_quarantined"], 3)
         self.assertEqual(len(out["generation_states"]), 2)
 
     def test_no_candidate_filter_counts_all(self):
         from app.main import _staging_db_counts
         out = _staging_db_counts()
-        self.assertEqual(out["symbols_with_price_history"], 3)
-        self.assertEqual(out["symbols_with_price_history_all"], 3)
+        self.assertEqual(out["symbols_with_price_history"], 0)
+        self.assertEqual(out["symbols_with_price_history_all"], 4)
 
     def test_readiness_reconciliation_non_negative(self):
         from app.main import research_readiness

@@ -19,6 +19,7 @@
 #    can write after restore.
 #  - .env.staging excluded unless BACKUP_SECRETS=1 (then mode 600).
 set -euo pipefail
+umask 077
 
 BACKUP_DIR="${1:?usage: staging_backup.sh <backup-dir>}"
 COMPOSE_FILE="deploy/staging/compose.staging.yaml"
@@ -85,7 +86,7 @@ PY
   log "swapping volumes (original preserved as $PREV)"
   "${COMPOSE[@]}" stop || true
   docker volume create "$PREV" >/dev/null
-  docker run --rm -v "$VOLUME:/from:ro" -v "$PREV:/to" alpine sh -c 'cp -r /from/. /to/' || true
+  docker run --rm -v "$VOLUME:/from:ro" -v "$PREV:/to" alpine sh -c 'cp -a /from/. /to/'
   # verify preservation BEFORE touching the live volume
   src_n=$(docker run --rm -v "$VOLUME:/from:ro" alpine sh -c 'find /from -type f | wc -l')
   dst_n=$(docker run --rm -v "$PREV:/to:ro" alpine sh -c 'find /to -type f | wc -l')
@@ -107,13 +108,22 @@ PY
 fi
 
 # ---------- BACKUP ----------
+# A backup is a new snapshot, never an in-place update. An old manifest or
+# extra payload must not survive a failed retry. Reserve the destination
+# atomically before stopping the service.
+mkdir -p -- "$(dirname -- "$BACKUP_DIR")"
+mkdir -m 0700 -- "$BACKUP_DIR" || die "backup destination already exists or cannot be created; use a fresh path"
+mkdir -m 0700 -- "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 log "stopping stack"
 "${COMPOSE[@]}" stop
-mkdir -p "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 
-docker run --rm --user "$(id -u):$(id -g)" -v "$VOLUME:/srv/private:ro" -v "$BACKUP_DIR:/backup" \
-  alpine sh -c 'cp -r /srv/private/. /backup/private/'
-chmod -R go-rwx "$BACKUP_DIR/private" 2>/dev/null || true
+# The live volume is 0700 and belongs to the app UID, not the operator.
+# Read it as the app UID and stream to an operator-owned backup directory.
+# Never mount the host backup writable in a privileged helper or relax live modes.
+docker run --rm --user "$APP_UID:$APP_UID" -v "$VOLUME:/srv/private:ro" \
+  alpine tar -C /srv/private -cf - . | tar --no-same-owner -xf - -C "$BACKUP_DIR/private"
+chmod -R go-rwx "$BACKUP_DIR/private"
+chmod 0700 "$BACKUP_DIR" "$BACKUP_DIR/private" "$BACKUP_DIR/config"
 
 cp "$COMPOSE_FILE" deploy/staging/env.staging.example deploy/staging/Caddyfile.example \
    "$BACKUP_DIR/config/" 2>/dev/null || true

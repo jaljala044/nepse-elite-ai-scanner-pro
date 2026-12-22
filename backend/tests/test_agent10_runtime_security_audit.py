@@ -706,7 +706,8 @@ class ActivationRollbackAcceptance(unittest.TestCase):
             {"security_id": sid, "symbol": sid.split(":")[-1],
              "date": d, "open": str(o), "high": str(h),
              "low": str(l), "close": str(c), "volume": str(v),
-             "evidence_id": "synthetic-test", "available_at": None}
+             "evidence_id": "synthetic-test",
+             "available_at": "2026-01-01T00:00:00Z"}
             for sid, d, o, h, l, c, v in rows
         ]
         result = self.storage.persist_generation({

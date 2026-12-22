@@ -9,12 +9,12 @@ promoted; every artifact is generated inside a TemporaryDirectory.
 import hashlib
 import json
 import os
-import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
+from tests.private_store_fixtures import private_temp_directory
 from fastapi.testclient import TestClient
 
 from app.evidence_store import load_evidence_records, persist_evidence_batch
@@ -84,7 +84,7 @@ class PortfolioStagingAcceptanceTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory()
+        cls.tmp = private_temp_directory()
         tmp = Path(cls.tmp.name)
         cls.session = (date.today() - timedelta(days=1)).isoformat()
         cls.received = f"{cls.session}T09:00:02+00:00"

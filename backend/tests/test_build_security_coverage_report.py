@@ -66,7 +66,8 @@ class SecurityCoverageReportTests(unittest.TestCase):
 
     def test_missing_lifecycle_start_is_reported_without_fabricated_missing_sessions(self):
         self.write_inputs()
-        rows = list(csv.DictReader(self.universe.open(encoding="utf-8")))
+        with self.universe.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["valid_from"] = ""
         self.write_csv(self.universe,
             ["security_id", "symbol", "instrument_type", "valid_from", "valid_to", "target_in_scope"], rows)
@@ -158,7 +159,8 @@ class SecurityCoverageReportTests(unittest.TestCase):
 
     def test_duplicate_symbol_with_unknown_lifecycle_fails_closed(self):
         self.write_inputs()
-        rows = list(csv.DictReader(self.universe.open(encoding="utf-8")))
+        with self.universe.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["valid_from"] = ""
         rows.append({"security_id":"S3","symbol":"AAA","instrument_type":"equity",
                      "valid_from":"2026-01-03","valid_to":"","target_in_scope":"true"})
@@ -170,7 +172,8 @@ class SecurityCoverageReportTests(unittest.TestCase):
 
     def test_unknown_instrument_type_fails_closed(self):
         self.write_inputs()
-        rows = list(csv.DictReader(self.universe.open(encoding="utf-8")))
+        with self.universe.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
         rows[0]["instrument_type"] = "ticker_guess"
         self.write_csv(self.universe,
             ["security_id", "symbol", "instrument_type", "valid_from", "valid_to", "target_in_scope"], rows)
@@ -180,7 +183,8 @@ class SecurityCoverageReportTests(unittest.TestCase):
 
     def test_overlapping_symbol_in_universe_fails_closed(self):
         self.write_inputs()
-        rows = list(csv.DictReader(self.universe.open(encoding="utf-8")))
+        with self.universe.open(encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
         rows.append({"security_id":"S3","symbol":"AAA","instrument_type":"equity",
                      "valid_from":"2026-01-03","valid_to":"","target_in_scope":"true"})
         self.write_csv(self.universe,

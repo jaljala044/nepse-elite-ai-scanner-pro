@@ -16,6 +16,9 @@ services:
     image: nepse-elite-ai-scanner-pro:staging
     init: true
     restart: unless-stopped
+    # The named volume masks the image directory on every start. Enforce the
+    # private mode on the mounted directory itself before opening any store.
+    command: ["sh", "-c", "chmod 0700 /srv/private && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]
     env_file:
       - path: .env.staging
         required: false
@@ -35,6 +38,7 @@ services:
       # All optional — unset fields report UNKNOWN/UNAVAILABLE.
       NEPSE_STAGING_DB: ${NEPSE_STAGING_DB:-/srv/private/staging_release.duckdb}
       NEPSE_RELEASE_EVIDENCE_DIR: ${NEPSE_RELEASE_EVIDENCE_DIR:-}
+      AGENT6_MARKET_INTELLIGENCE_DIR: ${AGENT6_MARKET_INTELLIGENCE_DIR:-}
       # NEPSE_CANONICAL_BUNDLE_ROOT/_MANIFEST/_SHA256 are intentionally NOT
       # defaulted here: canonical_runtime treats their presence as an
       # all-or-nothing pin, so empty values would disable the packaged

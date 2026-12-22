@@ -29,6 +29,9 @@
     const turn = d.turnover_coverage || {};
     const phd = d.pending_human_decisions;
     const layers = d.certification_layers || {};
+    const recommendation = d.production_recommendations ??
+      (d.production_recommendations_enabled === true ? "ENABLED" :
+        d.production_recommendations_enabled === false ? "DISABLED" : "UNKNOWN");
     const rows = [
       ["Active generation", d.active_generation],
       ["Previous generation", d.previous_generation],
@@ -57,8 +60,7 @@
         dig(dig(layers, "mandatory_certification"),
             "BLOCKED_MISSING_MANDATORY_EVIDENCE")],
       ["App ingest session", d.app_latest_ingest_session],
-      ["Production recommendations",
-        d.production_recommendations ?? d.production_recommendations_enabled],
+      ["Production recommendations", recommendation],
       ["Research only", d.research_only],
     ];
     if (d.generations && typeof d.generations === "object") {
@@ -82,7 +84,7 @@
     status.textContent =
       `Staging DB: ${fmt(d.staging_db)}` +
       (notes ? ` — ${notes}` : "") +
-      ` · production recommendations DISABLED`;
+      ` · production recommendations ${fmt(recommendation)}`;
   }
   try {
     const r = await fetch("/v1/release-status", { cache: "no-store", signal: AbortSignal.timeout(15000) });

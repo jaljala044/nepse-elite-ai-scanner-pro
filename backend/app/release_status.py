@@ -97,7 +97,13 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         "generation_updated_at": UNKNOWN,
         "imported_generations": 0,
         "generations": None,
+        # Compatibility alias: ledger coverage, never evidence of admission.
         "latest_certified_session": UNKNOWN,
+        "latest_certified_session_semantics": "legacy_coverage_not_admission",
+        "latest_ledger_session": UNKNOWN,
+        "latest_loaded_session": UNKNOWN,
+        "latest_admitted_session": UNKNOWN,
+        "latest_eligible_session": UNKNOWN,
         "certification_coverage": UNKNOWN,
         "certification": _unavailable("no_db"),
         "eligible_records": UNKNOWN,
@@ -181,8 +187,8 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             elig = counts.get("ELIGIBLE", 0)
             out["eligible_records"] = elig
             out["blocked_records"] = total - elig
-            out["certification_coverage"] = (
-                f"{total} certified rows" if total else "0")
+            # Ledger membership is not certification or owner approval.
+            out["certification_coverage"] = f"{total} certification ledger rows"
             out["certification"] = {
                 "status": "OK", "ledger": ledger,
                 "ledger_rows": total,
@@ -216,6 +222,12 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 td = _scalar(con, f'SELECT max(trade_date) FROM "{ledger}"')
                 if td is not None:
                     out["latest_certified_session"] = str(td)
+                    out["latest_ledger_session"] = str(td)
+                latest_eligible = _scalar(
+                    con, f'SELECT max(trade_date) FROM "{ledger}" '
+                         "WHERE eligible='ELIGIBLE'")
+                if latest_eligible is not None:
+                    out["latest_eligible_session"] = str(latest_eligible)
             if "ca_clearance" in cols:
                 out["ca_restrictions"] = _count(
                     con, f'SELECT count(*) FROM "{ledger}" WHERE '
@@ -228,9 +240,8 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             out["certification"] = _unavailable(
                 "no_certification_ledger_view")
 
-        # latest certified session from active ohlcv views when the
-        # ledger carries no trade_date
-        if out["latest_certified_session"] == UNKNOWN:
+        # Loaded history is independent of ledger and admitted sessions.
+        if active_views:
             best = None
             for name, info in active_views.items():
                 if not name.startswith("ohlcv_") or not info.get("table"):
@@ -248,7 +259,9 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
                 if v is not None and (best is None or str(v) > str(best)):
                     best = v
             if best is not None:
-                out["latest_certified_session"] = str(best)
+                out["latest_loaded_session"] = str(best)
+                if out["latest_certified_session"] == UNKNOWN:
+                    out["latest_certified_session"] = str(best)
 
         # turnover: sidecar + corroboration views of the active generation
         tview = next((i.get("table") for n, i in active_views.items()
@@ -282,10 +295,12 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         if held and _table_exists(con, held):
             out["restricted_records"] = _count(
                 con, f'SELECT count(*) FROM "{held}"')
+            out["restricted_records_unit"] = "held_record_rows"
         dup = _find_view(con, "duplicate_groups")
         if dup and _table_exists(con, dup):
             out["quarantined_records"] = _count(
                 con, f'SELECT count(*) FROM "{dup}"')
+            out["quarantined_records_unit"] = "duplicate_groups"
         # pending human decisions: in-bundle held queue; owner decision
         # package counts are merged in by _evidence_status below
         if out["restricted_records"] != UNKNOWN:

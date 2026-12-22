@@ -31,7 +31,7 @@ class HistoricalResearchProofTests(unittest.TestCase):
         })
         self.env.start()
         self.addCleanup(self.env.stop)
-        self.addCleanup(lambda: storage.GENERATION_DATA.pop(self.GEN, None))
+        self.addCleanup(storage._evict_generation_caches, self.GEN)
         self.client = TestClient(app)
         self.auth = {"x-nepse-proxy-secret": "s" * 40,
                      "x-nepse-subject": "qa595-reviewer"}
@@ -68,7 +68,7 @@ class HistoricalResearchProofTests(unittest.TestCase):
 
     def test_verified_active_generation_retrievable_with_pit(self):
         self.activate()
-        rows, err = historical_reader._generation_rows(
+        rows, err, _cutoff = historical_reader._generation_rows(
             "NABIL", "131", self.GEN, self.REL, "2024-12-31")
         self.assertIsNone(err, err)
         self.assertEqual(len(rows), 1)
@@ -83,6 +83,26 @@ class HistoricalResearchProofTests(unittest.TestCase):
         self.assertEqual(result["rows"][0]["close"], "105.00")
         self.assertFalse(result["certified"])
         self.assertEqual(result["admitted_records"], 0)
+
+    def test_generation_requires_identity_from_verified_master(self):
+        self.activate()
+        calendar, _master = historical_reader._verified_calendar_master()
+        with patch.object(historical_reader, "_verified_calendar_master",
+                          return_value=(calendar, {})):
+            for supplied_id in (None, "131"):
+                with self.subTest(supplied_id=supplied_id):
+                    out = historical_reader.read_daily(
+                        "NABIL", security_id=supplied_id, generation_id=self.GEN,
+                        release_id=self.REL, decision_cutoff="2024-12-31")
+                    self.assertEqual(out["status"], "UNAVAILABLE")
+                    self.assertEqual(out["reasons"], ["security_identity_unverified"])
+                    self.assertEqual(out["rows"], [])
+
+    def test_typed_generation_lookup_rejects_blank_identity(self):
+        rows, reason, cutoff = historical_reader._generation_rows(
+            "NABIL", "", self.GEN, self.REL, "2024-12-31")
+        self.assertEqual((rows, reason, cutoff),
+                         ([], "security_identity_unverified", None))
 
     def test_missing_or_tampered_receipt_refuses_history(self):
         self.activate()

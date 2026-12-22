@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const state = { portfolios: [], activeId: "", generation: 0, saving: false };
+  const state = { portfolios: [], activeId: "", generation: 0, authEpoch: 0, saving: false, pendingTrade: null };
   const money = value => window.NepsePortfolioFormat.money(value);
   const allocation = positions => window.NepsePortfolioAllocation.allocation(positions);
   const node = (tag, value, className) => {
@@ -11,6 +11,7 @@
     return el;
   };
   async function request(path, method = "GET", payload) {
+    const epoch = state.authEpoch;
     const headers = { "Accept": "application/json" };
     if (payload !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(path, {
@@ -18,7 +19,15 @@
       headers, body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(12000)
     });
-    if (response.status === 401 || response.status === 403) throw new Error("Private session unavailable. Sign in through the configured account gateway.");
+    if (epoch !== state.authEpoch) {
+      // The session changed while this request was in flight. Its payload may
+      // belong to the previous identity, so it must never reach the DOM.
+      throw new Error("Private session changed. Reload the private view.");
+    }
+    if (response.status === 401 || response.status === 403) {
+      invalidatePrivateState();
+      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
+    }
     if (!response.ok) throw new Error("Portfolio API unavailable (HTTP " + response.status + ").");
     return response.status === 204 ? null : response.json();
   }
@@ -41,6 +50,19 @@
     host.append(wrapper);
   }
   function setStatus(value) { byId("portfolio-status").textContent = value; }
+  function invalidatePrivateState() {
+    // Bump both counters so every response already in flight is discarded and
+    // any later render is dropped, then wipe whatever the DOM still shows.
+    state.authEpoch++;
+    state.generation++;
+    state.portfolios = [];
+    state.activeId = "";
+    state.pendingTrade = null;
+    renderPortfolioOptions();
+    byId("portfolio-create").hidden = true;
+    clearPortfolioView();
+    setStatus("Private session unavailable. Sign in through the configured account gateway.");
+  }
   function clearPortfolioView() {
     byId("portfolio-edit").hidden = true;
     byId("portfolio-entry").hidden = true;
@@ -73,7 +95,7 @@
       request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/notification-preferences")
     ]);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation) return false;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
     byId("portfolio-edit-name").value = detail.name || "";
     byId("portfolio-edit").hidden = false;
@@ -118,7 +140,7 @@
         ["Valuation status", String(totals.valuation_status || "UNKNOWN").replaceAll("_", " ")],
         ["Valuation coverage", String(totals.valuation_coverage ?? "0/0") +
           (totals.missing_price_count ? " (" + totals.missing_price_count + " missing)" : "")],
-        ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Number(concentration.top1_weight) * 10000)],
+        ["Top-1 cost-basis weight", concentration.top1_weight == null ? "—" : window.NepsePortfolioAllocation.percent(Math.round(Number(concentration.top1_weight) * 10000))],
         ["HHI (cost basis)", concentration.hhi == null ? "—" : String(concentration.hhi)],
         ["Concentration", String(concentration.concentration_label || "—").replaceAll("_", " ")]
       ], [], "Dashboard unavailable.");
@@ -154,12 +176,14 @@
         state.activeId = "";
         renderPortfolioOptions();
         clearPortfolioView();
+        byId("portfolio-create").hidden = false;
         setStatus("No private portfolios found for this account.");
-        return;
+        return true;
       }
       if (!state.portfolios.some(p => p.id === state.activeId)) state.activeId = state.portfolios[0].id;
       renderPortfolioOptions();
       await loadPortfolio(state.activeId, generation);
+      return generation === state.generation;
     } catch (error) {
       if (generation !== state.generation) return;
       byId("portfolio-create").hidden = true;
@@ -168,10 +192,12 @@
       renderPortfolioOptions();
       clearPortfolioView();
       setStatus(error.message || "Private portfolio unavailable.");
+      return false;
     }
   }
   async function save(operation) {
     if (state.saving) return;
+    const epoch = state.authEpoch;
     state.saving = true;
     const controls = ["portfolio-select", "portfolio-refresh", "portfolio-create", "portfolio-edit", "portfolio-transaction", "portfolio-preference", "portfolio-alert-add", "portfolio-alert-eval", "portfolio-notify"];
     const disabled = controls.flatMap(id => {
@@ -181,7 +207,8 @@
     disabled.forEach(control => { control.disabled = true; });
     try {
       await operation();
-      await refresh();
+      const refreshed = await refresh();
+      return refreshed === true && epoch === state.authEpoch;
     } catch (error) {
       await refresh();
       setStatus(error.message || "Portfolio change could not be confirmed.");
@@ -220,11 +247,18 @@
       setStatus("Enter a valid symbol, side, positive quantity, positive price, trade date and non-negative fees.");
       return;
     }
-    const idempotency_key = (globalThis.crypto && globalThis.crypto.randomUUID)
-      ? globalThis.crypto.randomUUID() : "web-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+    const portfolioId = state.activeId;
+    const trade = { symbol, side, quantity, price, fees, trade_date };
+    const signature = JSON.stringify([portfolioId, trade]);
     await save(async () => {
-      await request("/v1/portfolios/" + encodeURIComponent(state.activeId) + "/transactions",
-        "POST", { symbol, side, quantity, price, fees, trade_date, idempotency_key });
+      if (state.pendingTrade?.signature !== signature) {
+        const key = globalThis.crypto?.randomUUID
+          ? globalThis.crypto.randomUUID() : "web-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+        state.pendingTrade = { signature, key };
+      }
+      await request("/v1/portfolios/" + encodeURIComponent(portfolioId) + "/transactions",
+        "POST", { ...trade, idempotency_key: state.pendingTrade.key });
+      state.pendingTrade = null;
       byId("portfolio-tx-symbol").value = "";
       byId("portfolio-tx-quantity").value = "";
       byId("portfolio-tx-price").value = "";
@@ -292,14 +326,23 @@
   });
   byId("portfolio-alert-eval").addEventListener("click", async () => {
     if (!state.activeId || state.saving) return;
-    await save(async () => {
-      const result = await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
+    let result;
+    const saved = await save(async () => {
+      result = await request("/v1/portfolios/" + encodeURIComponent(state.activeId) +
         "/alerts/evaluate", "POST", {});
+    });
+    if (saved) {
       const triggered = (result.results || []).filter(r => r.status === "triggered");
       const unavailable = (result.results || []).filter(r => r.status === "unavailable").length;
       setStatus("Alert evaluation complete: " + triggered.length + " triggered, " +
         unavailable + " unavailable (insufficient verified evidence).");
-    });
+    }
+  });
+  // Back/forward cache and identity changes: clear private values before the
+  // page is snapshotted, and re-validate from scratch when it is restored.
+  window.addEventListener("pagehide", () => { invalidatePrivateState(); });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) { invalidatePrivateState(); refresh(); }
   });
   byId("portfolio-select").addEventListener("change", async event => {
     state.activeId = event.target.value;

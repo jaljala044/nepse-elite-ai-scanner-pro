@@ -82,6 +82,8 @@ class _FakeConnection:
         if "SELECT count(*) FROM duckdb_views()" in sql:
             name = params[0] if params else None
             return _Rows([(1 if name in {v[0] for v in self.owner.views} else 0,)])
+        if 'SELECT count(*) FROM "cert_ledger"' in sql:
+            return _Rows([(4,)])
         if 'GROUP BY eligible' in sql and 'cert_ledger' in sql:
             return _Rows([("ELIGIBLE", 1), ("BLOCKED", 3)])
         if 'DESCRIBE "cert_ledger"' in sql:

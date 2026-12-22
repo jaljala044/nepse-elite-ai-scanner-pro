@@ -560,14 +560,13 @@ def main() -> int:
         # decision cutoff. The next-session open is an execution price and
         # must never be used to construct a pre-decision target.
         entry_i = sig_idx + 1
-        sig_entry = bars[entry_i]["open"]
         # The signal-day candle closes at 16:00 UTC, after the 15:00 NPT
         # decision cutoff (09:15 UTC). Build stop support from the 15
         # completed sessions strictly before the signal day.
         stop_source_bars = bars[sig_idx - 15:sig_idx]
         sig_stop = round(min(b["low"] for b in stop_source_bars) * 0.98, 2)
         decision_dt = datetime.fromisoformat(sig_day + "T15:00:00+05:45")
-        check(f"replay_{hz}_stop_levels_pre_cutoff",
+        check(f"replay_{hz}_levels_pre_cutoff",
               len(stop_source_bars) == 15
               and all(datetime.fromisoformat(
                   b["available_at"].replace("Z", "+00:00")) <= decision_dt

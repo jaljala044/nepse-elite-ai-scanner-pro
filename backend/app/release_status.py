@@ -346,8 +346,10 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
     if cands:
         try:
             d = json.loads(cands[-1].read_text())
+            if not isinstance(d, dict):
+                raise ValueError("owner_decision_package_shape_invalid")
             dec = d.get("decisions")
-            if (not isinstance(d, dict) or not isinstance(dec, list)
+            if (not isinstance(dec, list)
                     or any(not isinstance(item, dict) for item in dec)):
                 raise ValueError("owner_decision_package_shape_invalid")
             out["sources"]["owner_decisions"] = {

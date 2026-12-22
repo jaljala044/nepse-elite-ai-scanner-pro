@@ -1380,8 +1380,8 @@ def research_readiness():
     if type(total) is not int or total < 0:
         total = None
         with_bars = None
-    history_status = db.get("history_status")
-    if history_status not in (None, "OK"):
+    db_history_status = db.get("history_status")
+    if db_history_status not in (None, "OK"):
         with_bars = None
     if (type(with_bars) is not int or candidates is None
             or not 0 <= with_bars <= candidates
@@ -1392,15 +1392,26 @@ def research_readiness():
     allowed_reasons = {"active_generation_table_missing",
                        "required_date_column_missing", "history_unavailable"}
     if history_status != "OK":
+        # Candidate reconciliation depends on the manifest. The active
+        # generation's loaded date and population come from its own query.
+        loaded_history_verified = (
+            candidates is None
+            and total is not None
+            and db.get("staging_db") == "connected"
+            and db.get("active_generation") is not None
+            and db_history_status in (None, "OK")
+            and reason is None
+        )
         reason = reason if reason in allowed_reasons else "history_unavailable"
-        db["latest_session"] = None
-        db["latest_observed_session"] = None
+        if not loaded_history_verified:
+            db["latest_session"] = None
+            db["latest_observed_session"] = None
+            total = None
         db["latest_eligible_session"] = None
         db["symbols_with_price_history"] = None
         db["candidate_symbols_with_price_history"] = None
         db["eligible_candidate_symbols_with_price_history"] = None
         eligible_with_bars = None
-        total = None
     else:
         reason = None
     db["history_status"] = history_status

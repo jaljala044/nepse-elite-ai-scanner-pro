@@ -84,6 +84,26 @@ class HistoricalResearchProofTests(unittest.TestCase):
         self.assertFalse(result["certified"])
         self.assertEqual(result["admitted_records"], 0)
 
+    def test_generation_requires_identity_from_verified_master(self):
+        self.activate()
+        calendar, _master = historical_reader._verified_calendar_master()
+        with patch.object(historical_reader, "_verified_calendar_master",
+                          return_value=(calendar, {})):
+            for supplied_id in (None, "131"):
+                with self.subTest(supplied_id=supplied_id):
+                    out = historical_reader.read_daily(
+                        "NABIL", security_id=supplied_id, generation_id=self.GEN,
+                        release_id=self.REL, decision_cutoff="2024-12-31")
+                    self.assertEqual(out["status"], "UNAVAILABLE")
+                    self.assertEqual(out["reasons"], ["security_identity_unverified"])
+                    self.assertEqual(out["rows"], [])
+
+    def test_typed_generation_lookup_rejects_blank_identity(self):
+        rows, reason, cutoff = historical_reader._generation_rows(
+            "NABIL", "", self.GEN, self.REL, "2024-12-31")
+        self.assertEqual((rows, reason, cutoff),
+                         ([], "security_identity_unverified", None))
+
     def test_missing_or_tampered_receipt_refuses_history(self):
         self.activate()
         with connect() as con:

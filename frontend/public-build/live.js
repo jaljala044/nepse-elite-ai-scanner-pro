@@ -267,7 +267,7 @@
       const v = d.validation || {};
       let html = `<p><strong>${esc(d.symbol)}</strong> · session ${esc(d.session)} · ` +
         `${fmt(st.qty, 0)} shares · ${fmt(st.amount, 0)} Rs · ${fmt(st.trades, 0)} trades · provisional` +
-        (v.rejected ? ` · <span class="live-stale">${v.rejected} rows rejected by validation</span>` : "") + `</p>`;
+        (v.total ? ` · <span class="live-stale">${v.total} rows rejected by validation</span>` : "") + `</p>`;
       if (d.top_buyers?.length) html += "<h4>Top buyers (broker channels — not ownership)</h4><table class='live-table'><tbody>" +
         d.top_buyers.slice(0, 8).map(b => `<tr><td>${esc(b.name)}</td><td>${fmt(b.qty, 0)}</td></tr>`).join("") + "</tbody></table>";
       if (d.top_sellers?.length) html += "<h4>Top sellers</h4><table class='live-table'><tbody>" +
@@ -277,7 +277,7 @@
         "</tbody></table></div>" + (d.transactions_truncated ? "<p><small>Showing first 2000 of " + fmt(st.trades, 0) + " trades.</small></p>" : "");
       host.innerHTML = html;
       if (status) status.textContent = `${st.trades} contracts · session ${d.session}` +
-        (v.rejected ? ` · ${v.rejected} rejected` : "");
+        (v.total ? ` · ${v.total} rejected` : "");
     } catch (e) {
       if (current !== floorsheetGeneration) return;
       host.innerHTML = "";

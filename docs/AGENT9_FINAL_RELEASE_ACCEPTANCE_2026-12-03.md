@@ -51,8 +51,10 @@ Consumer commit: this branch's HEAD at execution time (see git log).
 Reproduce:
 
 ```
-cd /private/tmp/agent9-wt
-/private/tmp/nepse-venv/bin/python scripts/release_rehearsal.py --out deploy/staging/evidence/agent9_release_rehearsal_synthetic.json
+cd /path/to/nepse-elite-ai-scanner-pro
+python3 scripts/release_rehearsal.py \
+  --producer-root /path/to/Nepse-master-data \
+  --out deploy/staging/evidence/agent9_release_rehearsal_synthetic.json
 ```
 
 ## TASK 03 — Independent acceptance support (Agent 11, D21–D77)
@@ -63,8 +65,7 @@ cd /private/tmp/agent9-wt
   (uv-compiled; includes `nepse-shared-validation` pinned to the CI commit
   `edbdfcff33afe0b6711639a0a56cbce0d32ea9fb`).
 - Backend: `cd backend && uv pip install -r requirements-lock.txt && uvicorn app.main:app`
-- Frontend: `cd frontend && npm ci && npm run dev` (static shell; Playwright spec
-  drives it against staging in CI).
+- Frontend: use the supported container build, `docker build -f Dockerfile.research -t nepse-staging:local .`. The Dockerfile installs the pinned Node runtime dependencies, runs `npm run check` and `npm run build`, and serves the generated `public-build` through the backend at `/terminal`. There is no `npm run dev` script or committed npm lockfile; do not use `npm ci`/a nonexistent dev script.
 - Full suite: `python -m unittest discover` (2526 tests on this branch).
 
 ### Browser acceptance (3 viewports)

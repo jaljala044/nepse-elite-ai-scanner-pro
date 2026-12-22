@@ -12,14 +12,21 @@
   const symInput = el("financial-symbol");
   const runBtn = el("financial-run");
   if (!host || !status) return;
+  let loadGeneration = 0;
 
   const esc = (s) => String(s ?? "");
+  const count = v => Number.isSafeInteger(v) && v >= 0 ? v : null;
   const fmtNum = (v) => {
     if (v === null || v === undefined) return null;
-    if (typeof v === "number") {
-      return Math.abs(v) >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(v);
+    const raw = v && typeof v === "object" && Object.hasOwn(v, "value") ? v.value : v;
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === "number" || (typeof raw === "string" &&
+        /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw.trim()))) {
+      const n = Number(raw);
+      if (!Number.isFinite(n)) return null;
+      return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(raw);
     }
-    return String(v);
+    return String(raw);
   };
   const UNK = (v) => v === undefined || v === null || v === "" || v === "UNKNOWN" || v === "UNAVAILABLE" ||
     (typeof v === "object" && v !== null && v.status === "UNAVAILABLE");
@@ -40,12 +47,14 @@
     for (const name of [...names].sort()) {
       const dt = document.createElement("dt");
       const pretty = String(name).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-      const unit = /(^| )(eps|earning per share|book value|revenue|income|profit|debt|asset|equity|cash|reserve)/i.test(name) ? " (NPR)"
-        : /ratio|pe|pb|roe|margin|growth|yield|percent/i.test(name) ? (/%|percent/i.test(name) ? " (%)" : " (x)") : "";
-      dt.textContent = pretty + unit + (kind && kind[name] ? ` (${kind[name]})` : "");
+      dt.textContent = pretty + (kind && kind[name] ? ` (${kind[name]})` : "");
       const dd = document.createElement("dd");
       if (metrics && metrics[name] !== undefined && metrics[name] !== null) {
-        dd.textContent = fmtNum(metrics[name]);
+        const metric = metrics[name];
+        const value = fmtNum(metric);
+        const unit = metric && typeof metric === "object" && typeof metric.unit === "string" && metric.unit.trim()
+          ? " " + metric.unit.trim() : "";
+        dd.textContent = value === null ? "unavailable" : value + unit;
       } else {
         dd.textContent = `unavailable: ${fmt(unavailable ? unavailable[name] : "no_value")}`;
         dd.className = "unavailable";
@@ -66,14 +75,18 @@
   }
 
   async function load() {
+    const generation = ++loadGeneration;
     const sym = (symInput && symInput.value || "").trim().toUpperCase();
+    host.replaceChildren();
     if (!sym) { status.textContent = "Enter a symbol (e.g. EBL)."; return; }
     status.textContent = `Loading ${sym}…`;
     try {
-      const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
+      const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(15000) });
+      if (r.status === 401) throw new Error("AUTHENTICATION REQUIRED — sign in through the trusted same-origin proxy session.");
+      if (r.status === 403) throw new Error("ACCESS DENIED — the authenticated session cannot view financial evidence.");
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
-      host.replaceChildren();
+      if (generation !== loadGeneration) return;
 
       const banner = document.createElement("p");
       banner.textContent = `RESEARCH ONLY · production_eligible=${d.production_eligible} · action=${d.action || "RESEARCH_REVIEW_ONLY"}`;
@@ -92,11 +105,19 @@
       if (f.status === "OK") {
         host.append(metricTable(`Statement metrics — ${f.reporting_period_label || f.reporting_period || ""}`, f.metrics, {}, null));
         host.append(kvTable([
+          ["Reporting period", f.reporting_period_label || f.reporting_period],
+          ["Metric unit mapping", f.unit],
+          ["Unit mapping status", f.unit_status],
+          ["Unverified unit hint (not applied)", f.unit_hint],
+          ["Unit normalization factor (not applied)", f.unit_normalization_factor],
+          ["Figures basis", f.figures_basis],
           ["Sector", f.sector], ["Company", f.company_name],
           ["Published dates", Array.isArray(f.published_dates) ? `${f.published_dates.length} dates, latest ${f.published_dates[f.published_dates.length - 1] || "—"}` : f.published_dates],
           ["Fetched at (acquisition)", f.fetched_at],
           ["Available at", f.available_at],
           ["Source sha256", f.source_sha256],
+          ["Source payload sha256", f.source_payload_sha256],
+          ["Fetch id", f.fetch_id],
           ["Parser", f.parser_version], ["Finality", f.finality_status],
           ["Validation", f.source_validation_status], ["Coverage", f.coverage],
         ]));
@@ -118,8 +139,13 @@
           ["Coverage", v.completeness && v.completeness.coverage],
           ["Partial", v.completeness && v.completeness.partial],
           ["Published at", v.timestamps && v.timestamps.published_at],
-          ["Acquired at", v.timestamps && v.timestamps.acquired_at],
+          ["Record available at (acquired)", v.timestamps && v.timestamps.acquired_at],
           ["Decision at", v.timestamps && v.timestamps.decision_at],
+          ["Price source sha256", v.inputs && v.inputs.price_source_sha256],
+          ["Trust tier", v.trust_tier],
+          ["Fetch id", v.fetch_id],
+          ["Parser", v.parser_version],
+          ["Finality", v.finality_status],
           ["Authentication", v.authentication && v.authentication.binding ? `authenticated=${v.authentication.binding.authenticated} checks=${v.authentication.binding.checks_performed}` : "unavailable"],
         ]));
       } else {
@@ -128,13 +154,14 @@
 
       const q = d.quarantine || {};
       host.append(kvTable([
-        ["Quarantined metrics (this symbol)", q.quarantined_metrics],
-        ["Prior-period conflicts (this symbol)", q.prior_conflicts],
-        ["Dataset quarantined total", q.dataset ? q.dataset.quarantined_metrics_total : "unavailable"],
-        ["Dataset prior conflicts total", q.dataset ? q.dataset.prior_conflicts_total : "unavailable"],
+        ["Quarantined metrics (this symbol)", count(q.quarantined_metrics)],
+        ["Prior-period conflicts (this symbol)", count(q.prior_conflicts)],
+        ["Dataset quarantined total", count(q.dataset?.quarantined_metrics_total)],
+        ["Dataset prior conflicts total", count(q.dataset?.prior_conflicts_total)],
       ]));
       status.textContent = `Loaded ${sym} — research-only; unavailable values show reasons, quarantined evidence is never verified.`;
     } catch (e) {
+      if (generation !== loadGeneration) return;
       status.textContent = `UNKNOWN — financial overview unavailable (${e.message}).`;
       host.replaceChildren();
     }
@@ -145,7 +172,7 @@
 
   // populate symbol dropdown from /v1/research/financial-symbols
   try {
-    const r = await fetch("/v1/research/financial-symbols", { cache: "no-store", signal: AbortSignal.timeout(15000) });
+    const r = await fetch("/v1/research/financial-symbols", { cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout(15000) });
     if (r.ok) {
       const d = await r.json();
       const list = el("financial-symbol-list");
@@ -195,8 +222,8 @@
         const rows = d.symbols.slice(0, 300).map(s => ({
           symbol: s.symbol || "",
           review_status: s.review_status || "none",
-          quarantined_metrics: s.quarantined_metrics ?? 0,
-          prior_conflicts: s.prior_conflicts ?? 0
+          quarantined_metrics: count(s.quarantined_metrics),
+          prior_conflicts: count(s.prior_conflicts)
         }));
         let sortKey = "symbol", sortDir = 1;
         const render = () => {
@@ -205,6 +232,7 @@
             .filter(r => !q || r.symbol.includes(q) || String(r.review_status).toUpperCase().includes(q))
             .sort((a, b) => {
               const av = a[sortKey], bv = b[sortKey];
+              if (av === null || bv === null) return av === bv ? 0 : av === null ? 1 : -1;
               const c = typeof av === "number" ? av - bv : String(av).localeCompare(String(bv));
               return c * sortDir;
             });
@@ -217,13 +245,13 @@
             btn.type = "button";
             btn.className = "financial-symbol-link";
             btn.textContent = r.symbol;
-            btn.title = `review=${r.review_status} quarantined=${r.quarantined_metrics} prior_conflicts=${r.prior_conflicts}`;
+            btn.title = `review=${r.review_status} quarantined=${fmt(r.quarantined_metrics)} prior_conflicts=${fmt(r.prior_conflicts)}`;
             btn.addEventListener("click", () => { if (symInput) symInput.value = r.symbol; load(); });
             tdSym.append(btn);
             tr.append(tdSym);
             for (const key of ["review_status", "quarantined_metrics", "prior_conflicts"]) {
               const td = document.createElement("td");
-              td.textContent = r[key];
+              td.textContent = fmt(r[key]);
               if (key !== "review_status") td.className = "num";
               tr.append(td);
             }

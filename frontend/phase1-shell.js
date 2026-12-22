@@ -61,7 +61,7 @@
           fragment.append(opt);
         }
         options.replaceChildren(fragment);
-        message(`${universe.size} candidate symbols (${symbols.size} with verified price history) loaded from the research API.`);
+        message(`${universe.size} candidate symbols (${symbols.size} with loaded price history) returned by the research API.`);
         return;
       }
       const response = await fetch("/v1/symbols", {cache:"no-store", signal:AbortSignal.timeout(10000)});

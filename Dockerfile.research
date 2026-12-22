@@ -9,7 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./backend/app
 COPY data/reference ./data/reference
 COPY --from=frontend /build/public-build ./public-build
-RUN mkdir -p /srv/private && chown -R 10001:10001 /srv/private
+RUN mkdir -p /srv/private && chown -R 10001:10001 /srv/private && chmod 0700 /srv/private
 USER 10001:10001
 ENV PYTHONPATH=/srv/backend NEPSE_PUBLIC_FRONTEND=/srv/public-build NEPSE_API_DATABASE=/srv/private/market.duckdb NEPSE_PRIVATE_DB=/srv/private/accounts.sqlite3 NEPSE_DEPLOYMENT_MODE=private
 EXPOSE 8000

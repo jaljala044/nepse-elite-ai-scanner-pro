@@ -144,7 +144,8 @@ def main() -> int:
     env["NEPSE_PRIVATE_DB"] = str(tmp / "private.sqlite3")
     env["NEPSE_PROXY_SECRET"] = SECRET
     env["NEPSE_UNIFIED_RESEARCH_DIR"] = str(tmp / "no-such-dir")
-    env.pop("NEPSE_DEPLOYMENT_MODE", None)
+    env["NEPSE_DEPLOYMENT_MODE"] = "private"
+    env["NEPSE_ADMIN_SUBJECTS"] = "agent9-verify"
 
     proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",
@@ -155,7 +156,7 @@ def main() -> int:
     try:
         for _ in range(120):
             try:
-                s, raw = req(base, "GET", "/v1/symbols", timeout=2)
+                s, raw = req(base, "GET", "/v1/symbols", headers=AUTH, timeout=2)
                 if s == 200 and b'"symbols"' in raw:
                     break
             except Exception:
@@ -167,8 +168,10 @@ def main() -> int:
 
         results = {}
 
-        def probe(name, method, path, body=None, headers=None, expect=None):
-            s, raw = req(base, method, path, body, headers)
+        def probe(name, method, path, body=None, headers=None, expect=None,
+                  *, authenticated=True, expect_http=None):
+            request_headers = {**(AUTH if authenticated else {}), **(headers or {})}
+            s, raw = req(base, method, path, body, request_headers)
             c = classify(s, raw)
             c["http"] = s
             try:
@@ -184,6 +187,8 @@ def main() -> int:
             results[name] = c
             if expect and c["verdict"] != expect:
                 c["expectation_failed"] = f"expected {expect}"
+            if expect_http is not None and s != expect_http:
+                c["expectation_failed"] = f"expected HTTP {expect_http}, got {s}"
             return c
 
         # --- seed real data through the real ingest path (multipart upload) ---
@@ -191,7 +196,7 @@ def main() -> int:
         csv_text += gen_bars("SYNB")[len("symbol,date,open,high,low,close,volume\n"):]
         body, ctype = multipart({}, "file", "agent9_verify.csv", csv_text.encode())
         s, raw = req(base, "POST", "/v1/ingest/csv", raw_body=body, content_type=ctype,
-                     headers={"x-source-label": "agent9-dfv-synthetic"})
+                     headers={**AUTH, "x-source-label": "agent9-dfv-synthetic"})
         ingest = classify(s, raw)
         results["ingest_csv"] = {**ingest, "http": s}
         n_bars = 60
@@ -223,7 +228,8 @@ def main() -> int:
         probe("backtest_dashboard", "POST", "/v1/research/backtest-dashboard", {})
         probe("signal_freeze", "POST", "/v1/research/signal-freeze", {})
         probe("portfolio_watchlist_auth", "GET", "/v1/account/watchlist", headers=AUTH)
-        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist")
+        probe("portfolio_watchlist_noauth", "GET", "/v1/account/watchlist",
+              authenticated=False, expect_http=401)
         probe("portfolio_list_auth", "GET", "/v1/portfolios", headers=AUTH)
         probe("portfolio_create_auth", "POST", "/v1/portfolios",
               {"name": "agent9-verify"}, headers=AUTH)

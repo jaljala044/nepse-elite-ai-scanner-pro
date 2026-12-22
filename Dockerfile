@@ -12,7 +12,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY data/reference/ /app/data/reference/
 
-RUN mkdir -p /var/lib/nepse
+RUN groupadd --system --gid 10001 nepse \
+ && useradd --system --uid 10001 --gid nepse --home-dir /nonexistent --shell /usr/sbin/nologin nepse \
+ && install -d --owner nepse --group nepse --mode 0700 /var/lib/nepse
+
+USER 10001:10001
 
 EXPOSE 8000
 

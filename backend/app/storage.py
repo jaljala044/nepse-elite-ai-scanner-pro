@@ -55,6 +55,7 @@ def store_rows(csv_text: str, source: str) -> dict:
     record = {"source": source, "rows_accepted": len(seen),
               "symbols": sorted(parsed),
               "latest_session": str(max((d for _, d in seen), default="")),
+              "captured_at": persisted["captured_at"],
               "batch_id": persisted["batch_id"]}
     IMPORTS.append(record)
     return record
@@ -65,6 +66,16 @@ def snapshot():
 
 def _ensure_generation_tables(con) -> None:
     """Idempotently create generation lifecycle and typed schema tables."""
+    # Separate atomic activation receipt avoids fabricating a cutoff for
+    # legacy activated generations whose in-memory PIT boundary was lost.
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_activation_cutoff (
+            generation_id VARCHAR PRIMARY KEY,
+            release_id VARCHAR NOT NULL,
+            decision_cutoff_utc TIMESTAMPTZ,
+            activated_at_utc TIMESTAMPTZ NOT NULL
+        )
+    """)
     con.execute("""
         CREATE TABLE IF NOT EXISTS generation_imports (
         batch_id VARCHAR PRIMARY KEY,
@@ -74,6 +85,18 @@ def _ensure_generation_tables(con) -> None:
         imported_at TIMESTAMPTZ NOT NULL,
         payload_hash VARCHAR NOT NULL,
         schema_version VARCHAR NOT NULL
+        )
+    """)
+
+    con.execute("""
+        CREATE TABLE IF NOT EXISTS gen_import_verification (
+        generation_id VARCHAR PRIMARY KEY,
+        release_id VARCHAR NOT NULL,
+        bundle_id VARCHAR NOT NULL,
+        source_dataset_sha256 VARCHAR NOT NULL,
+        typed_rows_sha256 VARCHAR NOT NULL,
+        records_count BIGINT NOT NULL,
+        verified_at TIMESTAMPTZ NOT NULL
         )
     """)
 
@@ -251,6 +274,73 @@ def _ensure_generation_tables(con) -> None:
     """)
 
 
+def _verified_typed_rows(con, generation_id: str, bundle_id: str,
+                         source_digest: str, expected=None) -> tuple[int, str]:
+    """Bounded-memory, ordered digest over actual DuckDB typed rows.
+
+    Provenance, eligibility and restriction flags are rechecked on every
+    invocation. The digest authenticates the *typed database representation*;
+    it is independent of the separately authenticated source dataset SHA-256.
+    """
+    import hashlib
+    import json
+    from datetime import timezone
+
+    digest = hashlib.sha256()
+    count = 0
+    missing = object()
+    cursor = con.execute("""
+        SELECT security_id, trading_date, open, high, low, close, volume,
+               adjusted_close, turnover, trades_count, schema_version,
+               created_at_utc, source_provenance, eligibility_status,
+               restriction_flags
+        FROM gen_historical_ohlcv WHERE generation_id = ?
+        ORDER BY security_id, trading_date
+    """, [generation_id])
+    while True:
+        chunk = cursor.fetchmany(1024)
+        if not chunk:
+            break
+        for (sid, day, o, h, low, close, volume, adj_close, turnover,
+             trades_count, schema_version, created_at, raw, eligibility,
+             flags) in chunk:
+            provenance = json.loads(raw)
+            parsed_flags = json.loads(flags) if flags is not None else None
+            if (not isinstance(provenance, dict)
+                    or provenance.get("bundle_id") != bundle_id
+                    or provenance.get("dataset_sha256") != source_digest
+                    or eligibility != "ELIGIBLE" or parsed_flags != []):
+                raise ValueError("typed provenance mismatch")
+            if expected is not None:
+                stored = (o, h, low, close, volume,
+                          provenance.get("producer_security_id"),
+                          provenance.get("evidence_id"),
+                          provenance.get("available_at"))
+                wanted = expected.pop((sid, day), missing)
+                if wanted is missing or wanted != stored:
+                    raise ValueError("typed readback mismatch")
+            canonical = json.dumps([
+                sid, str(day), str(o), str(h), str(low), str(close),
+                int(volume),
+                str(adj_close) if adj_close is not None else None,
+                str(turnover) if turnover is not None else None,
+                int(trades_count) if trades_count is not None else None,
+                schema_version,
+                (created_at.astimezone(timezone.utc).isoformat()
+                 if hasattr(created_at, "astimezone")
+                 and created_at.tzinfo is not None
+                 else created_at.isoformat()
+                 if hasattr(created_at, "isoformat")
+                 else str(created_at)),
+                provenance, eligibility, parsed_flags,
+            ], sort_keys=True, separators=(",", ":"))
+            digest.update(canonical.encode("utf-8") + b"\\n")
+            count += 1
+    if expected is not None and expected:
+        raise ValueError("typed readback missing expected rows")
+    return count, digest.hexdigest()
+
+
 def persist_generation(result: dict) -> dict:
     """Persist a LOADED certified-bars result into typed generation tables.
 
@@ -265,20 +355,73 @@ def persist_generation(result: dict) -> dict:
     from .database import connect
     import hashlib
     import json
-    from datetime import datetime, timezone
+    from datetime import datetime, timezone, date
+    from decimal import Decimal, InvalidOperation
 
+    if not isinstance(result, dict):
+        return {"status": "rejected", "reasons": ["invalid_loader_result"]}
     bars = result.get("bars") if result.get("status") == "LOADED" else []
     verdict = result.get("verdict") or {}
-    release_id = verdict.get("release_id") or result.get("release_id") or "unknown"
-    generation_id = verdict.get("generation_id") or result.get("generation_id") or "unknown"
+    if not isinstance(verdict, dict):
+        return {"status": "rejected", "reasons": ["invalid_verdict"]}
+    release_id = verdict.get("release_id")
+    generation_id = verdict.get("generation_id")
     bundle_id = result.get("bundle_id") or verdict.get("bundle_id")
     dataset_sha256 = result.get("dataset_sha256")
+
+    if result.get("status") != "LOADED" or not bars:
+        return {"status": "rejected", "reasons": ["no_loaded_bars"]}
+    if not all(isinstance(v, str) and v.strip() and v != "unknown"
+               for v in (release_id, generation_id, bundle_id)):
+        return {"status": "rejected", "reasons": ["missing_import_identity"]}
+    if not isinstance(dataset_sha256, str) or len(dataset_sha256) != 64 or any(c not in "0123456789abcdef" for c in dataset_sha256):
+        return {"status": "rejected", "reasons": ["invalid_source_digest"]}
+    if not isinstance(bars, list):
+        return {"status": "rejected", "reasons": ["invalid_bars"]}
+    expected = {}
+    try:
+        for b in bars:
+            sid = str(b.get("security_id") or "").strip()
+            sym = str(b.get("symbol") or "").strip().upper()
+            if not sym or not sid:
+                raise ValueError("missing symbol or security identity")
+            key = (f"NEPSE:{sym}:{sid}",
+                   date.fromisoformat(str(b["date"])))
+            prices = tuple(Decimal(str(b[k])) for k in ("open", "high", "low", "close"))
+            volume = Decimal(str(b["volume"]))
+            if (key in expected or any(not v.is_finite() or v != v.quantize(Decimal("0.01")) for v in prices)
+                    or not volume.is_finite() or volume != int(volume) or volume < 0):
+                raise ValueError("duplicate or unrepresentable bar")
+            expected[key] = (*prices, int(volume), sid, b.get("evidence_id"), b.get("available_at"))
+    except (ValueError, TypeError, KeyError, InvalidOperation, OverflowError):
+        return {"status": "rejected", "reasons": ["invalid_or_duplicate_typed_bar"]}
+
+    def verify_readback(con):
+        expected_count = len(expected)
+        count, digest = _verified_typed_rows(
+            con, generation_id, bundle_id, dataset_sha256, expected)
+        if count != expected_count:
+            raise ValueError("typed row count mismatch")
+        state = con.execute(
+            "SELECT release_id, record_count FROM generation_state WHERE generation_id = ?",
+            [generation_id]).fetchone()
+        if state != (release_id, count):
+            raise ValueError("generation state readback mismatch")
+        return count, digest
 
     now = datetime.now(timezone.utc)
     payload_hash = hashlib.sha256(
         json.dumps(bars, sort_keys=True).encode()).hexdigest()
 
-    con = connect()
+    # Serialize imports per generation: two concurrent persists of the
+    # same generation_id must not both pass the prior-import check.
+    op_lock = _generation_operation_lock(generation_id)
+    op_lock.acquire()
+    try:
+        con = connect()
+    except Exception:
+        op_lock.release()
+        raise
     try:
         _ensure_generation_tables(con)
 
@@ -289,15 +432,42 @@ def persist_generation(result: dict) -> dict:
         # Idempotence: same generation + same payload -> no-op; different
         # payload for an imported generation -> reject (fail closed).
         prior = con.execute("""
-            SELECT batch_id, payload_hash FROM generation_imports
+            SELECT batch_id, payload_hash, release_id, records_count FROM generation_imports
             WHERE generation_id = ? LIMIT 1
         """, [generation_id]).fetchone()
         if prior is not None:
-            if prior[1] == payload_hash:
+            if prior[1] == payload_hash and prior[2] == release_id and prior[3] == len(expected):
+                proof = con.execute("""
+                    SELECT release_id, bundle_id, source_dataset_sha256,
+                           typed_rows_sha256, records_count
+                    FROM gen_import_verification WHERE generation_id = ?
+                """, [generation_id]).fetchone()
+                if proof is None:
+                    return {"status": "rejected",
+                            "reasons": ["legacy_generation_requires_reconciliation"]}
+                try:
+                    count, typed_sha = verify_readback(con)
+                except (ValueError, TypeError, KeyError):
+                    return {"status": "rejected", "reasons": ["typed_readback_mismatch"]}
+                if proof != (release_id, bundle_id, dataset_sha256,
+                             typed_sha, count):
+                    return {"status": "rejected",
+                            "reasons": ["typed_verification_receipt_mismatch"]}
                 return {"status": "already_imported", "idempotent": True,
                         "batch_id": prior[0], "release_id": release_id,
                         "generation_id": generation_id,
-                        "records_count": len(bars)}
+                        "records_count": count, "bundle_id": bundle_id,
+                        "typed_readback_verified": True,
+                        "readback_release_id": release_id,
+                        "readback_generation_id": generation_id,
+                        "readback_bundle_id": bundle_id,
+                        "readback_count": count,
+                        "readback_typed_sha256": typed_sha,
+                        # The digest is the verified *source dataset* SHA-256
+                        # read from typed-row provenance, not a claim that
+                        # storage recomputed a canonical typed-row hash.
+                        "readback_payload_sha256": dataset_sha256,
+                        "readback_source_dataset_sha256": dataset_sha256}
             return {"status": "rejected",
                     "reasons": ["generation_payload_conflict"]}
 
@@ -324,10 +494,9 @@ def persist_generation(result: dict) -> dict:
             for b in bars:
                 sid = str(b.get("security_id") or "").strip()
                 sym = str(b.get("symbol") or "").strip().upper()
-                security_id = (f"NEPSE:{sym}:{sid}" if sid
-                               else f"NEPSE:{sym}")
+                security_id = f"NEPSE:{sym}:{sid}"
                 provenance = dict(provenance_base)
-                provenance["producer_security_id"] = sid or None
+                provenance["producer_security_id"] = sid
                 provenance["evidence_id"] = b.get("evidence_id")
                 provenance["available_at"] = b.get("available_at")
                 cur = con.execute("""
@@ -337,14 +506,13 @@ def persist_generation(result: dict) -> dict:
                         source_provenance, created_at_utc,
                         eligibility_status, restriction_flags)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT (security_id, trading_date, generation_id)
-                    DO NOTHING
+
                 """, [security_id, b["date"], b["open"], b["high"],
                       b["low"], b["close"], int(b["volume"]),
                       generation_id, "1.0.0",
                       json.dumps(provenance, sort_keys=True), now,
                       "ELIGIBLE", json.dumps([])])
-                inserted += cur.rowcount if cur.rowcount else 0
+                inserted += 1
 
             # Import audit record (admitted_records stays 0: research only)
             con.execute("""
@@ -376,6 +544,15 @@ def persist_generation(result: dict) -> dict:
             """, [generation_id, release_id,
                   len(result.get("symbols") or []), len(bars), now])
 
+            inserted, typed_sha = verify_readback(con)
+            con.execute("""
+                INSERT INTO gen_import_verification
+                    (generation_id, release_id, bundle_id,
+                     source_dataset_sha256, typed_rows_sha256,
+                     records_count, verified_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, [generation_id, release_id, bundle_id, dataset_sha256,
+                  typed_sha, inserted, now])
             con.execute("COMMIT")
         except Exception:
             con.execute("ROLLBACK")
@@ -383,7 +560,15 @@ def persist_generation(result: dict) -> dict:
 
         return {"status": "imported", "batch_id": batch_id,
                 "release_id": release_id, "generation_id": generation_id,
-                "bundle_id": bundle_id, "records_count": len(bars),
+                "bundle_id": bundle_id, "records_count": inserted,
+                "typed_readback_verified": True,
+                        "readback_release_id": release_id,
+                        "readback_generation_id": generation_id,
+                        "readback_bundle_id": bundle_id,
+                        "readback_count": inserted,
+                        "readback_typed_sha256": typed_sha,
+                        "readback_payload_sha256": dataset_sha256,
+                        "readback_source_dataset_sha256": dataset_sha256,
                 "rows_inserted": inserted,
                 "symbols": len(result.get("symbols") or []),
                 "quarantined_rows": result.get("quarantined_rows", 0),
@@ -392,6 +577,7 @@ def persist_generation(result: dict) -> dict:
                 "production_promotion_allowed": False}
     finally:
         con.close()
+        op_lock.release()
 
 
 def generation_summary() -> dict:
@@ -457,11 +643,31 @@ def generation_summary() -> dict:
 # Generation-scoped research data (persistent in DuckDB, loaded on demand)
 # GENERATION_DATA is now a cache; source of truth is gen_historical_ohlcv table
 GENERATION_DATA = {}  # generation_id -> {symbol -> [rows]} (cache)
+# Per-symbol lazy cache for symbol-scoped reads; avoids materializing the
+# whole generation (hundreds of MB at staging scale) for single-symbol reads.
+GENERATION_SYMBOL_DATA = {}  # (generation_id, symbol) -> [rows]
+# generation_id -> (release_id, receipt_digest, receipt_count, fingerprint)
+# A verified content fingerprint is only a change detector: any mismatch
+# forces a full _verified_typed_rows digest re-verification on disk.
+GENERATION_VERIFIED = {}
 
 # Thread-safe locks for concurrent generation operations
 import threading
 _GENERATION_LOCK = threading.Lock()
-_GENERATION_ACTIVATION_LOCK = threading.Lock()
+_GENERATION_ACTIVATION_LOCK = threading.Lock()  # compatibility; no long scans hold it
+_GENERATION_OPERATION_LOCKS = {}
+
+
+def _generation_operation_lock(generation_id: str):
+    """Serialize reads, activations and rollbacks for one generation only.
+
+    The global mutex protects creation of a lock object, not DuckDB digest
+    scans. Independent generations therefore cannot stall each other merely
+    because a different generation is verifying millions of typed rows.
+    """
+    with _GENERATION_LOCK:
+        return _GENERATION_OPERATION_LOCKS.setdefault(generation_id,
+                                                      threading.RLock())
 
 
 def _cutoff_day(decision_cutoff):
@@ -480,33 +686,69 @@ def _cutoff_day(decision_cutoff):
         return None, "invalid_decision_cutoff"
     if dt.tzinfo is None:
         return None, "decision_cutoff_naive"
-    return dt.date().isoformat(), None
+    from datetime import timezone
+    return dt.astimezone(timezone.utc).date().isoformat(), None
+
+
+def _pit_available_at(provenance_raw, cutoff_at):
+    """True when the row's source-qualified availability is on/before the
+    mandatory activation cutoff. Missing, malformed or post-cutoff
+    availability is withheld (fail closed)."""
+    import json
+    from datetime import datetime, timezone
+    if cutoff_at is None:
+        return True
+    try:
+        provenance = json.loads(provenance_raw) \
+            if isinstance(provenance_raw, str) else provenance_raw
+        stamp = provenance.get("available_at") if isinstance(
+            provenance, dict) else None
+        if stamp is None:
+            return False
+        avail = datetime.fromisoformat(str(stamp).replace("Z", "+00:00"))
+        if avail.tzinfo is None:
+            return False
+        return avail.astimezone(timezone.utc) <= cutoff_at
+    except (ValueError, TypeError, AttributeError):
+        return False
 
 
 def _load_generation_from_db(generation_id: str,
-                             cutoff_day: str | None = None) -> dict:
+                             cutoff_at=None, con=None) -> dict:
     """Load generation data from DuckDB into cache.
 
-    When ``cutoff_day`` is given, rows dated after it are withheld
-    (PIT enforcement at the cache boundary)."""
+    When ``cutoff_at`` (a timezone-aware UTC instant) is given, rows dated
+    after its UTC day OR whose provenance ``available_at`` is missing,
+    malformed or later than the cutoff are withheld (PIT enforcement at
+    the cache boundary). Pass ``con`` to read inside the caller's
+    transaction so the rows match the verified snapshot (T14).
+    """
     from .database import connect
-    con = connect()
+    from datetime import timezone
+    own = con is None
+    if own:
+        con = connect()
     try:
+        cutoff_day = (cutoff_at.astimezone(timezone.utc).date().isoformat()
+                      if cutoff_at is not None else None)
         rows = con.execute("""
-            SELECT security_id, trading_date, open, high, low, close, volume
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance
             FROM gen_historical_ohlcv
             WHERE generation_id = ?
             ORDER BY security_id, trading_date
         """, [generation_id]).fetchall()
 
         withheld = 0
-        if cutoff_day is not None:
-            kept = [r for r in rows if str(r[1])[:10] <= cutoff_day]
-            withheld = len(rows) - len(kept)
-            rows = kept
-
         parsed = {}
-        for security_id, d, o, h, l, c, v in rows:
+        for security_id, d, o, h, l, c, v, prov_raw in rows:
+            if cutoff_day is not None and str(d)[:10] > cutoff_day:
+                withheld += 1
+                continue
+            if cutoff_at is not None and not _pit_available_at(
+                    prov_raw, cutoff_at):
+                withheld += 1
+                continue
             parts = str(security_id).split(":")
             if len(parts) >= 2 and parts[0].upper() == "NEPSE":
                 symbol = parts[1].upper()
@@ -519,7 +761,208 @@ def _load_generation_from_db(generation_id: str,
             })
         return {"data": parsed, "pit_withheld_rows": withheld}
     finally:
-        con.close()
+        if own:
+            con.close()
+
+
+# SQL mirror of the security_id -> symbol derivation in
+# _load_generation_from_db: "NEPSE:<SYM>:..." uses segment 2, any other
+# colon-containing id uses its last segment, and colon-free ids are used
+# verbatim. All comparisons are upper-cased.
+_SYMBOL_KEY_EXPR = """
+CASE
+    WHEN contains(security_id, ':')
+         AND upper(split_part(security_id, ':', 1)) = 'NEPSE'
+        THEN upper(split_part(security_id, ':', 2))
+    WHEN contains(security_id, ':')
+        THEN upper(COALESCE(regexp_extract(security_id, '[^:]+$'), ''))
+    ELSE upper(security_id)
+END
+"""
+
+
+def _load_symbol_from_db(generation_id: str, symbol: str,
+                         cutoff_at=None, con=None) -> list[dict]:
+    """Load one symbol's generation rows without materializing the rest.
+
+    Same PIT cutoff and availability filtering and row shape as
+    _load_generation_from_db. Pass ``con`` to read inside the caller's
+    transaction so the rows match the verified snapshot (T14).
+    """
+    from .database import connect
+    from datetime import timezone
+    own = con is None
+    if own:
+        con = connect()
+    try:
+        cutoff_day = (cutoff_at.astimezone(timezone.utc).date().isoformat()
+                      if cutoff_at is not None else None)
+        rows = con.execute(f"""
+            SELECT security_id, trading_date, open, high, low, close, volume,
+                   source_provenance
+            FROM gen_historical_ohlcv
+            WHERE generation_id = ?
+              AND {_SYMBOL_KEY_EXPR} = ?
+            ORDER BY security_id, trading_date
+        """, [generation_id, symbol]).fetchall()
+        parsed = []
+        for _sid, d, o, h, l, c, v, prov_raw in rows:
+            if cutoff_day is not None and str(d)[:10] > cutoff_day:
+                continue
+            if cutoff_at is not None and not _pit_available_at(
+                    prov_raw, cutoff_at):
+                continue
+            parsed.append({
+                "date": d, "open": float(o), "high": float(h),
+                "low": float(l), "close": float(c), "volume": int(v)
+            })
+        return parsed
+    finally:
+        if own:
+            con.close()
+
+
+def _generation_content_fingerprint(con, generation_id: str) -> str:
+    """Order-independent fingerprint over every typed row column.
+
+    Each row contributes ``hash(sha256(row_bytes))``; provenance JSON is
+    hashed once per distinct value and rebound to its row by join, so a
+    provenance swap between rows still changes the fingerprint. ``count``,
+    ``bit_xor`` and ``sum`` together make forged collisions computationally
+    infeasible. This is a change detector only: any mutation of
+    ``gen_historical_ohlcv`` changes the value and forces a full
+    ``_verified_typed_rows`` digest re-verification against the import
+    receipt. It is never accepted as proof by itself.
+    """
+    row = con.execute("""
+        WITH pv AS (
+            SELECT source_provenance AS p,
+                   sha256(CAST(source_provenance AS VARCHAR)) AS ph
+            FROM (SELECT DISTINCT source_provenance
+                  FROM gen_historical_ohlcv WHERE generation_id = ?) d
+        ), rows AS (
+            SELECT hash(sha256(concat_ws(chr(31),
+                COALESCE(CAST(t.security_id AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.trading_date AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.open AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.high AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.low AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.close AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.volume AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.adjusted_close AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.turnover AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.trades_count AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.schema_version AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(epoch(t.created_at_utc) AS VARCHAR), '<NULL>'),
+                pv.ph,
+                COALESCE(CAST(t.eligibility_status AS VARCHAR), '<NULL>'),
+                COALESCE(CAST(t.restriction_flags AS VARCHAR), '<NULL>')))) AS h
+            FROM gen_historical_ohlcv t
+            JOIN pv ON t.source_provenance = pv.p
+            WHERE t.generation_id = ?
+        )
+        SELECT count(*), bit_xor(h), sum(h) FROM rows
+    """, [generation_id, generation_id]).fetchone()
+    return f"{row[0]}:{row[1]}:{row[2]}"
+
+
+def _verification_receipts(con, release_id: str, generation_id: str):
+    """Cheap indexed receipt checks shared by read and activation guards.
+
+    Returns (proof, None) or (None, reason). ``proof`` is the
+    ``gen_import_verification`` row:
+    (release_id, bundle_id, source_dataset_sha256,
+     typed_rows_sha256, records_count).
+    """
+    proof = con.execute("""
+        SELECT release_id, bundle_id, source_dataset_sha256,
+               typed_rows_sha256, records_count
+        FROM gen_import_verification WHERE generation_id = ?
+    """, [generation_id]).fetchone()
+    if proof is None or proof[0] != release_id:
+        return None, "unverified_import_requires_reconciliation"
+    state = con.execute("""
+        SELECT release_id, record_count FROM generation_state
+        WHERE generation_id = ?
+    """, [generation_id]).fetchone()
+    if state != (release_id, proof[4]):
+        return None, "generation_identity_or_count_mismatch"
+    return proof, None
+
+
+def _research_activation_guard(con, release_id: str, generation_id: str):
+    """Deny research activation or reads without a still-valid typed proof.
+
+    Legacy imports deliberately require a new, separately qualified
+    generation. Neither a failed retry nor rollback deletes audit rows.
+    Returns (reason, proof); proof is None whenever reason is set.
+    """
+    proof, reason = _verification_receipts(con, release_id, generation_id)
+    if reason:
+        return reason, None
+    try:
+        count, digest = _verified_typed_rows(
+            con, generation_id, proof[1], proof[2])
+    except (ValueError, TypeError, KeyError):
+        return "typed_readback_mismatch", None
+    if count != proof[4] or digest != proof[3]:
+        return "typed_verification_receipt_mismatch", None
+    return None, proof
+
+
+def _research_read_guard_tx(con, release_id: str, generation_id: str):
+    """Receipts + fingerprint + (on mismatch) full digest check.
+
+    Caller manages the transaction: every query observes ONE snapshot, so
+    the fingerprint that gates the read is computed over exactly the rows
+    a subsequent SELECT in the same transaction would return (T14).
+    """
+    proof, reason = _verification_receipts(
+        con, release_id, generation_id)
+    if reason:
+        return reason
+    fingerprint = _generation_content_fingerprint(
+        con, generation_id)
+    cached = GENERATION_VERIFIED.get(generation_id)
+    if cached == (release_id, proof[3], proof[4], fingerprint):
+        return None
+    guard_reason, proof = _research_activation_guard(
+        con, release_id, generation_id)
+    if guard_reason:
+        GENERATION_VERIFIED.pop(generation_id, None)
+        return guard_reason
+    GENERATION_VERIFIED[generation_id] = (
+        release_id, proof[3], proof[4], fingerprint)
+    return None
+
+
+def _research_read_guard(con, release_id: str, generation_id: str):
+    """Read-path verification wrapper with its own transaction.
+
+    Prefer ``_research_read_guard_tx`` when row data is fetched on the
+    same connection so verification and reads share one snapshot.
+    """
+    try:
+        con.execute("BEGIN TRANSACTION")
+        reason = _research_read_guard_tx(con, release_id, generation_id)
+        con.execute("COMMIT")
+        return reason
+    except Exception:
+        try:
+            con.execute("ROLLBACK")
+        except Exception:
+            pass
+        GENERATION_VERIFIED.pop(generation_id, None)
+        return "typed_readback_mismatch"
+
+
+def _evict_generation_caches(generation_id: str) -> None:
+    """Drop every in-process cache entry derived from typed rows."""
+    GENERATION_DATA.pop(generation_id, None)
+    GENERATION_VERIFIED.pop(generation_id, None)
+    for key in [k for k in GENERATION_SYMBOL_DATA
+                if k[0] == generation_id]:
+        GENERATION_SYMBOL_DATA.pop(key, None)
 
 
 def activate_generation(release_id: str, generation_id: str,
@@ -536,13 +979,19 @@ def activate_generation(release_id: str, generation_id: str,
     from .database import connect
     from datetime import datetime, timezone
 
+    if decision_cutoff is None:
+        return {"status": "blocked", "reason": "decision_cutoff_required",
+                "release_id": release_id, "generation_id": generation_id}
     cutoff_day, cutoff_err = _cutoff_day(decision_cutoff)
+    cutoff_utc = (datetime.fromisoformat(
+        str(decision_cutoff).replace("Z", "+00:00")).astimezone(timezone.utc)
+        if not cutoff_err else None)
     if cutoff_err:
         return {"status": "blocked", "reason": cutoff_err,
                 "release_id": release_id, "generation_id": generation_id}
 
-    # Acquire activation lock to prevent concurrent activations
-    with _GENERATION_ACTIVATION_LOCK:
+    # Serialize mutations and reads for this generation, not all generations.
+    with _generation_operation_lock(generation_id):
         con = connect()
         _ensure_generation_tables(con)
         try:
@@ -553,6 +1002,16 @@ def activate_generation(release_id: str, generation_id: str,
 
             if count == 0:
                 return {"status": "no_data", "release_id": release_id, "generation_id": generation_id}
+
+            # No legacy/unverified generation can activate (or reactivate)
+            # solely because typed data exists. Recheck its proof on disk.
+            guard_reason, proof = _research_activation_guard(
+                con, release_id, generation_id)
+            if guard_reason:
+                with _GENERATION_LOCK:
+                    _evict_generation_caches(generation_id)
+                return {"status": "blocked", "reason": guard_reason,
+                        "release_id": release_id, "generation_id": generation_id}
 
             # Get symbol and record counts
             stats = con.execute("""
@@ -567,6 +1026,25 @@ def activate_generation(release_id: str, generation_id: str,
                 existing = con.execute("""
                     SELECT status FROM generation_state WHERE generation_id = ?
                 """, [generation_id]).fetchone()
+
+                cutoff_proof = con.execute("""
+                    SELECT release_id, decision_cutoff_utc
+                    FROM gen_activation_cutoff WHERE generation_id = ?
+                """, [generation_id]).fetchone()
+                if existing and existing[0] in ("activated", "rolled_back") and cutoff_proof is None:
+                    con.execute("COMMIT")
+                    with _GENERATION_LOCK:
+                        _evict_generation_caches(generation_id)
+                    return {"status": "blocked",
+                            "reason": "legacy_activation_cutoff_unverified",
+                            "release_id": release_id, "generation_id": generation_id}
+                if cutoff_proof is not None and cutoff_proof != (release_id, cutoff_utc):
+                    con.execute("COMMIT")
+                    with _GENERATION_LOCK:
+                        _evict_generation_caches(generation_id)
+                    return {"status": "blocked",
+                            "reason": "decision_cutoff_conflict",
+                            "release_id": release_id, "generation_id": generation_id}
 
                 if existing and existing[0] == "activated":
                     con.execute("COMMIT")
@@ -588,16 +1066,42 @@ def activate_generation(release_id: str, generation_id: str,
                         record_count = EXCLUDED.record_count
                 """, [generation_id, release_id, datetime.now(timezone.utc), stats[0], stats[1], datetime.now(timezone.utc)])
 
+                # Persist cutoff in the same transaction as lifecycle activation.
+                # A missing receipt on a legacy activation is never synthesized.
+                con.execute("""
+                    INSERT INTO gen_activation_cutoff
+                        (generation_id, release_id, decision_cutoff_utc, activated_at_utc)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT (generation_id) DO NOTHING
+                """, [generation_id, release_id, cutoff_utc, datetime.now(timezone.utc)])
                 con.execute("COMMIT")
             except Exception:
                 con.execute("ROLLBACK")
                 raise
 
-            # Load into cache for fast access (thread-safe)
-            with _GENERATION_LOCK:
+            # Load into cache for fast access (thread-safe). The row
+            # fetch and the fingerprint seed share one transaction so
+            # the cached snapshot is exactly what was verified (T14).
+            con.execute("BEGIN TRANSACTION")
+            try:
                 loaded = _load_generation_from_db(
-                    generation_id, cutoff_day=cutoff_day)
+                    generation_id, cutoff_at=cutoff_utc, con=con)
+                fingerprint = _generation_content_fingerprint(
+                    con, generation_id)
+                con.execute("COMMIT")
+            except Exception:
+                try:
+                    con.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+            with _GENERATION_LOCK:
+                _evict_generation_caches(generation_id)
                 GENERATION_DATA[generation_id] = loaded["data"]
+                # Seed the read-path fingerprint so the first research
+                # read does not repeat the full digest already proven.
+                GENERATION_VERIFIED[generation_id] = (
+                    release_id, proof[3], proof[4], fingerprint)
 
             return {
                 "status": "activated",
@@ -625,14 +1129,16 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
     from .database import connect
     from datetime import datetime, timezone
 
-    # Acquire generation lock to prevent concurrent rollbacks
-    with _GENERATION_LOCK:
+    # Serialize this generation's rollback with its reads and activation.
+    with _generation_operation_lock(generation_id):
         con = connect()
         _ensure_generation_tables(con)
         try:
-            # Check if generation exists
+            # Check if generation exists; rollback is bound to the
+            # release that owns the activation (T17).
             existing = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, release_id FROM generation_state
+                WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not existing:
@@ -641,6 +1147,20 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                     "release_id": release_id,
                     "generation_id": generation_id,
                 }
+
+            if existing[1] != release_id:
+                return {"status": "blocked",
+                        "reason": "rollback_release_mismatch",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
+
+            if existing[0] == "imported":
+                # An import that never activated has no PIT cutoff receipt.
+                # Do not turn it into an unverifiable legacy rollback state.
+                return {"status": "blocked",
+                        "reason": "generation_not_activated",
+                        "release_id": release_id,
+                        "generation_id": generation_id}
 
             if existing[0] == "rolled_back":
                 return {
@@ -664,8 +1184,7 @@ def rollback_generation(release_id: str, generation_id: str) -> dict:
                 raise
 
             # Remove from cache
-            if generation_id in GENERATION_DATA:
-                del GENERATION_DATA[generation_id]
+            _evict_generation_caches(generation_id)
 
             return {
                 "status": "rolled_back",
@@ -687,15 +1206,16 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
     Thread-safe with generation lock.
     """
     from .database import connect
+    from datetime import timezone
 
-    # Acquire generation lock for thread-safe cache access
-    with _GENERATION_LOCK:
+    # Keep the expensive typed verification outside the global cache lock.
+    with _generation_operation_lock(generation_id):
         # Check generation_state for activation status
         con = connect()
         _ensure_generation_tables(con)
         try:
             state = con.execute("""
-                SELECT status FROM generation_state WHERE generation_id = ?
+                SELECT status, release_id FROM generation_state WHERE generation_id = ?
             """, [generation_id]).fetchone()
 
             if not state:
@@ -707,25 +1227,80 @@ def get_generation_data(generation_id: str, symbol: str | None = None) -> dict:
                     "generation_id": generation_id,
                     "state": state[0],
                 }
+            # No proof means a legacy activation whose cutoff was never
+            # persisted. Block rather than recover an unfiltered cache.
+            cutoff_proof = con.execute("""
+                SELECT release_id, decision_cutoff_utc
+                FROM gen_activation_cutoff WHERE generation_id = ?
+            """, [generation_id]).fetchone()
+            if (cutoff_proof is None or cutoff_proof[0] != state[1]
+                    or cutoff_proof[1] is None):
+                _evict_generation_caches(generation_id)
+                return {"status": "blocked",
+                        "reason": "legacy_activation_cutoff_unverified",
+                        "generation_id": generation_id}
+
+            # Mandatory activation cutoff as an exact UTC instant.
+            cutoff_at = cutoff_proof[1].astimezone(timezone.utc)
+
+            # Verification and row fetch share ONE transaction so the
+            # fingerprint-verified snapshot is exactly what is served
+            # (T14 TOCTOU).
+            con.execute("BEGIN TRANSACTION")
+            try:
+                guard_reason = _research_read_guard_tx(
+                    con, state[1], generation_id)
+                if guard_reason:
+                    con.execute("ROLLBACK")
+                    _evict_generation_caches(generation_id)
+                    return {"status": "blocked", "reason": guard_reason,
+                            "generation_id": generation_id}
+
+                if symbol:
+                    symbol = symbol.upper()
+                    if generation_id in GENERATION_DATA:
+                        rows = GENERATION_DATA[generation_id].get(
+                            symbol, [])
+                    else:
+                        cache_key = (generation_id, symbol)
+                        if cache_key not in GENERATION_SYMBOL_DATA:
+                            # Applies even after process restart, proof
+                            # refusal and eviction; the guard above proved
+                            # the typed rows against the import receipt.
+                            GENERATION_SYMBOL_DATA[cache_key] = \
+                                _load_symbol_from_db(
+                                    generation_id, symbol,
+                                    cutoff_at=cutoff_at, con=con)
+                        rows = GENERATION_SYMBOL_DATA[cache_key]
+                    con.execute("COMMIT")
+                    return {
+                        "status": "ok",
+                        "generation_id": generation_id,
+                        "symbol": symbol,
+                        "rows": rows,
+                        "research_only": True,
+                    }
+
+                # Load from cache or DB inside the verified snapshot.
+                if generation_id not in GENERATION_DATA:
+                    GENERATION_DATA[generation_id] = \
+                        _load_generation_from_db(
+                            generation_id, cutoff_at=cutoff_at,
+                            con=con)["data"]
+                con.execute("COMMIT")
+            except Exception:
+                try:
+                    con.execute("ROLLBACK")
+                except Exception:
+                    pass
+                _evict_generation_caches(generation_id)
+                return {"status": "blocked",
+                        "reason": "typed_readback_mismatch",
+                        "generation_id": generation_id}
         finally:
             con.close()
 
-        # Load from cache or DB
-        if generation_id not in GENERATION_DATA:
-            GENERATION_DATA[generation_id] = _load_generation_from_db(
-                generation_id)["data"]
-
         gen_data = GENERATION_DATA[generation_id]
-        if symbol:
-            symbol = symbol.upper()
-            return {
-                "status": "ok",
-                "generation_id": generation_id,
-                "symbol": symbol,
-                "rows": gen_data.get(symbol, []),
-                "research_only": True,
-            }
-
         return {
             "status": "ok",
             "generation_id": generation_id,

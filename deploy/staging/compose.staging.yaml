@@ -16,6 +16,9 @@ services:
     image: nepse-elite-ai-scanner-pro:staging
     init: true
     restart: unless-stopped
+    # The named volume masks the image directory on every start. Enforce the
+    # private mode on the mounted directory itself before opening any store.
+    command: ["sh", "-c", "chmod 0700 /srv/private && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"]
     env_file:
       - path: .env.staging
         required: false

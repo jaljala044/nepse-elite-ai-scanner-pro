@@ -95,17 +95,20 @@ market value.
 
 ## Notification delivery
 
-Outbox statuses: `pending`, `processing`, `sent`, `simulated`, `failed`,
-`dead`, `cancelled`. `delivery_state` distinguishes `provider_accepted`,
-`delivered` (only when the adapter confirms), `simulated`, `retry_scheduled`,
-`dead_lettered`. Workers claim rows atomically under `BEGIN IMMEDIATE` with
-the exclusive `claim_token`/`claimed_until` lease (default 120s); expired
-leases are reclaimed after crashes. Delivery is **at-least-once** —
-`notification.id` is the provider idempotency key adapters must forward;
-providers without idempotency support may see duplicates after a crash
-between provider acceptance and recording. Log transports are reported as
-`simulated`, never `sent`/`delivered`. Provider errors are sanitized —
-destinations never appear in `last_error`.
+Outbox statuses include `pending`, `processing`, `sent`, `simulated`, `failed`,
+`dead`, `cancelled`; unresolved provider outcomes use `recovery_required` as a
+`delivery_state` while remaining in `processing`. `provider_pending` marks the
+point after which a provider may have accepted a send. Provider acceptance is
+not delivery confirmation. A `claimed` lease that expires before the provider
+boundary may be reclaimed. An expired `provider_pending` lease is ambiguous:
+it may be reconciled only by the same provider recovery scope and
+idempotency key. If the adapter has no verified recovery contract, the row
+remains `recovery_required` and is not automatically resent. Disabling a
+destination or deleting a portfolio cancels only rows that have not crossed
+the provider boundary; unresolved outcomes remain visible for reconciliation.
+Log transports are `simulated`, never `sent`/`delivered`. Provider errors are
+sanitized; destinations never appear in `last_error`. See
+[Portfolio notification recovery](PORTFOLIO_NOTIFICATION_RECOVERY.md).
 
 ## Integration notes
 

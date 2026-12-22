@@ -152,4 +152,5 @@ def persist_import(source: str, parsed: dict[str, list[dict]]) -> dict:
     finally:
         con.close()
     return {"batch_id": batch_id, "rows_accepted": len(rows),
-            "symbols": symbols, "latest_session": str(latest or "")}
+            "symbols": symbols, "latest_session": str(latest or ""),
+            "captured_at": captured.isoformat()}

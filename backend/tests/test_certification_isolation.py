@@ -14,15 +14,25 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-os.environ.setdefault("NEPSE_API_DATABASE",
-                      str(Path(tempfile.mkdtemp()) / "iso.duckdb"))
-
-from app import storage, scanner, backtesting_engine  # noqa: E402
-from app import canonical_history_consumer as chc  # noqa: E402
+def setUpModule():
+    global storage, scanner, backtesting_engine, chc
+    tmp = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(tmp.cleanup)
+    env = patch.dict(os.environ, {
+        "NEPSE_API_DATABASE": str(Path(tmp.name) / "iso.duckdb"),
+    })
+    env.start()
+    unittest.addModuleCleanup(env.stop)
+    from app import storage, scanner, backtesting_engine
+    from app import canonical_history_consumer as chc
+    state = patch.multiple(storage, DATA={}, IMPORTS=[])
+    state.start()
+    unittest.addModuleCleanup(state.stop)
 
 
 def _csv(rows):
@@ -75,10 +85,13 @@ class TestResearchIngestCannotCreateEligibility(unittest.TestCase):
     def test_certified_consumer_rejects_non_bundle(self):
         # app-ingested data is not a release bundle; the certified-history
         # consumer must fail closed rather than read research rows
-        out = chc.inspect_release_bundle(
-            Path(tempfile.mkdtemp()) / "not_a_bundle.json")
-        # any non-crashing result must carry rejection reasons
-        self.assertIsNotNone(out)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            out = chc.inspect_release_bundle(
+                root / "not_a_bundle.json", root,
+                decision_cutoff="2026-02-01T00:00:00+00:00")
+        self.assertEqual(out["status"], "BLOCKED")
+        self.assertFalse(out["admission_allowed"])
 
 
 class TestRestrictedRowsCannotInfluenceCertifiedScores(unittest.TestCase):
@@ -141,6 +154,38 @@ class TestSyntheticCannotContaminateRealDatasets(unittest.TestCase):
         self.assertIn("iso.duckdb", str(db))
         storage.store_rows(_csv(_good_rows("ISO2", n=25)), "iso-2")
         self.assertIn("ISO2", storage.DATA)
+
+
+    def test_preexisting_database_is_not_modified(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as td:
+            original = Path(td) / "existing.duckdb"
+            import duckdb
+            con = duckdb.connect(str(original))
+            try:
+                con.execute("CREATE TABLE sentinel (id INTEGER)")
+                con.execute("INSERT INTO sentinel VALUES (42)")
+            finally:
+                con.close()
+            before = original.read_bytes()
+            script = (
+                "import os, unittest, test_certification_isolation as m; "
+                "old = dict(os.environ); "
+                "suite = unittest.defaultTestLoader.loadTestsFromName("
+                "'TestSyntheticCannotContaminateRealDatasets."
+                "test_app_db_isolated_from_staging_contract', m); "
+                "r = unittest.TextTestRunner().run(suite); "
+                "assert r.wasSuccessful(), r; "
+                "assert dict(os.environ) == old"
+            )
+            env = {**os.environ, "NEPSE_API_DATABASE": str(original)}
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(Path(__file__).resolve().parent),
+                env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(original.read_bytes(), before)
+
 
 
 class TestMissingEvidenceIsNotNeutral(unittest.TestCase):

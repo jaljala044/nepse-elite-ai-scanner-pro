@@ -20,6 +20,28 @@
     return item;
   }
 
+  const HORIZONS = [
+    ["t_plus_2", "T+2"],
+    ["swing", "Swing"],
+    ["positional", "Positional"],
+    ["investment", "Investment"]
+  ];
+
+  // A missing horizon is unavailable; never substitute another horizon's action.
+  function horizonAction(result, key) {
+    const source = result.horizon_actions && typeof result.horizon_actions === "object"
+      ? result.horizon_actions
+      : result.horizons && typeof result.horizons === "object" ? result.horizons : null;
+    const value = source ? source[key] : undefined;
+    if (typeof value === "string" && value.trim()) return value;
+    if (value && typeof value === "object") {
+      if (typeof value.horizon_action === "string" && value.horizon_action.trim()) return value.horizon_action;
+      if (typeof value.action === "string" && value.action.trim()) return value.action;
+      if (value.status === "withheld") return "UNKNOWN";
+    }
+    return "Unavailable";
+  }
+
   function renderDetail(result) {
     const host = element("scan-detail");
     const title = node("h3", result.symbol + " evidence");
@@ -34,11 +56,7 @@
       "IDPAT": result.idpat_v3?.status || "Unavailable",
       "SMC confluence": result.smc_confluence?.status || "Unavailable",
       "Weekly bias": result.structure_timeframes?.weekly_bias || "Unavailable",
-      "Selected horizon action": (() => {
-        const mode = element("strategy-mode")?.value || "swing";
-        const ha = result.horizon_actions;
-        return ha && typeof ha === "object" ? (ha[mode] ?? "Unavailable") : "Unavailable";
-      })()
+      ...Object.fromEntries(HORIZONS.map(([key, label]) => [label + " action", horizonAction(result, key)]))
     };
     const details = node("dl");
     for (const [key, value] of Object.entries(entries)) {
@@ -96,7 +114,7 @@
     table.className = "scan-table";
     table.createCaption().textContent = visibleRows.length + " of " + results.length + " symbols";
     const head = table.createTHead().insertRow();
-    for (const label of ["Symbol", "Category", "Evidence", "Structure", "Horizon action", "Details"]) {
+    for (const label of ["Symbol", "Category", "Evidence", "Structure", "T+2 action", "Swing action", "Positional action", "Investment action", "Details"]) {
       const header = node("th", label);
       header.scope = "col";
       head.append(header);
@@ -107,15 +125,11 @@
       const symbol = node("th", result.symbol);
       symbol.scope = "row";
       row.append(symbol);
-      const horizonMode = element("strategy-mode")?.value || "swing";
-      const horizonAction = result.horizon_actions && typeof result.horizon_actions === "object"
-        ? (result.horizon_actions[horizonMode] ?? result.horizon_actions[horizonMode === "positional" ? "investment" : "swing"] ?? "Unavailable")
-        : "Unavailable";
       row.append(
         node("td", Object.hasOwn(bucketLabels, result.result_bucket) ? bucketLabels[result.result_bucket] : "Unclassified"),
         node("td", result.data_status || result.status || "Unknown"),
         node("td", result.market_structure?.bias || "Unavailable"),
-        node("td", horizonMode + ": " + horizonAction)
+        ...HORIZONS.map(([key]) => node("td", horizonAction(result, key)))
       );
       const details = node("td");
       const inspect = node("button", "Inspect");
@@ -163,6 +177,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ symbols: symbols.length ? symbols : null, as_of: element("scan-date").value || null }),
         cache: "no-store",
+        credentials: "same-origin",
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(60000)])
       });
       if (!response.ok) throw Error("HTTP " + response.status);
@@ -201,6 +216,7 @@
   const strategyMode = element("strategy-mode");
   if (strategyMode) strategyMode.addEventListener("change", renderResults);
   for (const id of ["scan-symbols", "scan-date"]) element(id).addEventListener("input", invalidate);
+  document.addEventListener("nepse:symbol-open", invalidate);
   element("scan-symbols").addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.isComposing && !event.repeat) {
       event.preventDefault();

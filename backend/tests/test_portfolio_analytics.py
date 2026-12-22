@@ -1,19 +1,25 @@
 import os
-import tempfile
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("NEPSE_PORTFOLIO_DB", "")
 
+from tests.private_store_fixtures import private_temp_directory
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
 from app import temporal_registry
-from datetime import date
+from datetime import date, datetime, timezone
+from unittest.mock import patch
 
 
 class PortfolioAnalyticsTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        # Freeze only the evidence clock for the dated synthetic marks.
+        clock = patch("app.portfolio_evidence._now",
+                      return_value=datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.tmp = private_temp_directory()
         self.db = Path(self.tmp.name) / "portfolios.sqlite3"
         os.environ["NEPSE_PORTFOLIO_DB"] = str(self.db)
         self.owner = "owner-a"

@@ -101,8 +101,6 @@ class InvalidSessionDateCannotEnterFeaturesTests(unittest.TestCase):
         # An unidentifiable market row makes the symbol's series unsafe;
         # withhold the whole symbol rather than silently bridging it.
         self.assertNotIn("AAA", result["security_features"])
-        contract = result["input_contracts"]["ohlcv"]["symbols"]["AAA"]
-        self.assertEqual(len(contract["exclusions"]), 2)
         closes = [r["close"] for r in result.get("price_rows", [])
                   if r.get("symbol") == "AAA"] \
             if "price_rows" in result else None

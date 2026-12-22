@@ -289,7 +289,7 @@ def _load_reviews(as_of: str | None = None) -> dict[str, dict]:
                 str(doc.get("generated_at") or "").replace("Z", "+00:00"))
         except (TypeError, ValueError):
             return {}
-        if cutoff.tzinfo is None or cutoff.utcoffset() is None \\
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None \
                 or generated.tzinfo is None or generated.utcoffset() is None:
             return {}
         if generated > cutoff:

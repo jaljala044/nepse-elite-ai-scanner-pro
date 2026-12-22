@@ -18,6 +18,7 @@ cd "$(dirname "$0")/.."
 MANIFEST="" PAYLOAD="" IMPORT_DB="" STATE_DIR="/tmp/staging-refresh"
 EXPECTED_DIGEST="" MAX_AGE_H=26 CAL_FILE="" CAL_THROUGH="" READBACK_SQL=""
 APP_URL="" APP_PATH="" APP_EXPECT="" EXPECTED_STATE_DIGEST=""
+IMPORT_CHANGED=0
 while [ $# -gt 0 ]; do case "$1" in
   --manifest) MANIFEST="$2"; shift 2;;
   --payload-dir) PAYLOAD="$2"; shift 2;;
@@ -112,9 +113,13 @@ verify_db(){
     >>"$LOG" 2>&1
 }
 rollback_db(){
+  if [ "${IMPORT_CHANGED:-0}" != 1 ]; then
+    log "rollback skipped: import was an idempotent no-op; active bundle unchanged by this run"
+    return 2
+  fi
   python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
     --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" --rollback \
-    >>"$LOG" 2>&1
+    --expected-active-bundle "$BID" >>"$LOG" 2>&1
 }
 app_readback(){
   # Returns 0 only on HTTP 200 AND (when --app-readback-expect given) a body
@@ -184,20 +189,44 @@ log "manifest validated (digest-bound)"
 
 # 2. transactional import
 if [ -n "$IMPORT_DB" ]; then
+  IMPORT_RESULT="$STATE_DIR/.import-result.$"
   if ! python3 scripts/staging_release_refresh.py --manifest "$MANIFEST" \
        --payload-dir "$PAYLOAD" --import-db "$IMPORT_DB" \
-       --expected-digest "$EXPECTED_DIGEST" >>"$LOG" 2>&1; then
+       --expected-digest "$EXPECTED_DIGEST" >"$IMPORT_RESULT" 2>&1; then
+    cat "$IMPORT_RESULT" >>"$LOG"
+    rm -f "$IMPORT_RESULT"
     log "FATAL: transactional import failed — previous generation retained"
     fail_rec failed "import"; exit 1
   fi
-  log "import committed"
+  cat "$IMPORT_RESULT" >>"$LOG"
+  if grep -qF "IDEMPOTENT $BID:" "$IMPORT_RESULT"; then
+    IMPORT_CHANGED=0
+    log "import was an idempotent no-op; active bundle was not changed"
+  elif grep -qF "REACTIVATED $BID:" "$IMPORT_RESULT" \
+       || grep -qF "IMPORTED+ACTIVATED $BID:" "$IMPORT_RESULT"; then
+    IMPORT_CHANGED=1
+    log "import changed the active bundle pointer"
+  else
+    rm -f "$IMPORT_RESULT"
+    log "FATAL: import returned success without a recognized pointer-change result"
+    fail_rec failed "import_result_unrecognized"; exit 1
+  fi
+  rm -f "$IMPORT_RESULT"
+  log "import completed"
 
   # 3a. DB-level verification
   if ! verify_db; then
-    log "FATAL: post-import verification failed — attempting rollback to previous generation"
-    rollback_db \
-      && log "rolled back to previous verified generation" \
-      || log "rollback unavailable/failed — failed generation may remain active; operator action required"
+    log "FATAL: post-import verification failed — attempting guarded rollback"
+    if rollback_db; then
+      log "rolled back to previous verified generation"
+    else
+      rc=$?
+      if [ "$rc" -eq 2 ]; then
+        log "rollback not required: this import was an idempotent no-op"
+      else
+        log "rollback unavailable/failed — active generation may remain; operator action required"
+      fi
+    fi
     fail_rec failed_generation "verify"; exit 1
   fi
 

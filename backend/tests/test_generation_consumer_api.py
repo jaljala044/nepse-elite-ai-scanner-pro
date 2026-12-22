@@ -309,7 +309,7 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.assertEqual(r2.status_code, 200, r2.text)
         self.assertTrue(r2.json()["idempotent"])
         self.assertEqual(r2.json()["quarantined_rows"],
-                         r1.json()["quarantined_rows"])
+                         body["quarantined_rows"])
         self.assertEqual(r2.json()["readback_rows_sha256"],
                          body["readback_rows_sha256"])
 

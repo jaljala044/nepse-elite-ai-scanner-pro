@@ -1,7 +1,9 @@
 import hashlib, json, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "staging_release_refresh.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts" / "staging_release_refresh.py"
+ORCHESTRATOR = ROOT / "scripts" / "staging_refresh_orchestrator.sh"
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 
@@ -82,7 +84,16 @@ class ReleaseRefreshTests(unittest.TestCase):
                 and "--rollback" not in extra and "--verify-db" not in extra:
             extra = (*extra, "--expected-digest", self.manifest["dataset_sha256"])
         args += list(extra)
-        return subprocess.run(args, capture_output=True, text=True)
+        return subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
+
+    def run_orchestrator(self, db, state_dir, *, app_url=None):
+        args = ["bash", str(ORCHESTRATOR), "--manifest", str(self.mpath),
+                "--payload-dir", str(self.pdir), "--expected-digest",
+                self.manifest["dataset_sha256"], "--import-db", str(db),
+                "--state-dir", str(state_dir)]
+        if app_url:
+            args += ["--app-url", app_url]
+        return subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
 
     def write(self): self.mpath.write_text(json.dumps(self.manifest))
 
@@ -225,6 +236,9 @@ class ReleaseRefreshTests(unittest.TestCase):
             "SELECT table_name FROM information_schema.tables").fetchall()]
         self.assertTrue(any("ohlcv_2024" in t for t in tbls), tbls)
         con.close()
+        again = self.run_cli("--import-db", str(db))
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn("IDEMPOTENT", again.stdout)
 
     # ---- TASK01 mandatory acceptance A-H ----
 
@@ -306,7 +320,9 @@ class ReleaseRefreshTests(unittest.TestCase):
         import duckdb
         db = self._import_two_gens()
         # currently active = gen B (BBB/200); rollback -> gen A (AAA/100)
-        r = self.run_cli("--import-db", str(db), "--rollback")
+        r = self.run_cli("--import-db", str(db), "--rollback",
+                         "--expected-active-bundle",
+                         "staging_bundle_rel-2026-12-02o_2026-12-02o")
         self.assertEqual(r.returncode, 0, r.stderr)
         con = duckdb.connect(str(db), read_only=True)
         view = [r[0] for r in con.execute(
@@ -316,6 +332,41 @@ class ReleaseRefreshTests(unittest.TestCase):
         rows = con.execute('SELECT symbol, close FROM "ohlcv_2024"').fetchall()
         self.assertEqual(rows, [("AAA", 100.0)], rows)
         con.close()
+
+    def test_rollback_refuses_if_active_bundle_changed(self):
+        import duckdb
+        db = self.root / "guarded-rollback.duckdb"
+        imported = self.run_cli("--import-db", str(db))
+        self.assertEqual(imported.returncode, 0, imported.stderr)
+        wrong = self.run_cli("--import-db", str(db), "--rollback",
+                             "--expected-active-bundle", "not-the-active-bundle")
+        self.assertEqual(wrong.returncode, 2)
+        self.assertIn("active bundle changed", wrong.stderr)
+        con = duckdb.connect(str(db), read_only=True)
+        active = con.execute(
+            "SELECT active_bundle FROM staging_release_state WHERE id=1"
+        ).fetchone()[0]
+        con.close()
+        self.assertEqual(active, self.manifest["bundle_id"])
+
+    def test_orchestrator_noop_health_failure_does_not_rollback(self):
+        import duckdb
+        db = self.root / "orchestrator-idempotent.duckdb"
+        first = self.run_orchestrator(db, self.root / "state-first")
+        self.assertEqual(first.returncode, 0, first.stderr + first.stdout)
+        second_state = self.root / "state-second"
+        second = self.run_orchestrator(
+            db, second_state, app_url="http://127.0.0.1:1")
+        self.assertNotEqual(second.returncode, 0)
+        log_text = (second_state / "orchestrator.log").read_text()
+        self.assertIn("IDEMPOTENT", log_text)
+        self.assertIn("rollback skipped: import was an idempotent no-op", log_text)
+        con = duckdb.connect(str(db), read_only=True)
+        active = con.execute(
+            "SELECT active_bundle FROM staging_release_state WHERE id=1"
+        ).fetchone()[0]
+        con.close()
+        self.assertEqual(active, self.manifest["bundle_id"])
 
     def test_G_failed_import_preserves_previous_generation(self):
         db = self.root / "g.duckdb"
@@ -388,7 +439,9 @@ class ReleaseRefreshTests(unittest.TestCase):
         self.assertIn("z_data", views); self.assertNotIn("y_data", views)
         con.close()
         # rollback -> gen A restored: y back, z gone, ohlcv=AAA
-        r = self.run_cli("--import-db", str(db), "--rollback")
+        r = self.run_cli("--import-db", str(db), "--rollback",
+                         "--expected-active-bundle",
+                         "staging_bundle_rel-2026-12-02p_2026-12-02p")
         self.assertEqual(r.returncode, 0, r.stderr)
         con = duckdb.connect(str(db), read_only=True)
         views = {r[0] for r in con.execute(

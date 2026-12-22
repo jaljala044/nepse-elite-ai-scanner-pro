@@ -136,7 +136,7 @@ def replay_strategy_horizon(*, strategy_id, horizon, signals, bars_by_symbol, pa
             if p["high"] >= target:
                 exit_i, exit_price, reason = i, target, "target"; break
         if exit_i is None:
-            executable = [i for i in range(max(entry_i, sellable_i), last_i + 1)
+            executable = [i for i in range(max(entry_i + 1, sellable_i), last_i + 1)
                           if not suspensions or not is_suspended(
                               symbol, bars[i]["_date"].isoformat(), suspensions)]
             if not executable:

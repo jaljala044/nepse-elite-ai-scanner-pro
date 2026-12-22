@@ -26,8 +26,8 @@ class MarketHealthLiveTest(unittest.TestCase):
         with mock.patch.object(mhl, "_table_exists", return_value=True):
             result = mhl._component_turnover(FakeConnection())
         self.assertEqual(result["status"], "OK")
-        self.assertEqual(result["turnover_npr_latest"], 1000.0)
-        self.assertEqual(result["turnover_vs_prior_sessions_avg"], 2.0)
+        self.assertEqual(result["value"]["turnover_npr_latest"], 1000.0)
+        self.assertEqual(result["value"]["turnover_vs_prior_sessions_avg"], 2.0)
 
     def test_breadth_with_missing_count_is_unavailable(self):
         class FakeConnection:

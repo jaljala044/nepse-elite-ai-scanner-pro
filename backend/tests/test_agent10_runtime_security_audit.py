@@ -676,6 +676,7 @@ class ActivationRollbackAcceptance(unittest.TestCase):
         import duckdb
         con = duckdb.connect(os.environ["NEPSE_API_DATABASE"])
         try:
+            self.storage._ensure_generation_tables(con)
             con.execute("""
                 CREATE TABLE IF NOT EXISTS gen_historical_ohlcv (
                     security_id VARCHAR, trading_date DATE,
@@ -695,6 +696,14 @@ class ActivationRollbackAcceptance(unittest.TestCase):
                      json.dumps({"available_at": str(d) + "T18:00:00+05:45"}),
                      "2026-01-01T00:00:00+00:00",
                      "PENDING_REVIEW"])
+            con.execute("""
+                INSERT INTO generation_state
+                    (generation_id, release_id, status, created_at)
+                VALUES ('gen-x', 'rel-x', 'imported',
+                        '2026-01-01T00:00:00+00:00')
+                ON CONFLICT (generation_id) DO UPDATE SET
+                    release_id='rel-x', status='imported'
+            """)
             con.commit()
         finally:
             con.close()
@@ -720,6 +729,15 @@ class ActivationRollbackAcceptance(unittest.TestCase):
                 "rel-x", "gen-x", decision_cutoff=bad)
             self.assertEqual(res["status"], "blocked", bad)
             self.assertEqual(res["reason"], reason, bad)
+
+    def test_activation_rejects_mismatched_release_identity(self):
+        self._seed_typed([("1:AAA", "2026-01-05", 100, 105, 99, 104, 1000)])
+        result = self.storage.activate_generation(
+            "different-release", "gen-x",
+            decision_cutoff="2026-02-01T00:00:00Z")
+        self.assertEqual(result["status"], "blocked")
+        self.assertEqual(result["reason"], "release_id_generation_mismatch")
+        self.assertNotIn("gen-x", self.storage.GENERATION_DATA)
 
     def test_d7_generation_isolation_from_certified_data(self):
         """D7 remediated (Agent 9 @e56893fa + cutoff): activation is

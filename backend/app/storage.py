@@ -712,7 +712,13 @@ def activate_generation(release_id: str, generation_id: str,
                     SELECT status, release_id, decision_cutoff_utc
                     FROM generation_state WHERE generation_id = ?
                 """, [generation_id]).fetchone()
-                if existing and str(existing[1]) != str(release_id):
+                if not existing:
+                    con.execute("ROLLBACK")
+                    return {"status": "blocked",
+                            "reason": "generation_not_imported",
+                            "release_id": release_id,
+                            "generation_id": generation_id}
+                if str(existing[1]) != str(release_id):
                     con.execute("ROLLBACK")
                     return {"status": "blocked",
                             "reason": "release_id_generation_mismatch",

@@ -98,6 +98,8 @@ def main():
     ap.add_argument("--release-gate-evidence")
     ap.add_argument("--import-db")
     ap.add_argument("--rollback", action="store_true")
+    ap.add_argument("--expected-active-bundle",
+                    help="required active bundle identity for a guarded rollback")
     ap.add_argument("--expected-digest",
                     help="independently supplied expected dataset_sha256; "
                          "REQUIRED for --import-db (authenticated digest binding)")
@@ -396,6 +398,10 @@ def main():
         dbp = Path(args.verify_db or args.import_db or "")
         if args.rollback and not args.import_db:
             fail("--rollback requires --import-db DB")
+        if args.rollback and not args.expected_active_bundle:
+            fail("--rollback requires --expected-active-bundle")
+        if args.expected_active_bundle and not args.rollback:
+            fail("--expected-active-bundle requires --rollback")
         if args.import_db and not args.rollback and not args.expected_digest:
             fail("certified import requires --expected-digest "
                  "(authenticated release digest binding); fixture testing "
@@ -500,6 +506,11 @@ def main():
                 if not row or not row[0]:
                     con.execute("ROLLBACK"); fail("no previous generation to roll back to")
                 prev, cur = row[0], row[1]
+                if cur != args.expected_active_bundle:
+                    con.execute("ROLLBACK")
+                    fail("active bundle changed since attempted import; "
+                         f"expected {args.expected_active_bundle}, found {cur}; "
+                         "rollback refused")
                 prev_gm = load_gen_manifest(prev)
                 cur_gm = load_gen_manifest(cur)
                 if not prev_gm:

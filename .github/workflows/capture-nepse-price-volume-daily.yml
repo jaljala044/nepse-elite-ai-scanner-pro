@@ -162,6 +162,28 @@ jobs:
             fi
             (cd "$target" && sha256sum "$raw_file" >> SHA256SUMS)
           done
+          # Make the committed report's file references truthful: only
+          # verified, row-bearing responses are copied into the archive.
+          # Non-qualifying raw bodies remain in the workflow artifact only.
+          python3 - "$staging/capture-report.json" "${good[@]}" <<'PY'
+          import json, sys
+          path = sys.argv[1]
+          archived = {record.split("\\t", 1)[0] for record in sys.argv[2:]}
+          with open(path, encoding="utf-8") as stream:
+              report = json.load(stream)
+          for day, item in report.get("date_reports", {}).items():
+              event = item.setdefault("capture_event", {})
+              if day in archived:
+                  event["archive_disposition"] = "archived_verified_response"
+              else:
+                  raw_file = event.pop("raw_file", None)
+                  if raw_file:
+                      event["raw_file_artifact_only"] = raw_file
+                  event["archive_disposition"] = "workflow_artifact_only_not_archived"
+          with open(path, "w", encoding="utf-8") as stream:
+              json.dump(report, stream, indent=2, sort_keys=True)
+              stream.write("\\n")
+          PY
           cp "$staging/capture-report.json" "$target/capture-report.json"
           (cd "$target" && sha256sum capture-report.json >> SHA256SUMS)
           git config user.name "github-actions[bot]"

@@ -1,0 +1,33 @@
+name: Staging release rollback tests
+
+on:
+  push:
+    paths:
+      - "scripts/staging_release_refresh.py"
+      - "scripts/staging_refresh_orchestrator.sh"
+      - "tests/test_staging_release_refresh.py"
+      - ".github/workflows/staging-release-rollback-tests.yml"
+  pull_request:
+    paths:
+      - "scripts/staging_release_refresh.py"
+      - "scripts/staging_refresh_orchestrator.sh"
+      - "tests/test_staging_release_refresh.py"
+      - ".github/workflows/staging-release-rollback-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  staging-release-rollback:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Run staging release and rollback regressions
+        run: python -m unittest discover -s tests -p "test_staging_release_refresh.py" -v

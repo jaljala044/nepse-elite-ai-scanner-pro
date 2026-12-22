@@ -137,8 +137,11 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             out["active_generation"] = state[0][0] or UNKNOWN
             out["previous_generation"] = state[0][1] or UNKNOWN
             out["generation_updated_at"] = state[0][2] or UNKNOWN
-        out["imported_generations"] = int(_scalar(
-            con, "SELECT count(*) FROM staging_release_generations") or 0)
+        generation_count = _count(
+            con, "SELECT count(*) FROM staging_release_generations")
+        out["imported_generations"] = generation_count
+        if generation_count == UNKNOWN:
+            out["notes"].append("generation_count_query_failed")
 
         # per-generation detail from stored manifests
         gens = {}
@@ -175,60 +178,73 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
             if lv:
                 ledger = lv
         if ledger and _table_exists(con, ledger):
+            expected_ledger_rows = _count(
+                con, f'SELECT count(*) FROM "{ledger}"')
             elig_rows = _q(con, f'SELECT eligible, count(*) FROM "{ledger}" '
                                 "GROUP BY eligible")
             counts = {str(e): int(c) for e, c in elig_rows}
             total = sum(counts.values())
-            elig = counts.get("ELIGIBLE", 0)
-            out["eligible_records"] = elig
-            out["blocked_records"] = total - elig
-            out["certification_coverage"] = f"{total} certification ledger rows"
-            out["certification"] = {
-                "status": "OK", "ledger": ledger,
-                "ledger_rows": total,
-                "eligible_records": elig,
-                "blocked_or_unverified": total - elig}
-            cols = {r[0] for r in _q(con, f'DESCRIBE "{ledger}"')}
-            # Exact overlapping blocker counts across ALL ledger rows:
-            # group certified records by their non-VERIFIED certification
-            # dimensions so consumers see precise co-occurrence, never
-            # assumed totals.
-            blocker_dims = [d for d in (
-                "ca_clearance", "point_in_time",
-                "adjusted_series_eligible", "turnover_evidence",
-                "identity", "lifecycle", "session", "source_bytes",
-                "source_provenance", "admission_authority",
-                "raw_price_eligible", "raw_price_authenticated")
-                if d in cols]
-            if blocker_dims:
-                dim_sql = ", ".join(f'"{d}"' for d in blocker_dims)
-                combos = _q(con, f'SELECT {dim_sql}, count(*) FROM '
-                               f'"{ledger}" GROUP BY {dim_sql} '
-                               "ORDER BY count(*) DESC")
-                out["certification"]["blocker_dimensions"] = blocker_dims
-                out["certification"]["blocker_overlap"] = [
-                    {**{d: str(v) for d, v in zip(blocker_dims, row[:-1])},
-                     "records": int(row[-1])}
-                    for row in combos[:50]]
-                out["certification"]["blocker_overlap_total_combos"] = \
-                    len(combos)
-            if "trade_date" in cols:
-                td = _scalar(con, f'SELECT max(trade_date) FROM "{ledger}"')
-                if td is not None:
-                    out["latest_certified_session"] = str(td)
-                latest_eligible = _scalar(
-                    con, f'SELECT max(trade_date) FROM "{ledger}" '
-                         "WHERE eligible='ELIGIBLE'")
-                if latest_eligible is not None:
-                    out["latest_eligible_session"] = str(latest_eligible)
-            if "ca_clearance" in cols:
-                out["ca_restrictions"] = _count(
-                    con, f'SELECT count(*) FROM "{ledger}" WHERE '
-                         "ca_clearance='UNVERIFIED'")
-            if "lifecycle" in cols:
-                out["suspension_restrictions"] = _count(
-                    con, f'SELECT count(*) FROM "{ledger}" WHERE '
-                         "lifecycle<>'VERIFIED'")
+            if expected_ledger_rows == UNKNOWN or total != expected_ledger_rows:
+                out["certification"] = _unavailable(
+                    "certification_ledger_query_failed_or_incomplete")
+                out["eligible_records"] = UNKNOWN
+                out["blocked_records"] = UNKNOWN
+            else:
+                elig_rows = _q(con, f'SELECT eligible, count(*) FROM "{ledger}" '
+                                    "GROUP BY eligible")
+                counts = {str(e): int(c) for e, c in elig_rows}
+                total = sum(counts.values())
+                elig = counts.get("ELIGIBLE", 0)
+                out["eligible_records"] = elig
+                out["blocked_records"] = total - elig
+                out["certification_coverage"] = f"{total} certification ledger rows"
+                out["certification"] = {
+                    "status": "OK", "ledger": ledger,
+                    "ledger_rows": total,
+                    "eligible_records": elig,
+                    "blocked_or_unverified": total - elig}
+                cols = {r[0] for r in _q(con, f'DESCRIBE "{ledger}"')}
+                # Exact overlapping blocker counts across ALL ledger rows:
+                # group certified records by their non-VERIFIED certification
+                # dimensions so consumers see precise co-occurrence, never
+                # assumed totals.
+                blocker_dims = [d for d in (
+                    "ca_clearance", "point_in_time",
+                    "adjusted_series_eligible", "turnover_evidence",
+                    "identity", "lifecycle", "session", "source_bytes",
+                    "source_provenance", "admission_authority",
+                    "raw_price_eligible", "raw_price_authenticated")
+                    if d in cols]
+                if blocker_dims:
+                    dim_sql = ", ".join(f'"{d}"' for d in blocker_dims)
+                    combos = _q(con, f'SELECT {dim_sql}, count(*) FROM '
+                                   f'"{ledger}" GROUP BY {dim_sql} '
+                                   "ORDER BY count(*) DESC")
+                    out["certification"]["blocker_dimensions"] = blocker_dims
+                    out["certification"]["blocker_overlap"] = [
+                        {**{d: str(v) for d, v in zip(blocker_dims, row[:-1])},
+                         "records": int(row[-1])}
+                        for row in combos[:50]]
+                    out["certification"]["blocker_overlap_total_combos"] = \
+                        len(combos)
+                if "trade_date" in cols:
+                    td = _scalar(con, f'SELECT max(trade_date) FROM "{ledger}"')
+                    if td is not None:
+                        out["latest_certified_session"] = str(td)
+                    latest_eligible = _scalar(
+                        con, f'SELECT max(trade_date) FROM "{ledger}" '
+                             "WHERE eligible='ELIGIBLE'")
+                    if latest_eligible is not None:
+                        out["latest_eligible_session"] = str(latest_eligible)
+                if "ca_clearance" in cols:
+                    out["ca_restrictions"] = _count(
+                        con, f'SELECT count(*) FROM "{ledger}" WHERE '
+                             "ca_clearance='UNVERIFIED'")
+                if "lifecycle" in cols:
+                    out["suspension_restrictions"] = _count(
+                        con, f'SELECT count(*) FROM "{ledger}" WHERE '
+                             "lifecycle<>'VERIFIED'")
+    
         else:
             out["certification"] = _unavailable(
                 "no_certification_ledger_view")
@@ -322,7 +338,10 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
     if cands:
         try:
             d = json.loads(cands[-1].read_text())
-            dec = d.get("decisions") or []
+            dec = d.get("decisions")
+            if (not isinstance(d, dict) or not isinstance(dec, list)
+                    or any(not isinstance(item, dict) for item in dec)):
+                raise ValueError("owner_decision_package_shape_invalid")
             out["sources"]["owner_decisions"] = {
                 "file": cands[-1].name,
                 "total": len(dec),
@@ -335,7 +354,7 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
                     if str(x.get("unresolved_category") or "")
                     .startswith("UNRESOLVED")),
             }
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             out["sources"]["owner_decisions"] = _unavailable(
                 f"unreadable:{exc}")
     else:
@@ -345,7 +364,9 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
     if cands:
         try:
             d = json.loads(cands[-1].read_text())
-            layers = d.get("layer_counts") or {}
+            layers = d.get("layer_counts") if isinstance(d, dict) else None
+            if not isinstance(layers, dict):
+                raise ValueError("crosswalk_layer_counts_shape_invalid")
             out["sources"]["certification_layers"] = {
                 "file": cands[-1].name,
                 "factual_completeness":
@@ -357,7 +378,7 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
                 "admission":
                     layers.get("admission") or {},
             }
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             out["sources"]["certification_layers"] = _unavailable(
                 f"unreadable:{exc}")
     else:
@@ -367,13 +388,18 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
     if cands:
         try:
             d = json.loads(cands[-1].read_text())
-            cov = d.get("coverage") or {}
+            sidecar = d.get("sidecar") if isinstance(d, dict) else None
+            cov = d.get("coverage") if isinstance(d, dict) else None
+            errors = d.get("errors") if isinstance(d, dict) else None
+            if (not isinstance(sidecar, dict) or not isinstance(cov, dict)
+                    or not isinstance(errors, list)):
+                raise ValueError("turnover_corroboration_shape_invalid")
             out["sources"]["turnover_corroboration"] = {
                 "file": cands[-1].name,
                 "ok": d.get("ok"),
-                "errors": d.get("errors") or [],
-                "sidecar_rows": (d.get("sidecar") or {}).get("rows"),
-                "sidecar_sha256": (d.get("sidecar") or {}).get("sha256"),
+                "errors": errors,
+                "sidecar_rows": sidecar.get("rows"),
+                "sidecar_sha256": sidecar.get("sha256"),
                 "corroborated_rows": cov.get("corroborated_rows"),
                 "uncorroborated_sidecar_rows":
                     cov.get("uncorroborated_sidecar_rows"),
@@ -381,7 +407,7 @@ def _evidence_status(evd: str | None) -> dict[str, Any]:
                 "mismatched": d.get("mismatched"),
                 "admitted_records": d.get("admitted_records"),
             }
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError, ValueError) as exc:
             out["sources"]["turnover_corroboration"] = _unavailable(
                 f"unreadable:{exc}")
     else:
@@ -450,12 +476,15 @@ def build_release_status() -> dict[str, Any]:
             phd["owner_decisions_pending"] = od.get("pending_defer")
             phd["owner_decisions_unresolved"] = od.get("unresolved")
         staging["pending_human_decisions"] = phd
-    elif isinstance(od, dict):
+    elif isinstance(od, dict) and od.get("status") != UNAVAILABLE:
         staging["pending_human_decisions"] = {
             "status": "OK",
             "held_records": staging.get("restricted_records"),
             "owner_decisions_pending": od.get("pending_defer"),
             "owner_decisions_unresolved": od.get("unresolved")}
+    elif staging.get("restricted_records") == UNKNOWN:
+        staging["pending_human_decisions"] = _unavailable(
+            "owner_decision_evidence_unavailable")
 
     return {
         "schema": "nepse-release-status/1",

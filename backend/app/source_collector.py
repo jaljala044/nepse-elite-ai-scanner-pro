@@ -59,6 +59,15 @@ def collect_public_archives(client: httpx.Client, selected: set[str]) -> list[di
     for source, urls in SOURCES.items():
         if source not in selected:
             continue
+        if source == "sharesansar_archive":
+            records.append({
+                "source": source,
+                "status": "BLOCKED_RIGHTS",
+                "rights_state": "unknown",
+                "rights_review_required": True,
+                "error": "automated collection is disabled until written source-use permission is verified",
+            })
+            continue
         for url in urls:
             label = url.rsplit("/", 1)[-1]
             try:
@@ -177,6 +186,17 @@ def collect_configured_provider(
     """
     if data_type not in {"floorsheet", "chart"}:
         raise ValueError("data_type must be floorsheet or chart")
+    if name.strip().casefold() == "sharesansar":
+        return [{
+            "source": name,
+            "data_type": data_type,
+            "status": "BLOCKED_RIGHTS",
+            "rights_state": "unknown",
+            "rights_review_required": True,
+            "redistribution_allowed": False,
+            "canonical_training_allowed": False,
+            "error": "automated collection is disabled until written source-use permission is verified",
+        }]
     prefix = re.sub(r"[^A-Z0-9]", "_", name.upper())
     template = os.getenv(f"{prefix}_{data_type.upper()}_URL_TEMPLATE", "").strip()
     bulk_url = os.getenv(f"{prefix}_{data_type.upper()}_DATA_URL", "").strip()
@@ -259,13 +279,19 @@ def collect_configured_provider(
 def collect_sharesansar_public_chart_archive(
     client: httpx.Client, equities: list[dict] | None,
 ) -> list[dict[str, Any]]:
-    """Capture the documented public ShareSansar-derived per-symbol chart archive."""
-    if not equities:
-        return [{"source": "sharesansar", "data_type": "chart",
-                 "status": "BLOCKED_DEPENDENCY",
-                 "required": "complete equity universe with symbol and security_id"}]
-    records = []
-    base = "https://omitnomis.github.io/ShareSansarScraper/api/history/{symbol}.json"
+    """Return a policy block until ShareSansar automated-use rights are verified."""
+    return [{
+        "source": "sharesansar",
+        "data_type": "chart",
+        "status": "BLOCKED_RIGHTS",
+        "rights_state": "unknown",
+        "rights_review_required": True,
+        "redistribution_allowed": False,
+        "canonical_training_allowed": False,
+        "error": "automated collection is disabled until written source-use permission is verified",
+    }]
+    # Keep the former capture implementation removed rather than leaving a
+    # callable bypass around the provider-rights policy.
     for equity in equities:
         symbol = str(equity["symbol"]).strip().upper()
         url = base.format(symbol=symbol)

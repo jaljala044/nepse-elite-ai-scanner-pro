@@ -40,6 +40,36 @@ class OperatorScopeCeilingTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("scope_exceeds_key", result["reasons"])
 
+    def test_non_ascii_token_body_is_rejected_without_raising(self):
+        self.write_keyring(["read:status"])
+        token = trust.issue_operator_token(
+            self.key, self.key_id, ["read:status"], now=self.now)
+        kid, _body, sig = token.split(".")
+        result = self.verify(f"{kid}.é.{sig}")
+        self.assertFalse(result["ok"])
+        self.assertIn("malformed_token_encoding", result["reasons"])
+
+    def test_invalid_utf8_keyring_is_reported_unreadable(self):
+        self.keyring.write_bytes(b"\\xff\\xfe")
+        entries, error = trust._load_operator_keys(
+            str(self.keyring), self.repo_root)
+        self.assertEqual(entries, {})
+        self.assertEqual(error, "keyring_unreadable")
+
+    def test_absolute_symlink_alias_prefix_is_rejected(self):
+        self.write_keyring(["read:status"])
+        bundle_root = self.repo_root / "bundles"
+        bundle_root.mkdir()
+        target = bundle_root / "manifest.json"
+        target.write_text("{}")
+        alias = self.repo_root / "alias"
+        alias.symlink_to(bundle_root, target_is_directory=True)
+        resolved, reason = trust.resolve_confined_bundle_path(
+            alias / "manifest.json",
+            env={trust.BUNDLE_ROOT_ENV: str(bundle_root)})
+        self.assertIsNone(resolved)
+        self.assertEqual(reason, "bundle_path_escape")
+
     def test_key_with_wildcard_ceiling_can_mint_wildcard_token(self):
         self.write_keyring(["*"])
         token = trust.issue_operator_token(

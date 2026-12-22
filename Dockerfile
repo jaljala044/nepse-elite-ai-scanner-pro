@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY data/reference/ /app/data/reference/
 
-RUN mkdir -p /var/lib/nepse
+RUN install -d -m 0700 /var/lib/nepse
 
 EXPOSE 8000
 

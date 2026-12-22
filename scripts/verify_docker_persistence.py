@@ -64,9 +64,94 @@ def get_expected_row() -> dict:
     return normalized
 
 
+
+
+def compose_exec(command: str) -> str:
+    result = subprocess.run(
+        ["docker", "compose", "exec", "-T", "nepse-api", "sh", "-c", command],
+        check=True, capture_output=True, text=True,
+    )
+    return result.stdout.strip()
+
+
+def private_volume_identity() -> tuple[int, int]:
+    """Require a fresh named volume to be private and service-owned."""
+    uid, gid, mode, owner_uid, owner_gid = map(
+        int, compose_exec(
+            "printf '%s\\n' \"$(id -u)\" \"$(id -g)\"; "
+            "stat -c '%a %u %g' /var/lib/nepse"
+        ).split()
+    )
+    if (mode, owner_uid, owner_gid) != (700, uid, gid):
+        raise AssertionError(
+            f"volume directory must be service-owned mode 0700; "
+            f"service={uid}:{gid} directory={owner_uid}:{owner_gid} mode={mode:o}"
+        )
+    return uid, gid
+
+
+def assert_portfolio_store_private(uid: int, gid: int) -> None:
+    mode, owner_uid, owner_gid = map(
+        int, compose_exec(
+            "stat -c '%a %u %g' /var/lib/nepse/portfolios.sqlite3"
+        ).split()
+    )
+    if (mode, owner_uid, owner_gid) != (600, uid, gid):
+        raise AssertionError(
+            f"portfolio DB must be service-owned mode 0600; "
+            f"service={uid}:{gid} file={owner_uid}:{owner_gid} mode={mode:o}"
+        )
+
+
+def verify_existing_unsafe_volume_refused() -> None:
+    """An existing shared volume must be refused, never silently chmodded."""
+    subprocess.run(
+        ["docker", "compose", "exec", "-T", "nepse-api",
+         "chmod", "0755", "/var/lib/nepse"], check=True,
+    )
+    try:
+        try:
+            request("/v1/portfolios")
+        except urllib.error.HTTPError as exc:
+            if exc.code != 500:
+                raise AssertionError(
+                    f"unsafe existing volume should fail closed with 500, got {exc.code}"
+                ) from exc
+        else:
+            raise AssertionError("unsafe existing volume unexpectedly allowed private DB access")
+        mode = int(compose_exec("stat -c '%a' /var/lib/nepse"))
+        if mode != 755:
+            raise AssertionError(
+                f"service silently changed existing volume mode: expected 755, got {mode:o}"
+            )
+    finally:
+        # Restore only this disposable CI volume for the remaining restart drill.
+        subprocess.run(
+            ["docker", "compose", "exec", "-T", "nepse-api",
+             "chmod", "0700", "/var/lib/nepse"], check=True,
+        )
+
+
 def main() -> None:
     subprocess.run(["docker", "compose", "config", "--quiet"], check=True)
     wait_healthy()
+
+    # Fresh-volume security and authenticated SQLite bootstrap.
+    service_uid, service_gid = private_volume_identity()
+    portfolio = request(
+        "/v1/portfolios", method="POST",
+        data=json.dumps({"name": f"Persistence {SYMBOL}"}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    portfolio_id = portfolio.get("id")
+    if not portfolio_id:
+        raise AssertionError(f"portfolio bootstrap returned no id: {portfolio!r}")
+    listed = request("/v1/portfolios").get("portfolios", [])
+    if not any(item.get("id") == portfolio_id for item in listed):
+        raise AssertionError("authenticated portfolio read did not return created portfolio")
+    assert_portfolio_store_private(service_uid, service_gid)
+    verify_existing_unsafe_volume_refused()
+
 
     boundary = "----nepse-p428-" + secrets.token_hex(12)
     body = (
@@ -90,11 +175,19 @@ def main() -> None:
     subprocess.run(["docker", "compose", "restart", "nepse-api"], check=True)
     wait_healthy()
     after = get_expected_row()
+    persisted = request("/v1/portfolios").get("portfolios", [])
+    if not any(item.get("id") == portfolio_id for item in persisted):
+        raise AssertionError("authenticated portfolio row did not survive container restart")
+    assert_portfolio_store_private(service_uid, service_gid)
     if before != after:
         raise AssertionError("stored row changed after container restart")
 
     print(json.dumps({
-        "status": "restart_persistence_passed",
+        "status": "restart_persistence_and_private_volume_passed",
+        "portfolio_id": portfolio_id,
+        "volume_owner": f"{service_uid}:{service_gid}",
+        "volume_mode": "0700",
+        "portfolio_db_mode": "0600",
         "symbol": SYMBOL,
         "batch_id": imported.get("batch_id"),
         "rows_accepted": imported.get("rows_accepted"),

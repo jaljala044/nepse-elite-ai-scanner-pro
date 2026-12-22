@@ -286,6 +286,14 @@ def _db_status(db_path: str | None) -> dict[str, Any]:
         if tview and _table_exists(con, tview):
             to["sidecar_rows"] = _count(con, f'SELECT count(*) FROM "{tview}"')
             to["sidecar_table"] = tview
+            sidecar_info = next((info for name, info in active_views.items()
+                                 if "turnover" in name
+                                 and info.get("table") == tview), {})
+            # This must be the original source-file digest, not the typed
+            # table digest in the manifest.
+            to["sidecar_source_sha256"] = (
+                sidecar_info.get("source_sha256")
+                if isinstance(sidecar_info, dict) else None)
         else:
             to["sidecar_rows"] = None
             to["sidecar_status"] = "absent_from_generation"
@@ -460,10 +468,18 @@ def build_release_status() -> dict[str, Any]:
         tov = dict(tov)
         tov["corroboration_evidence"] = tc
         side_rows = tov.get("sidecar_rows")
-        if tc.get("ok") is True and side_rows is not None \
+        active_source_sha = tov.get("sidecar_source_sha256")
+        evidence_source_sha = tc.get("sidecar_sha256")
+        if not active_source_sha or not evidence_source_sha:
+            tov["corroboration_status"] = (
+                "evidence_unbound_active_sidecar_source_sha_missing")
+        elif active_source_sha != evidence_source_sha:
+            tov["corroboration_status"] = (
+                "verified_external_evidence_source_sha256_mismatch")
+        elif tc.get("ok") is True and side_rows is not None \
                 and tc.get("sidecar_rows") == side_rows:
             tov["corroboration_status"] = (
-                "verified_external_evidence_rows_match")
+                "verified_external_evidence_source_and_rows_match")
         elif tc.get("ok") is True:
             tov["corroboration_status"] = (
                 "verified_external_evidence_row_count_mismatch")

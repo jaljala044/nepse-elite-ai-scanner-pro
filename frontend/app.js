@@ -34,12 +34,12 @@ let generation=0;
 function set(id,value){byId(id).textContent=String(value);}
 async function get(path){const response=await fetch(path,{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error("HTTP "+response.status);return response.json();}
 function renderSymbols(){const q=byId("filter").value.trim().toUpperCase();const fragment=document.createDocumentFragment();for(const symbol of loadedSymbols.filter(s=>s.includes(q))){const el=document.createElement("span");el.textContent=symbol;fragment.append(el);}byId("symbols").replaceChildren(fragment);}
-function resetDashboardCards(){
+function resetDashboardCards(message="Loading…"){
   const ids=["overview-indices","overview-breadth","overview-tops","overview-sectors"];
-  for(const id of ids){const el=byId(id);if(el)el.textContent="Loading…";}
+  for(const id of ids){const el=byId(id);if(el)el.textContent=message;}
 }
 function populateDashboardCards(marketData){
-  if(!marketData||!marketData.indices||!marketData.breadth)return;
+  if(!marketData||typeof marketData!=="object")return;
   const make=(tag,className,text,host)=>{
     const el=document.createElement(tag);
     if(className)el.className=className;
@@ -47,57 +47,85 @@ function populateDashboardCards(marketData){
     host.append(el);
     return el;
   };
-  const indices=byId("overview-indices");
-  if(indices&&Array.isArray(marketData.indices.data)){
-    indices.replaceChildren();
-    for(const item of marketData.indices.data.slice(0,4)){
-      const row=document.createElement("div");row.className="index-item";
-      make("strong","",item.index??"Unavailable",row);
-      const change=Number(item.change),pct=Number(item.perChange);
-      const label=(Number.isFinite(change)?(change>=0?"+":"")+change.toFixed(2):"—")
-        +" ("+(Number.isFinite(pct)?(pct>=0?"+":"")+pct.toFixed(2)+"%":"—")+")";
-      make("span",Number.isFinite(change)?(change>=0?"up":"down"):"",label,row);
-      indices.append(row);
+  const stale=(host,source)=>{
+    if(host&&(source?.served_stale===true||source?.degraded===true)){
+      make("span","data-stale-indicator","STALE · cached fallback",host);
     }
+  };
+  const indices=byId("overview-indices");
+  if(indices){
+    indices.replaceChildren();
+    if(Array.isArray(marketData.indices?.data)){
+      for(const item of marketData.indices.data.slice(0,4)){
+        const row=document.createElement("div");row.className="index-item";
+        make("strong","",item.index??"Unavailable",row);
+        const change=Number(item.change),pct=Number(item.perChange);
+        const label=(Number.isFinite(change)?(change>=0?"+":"")+change.toFixed(2):"—")
+          +" ("+(Number.isFinite(pct)?(pct>=0?"+":"")+pct.toFixed(2)+"%":"—")+")";
+        make("span",Number.isFinite(change)?(change>=0?"up":"down"):"",label,row);
+        indices.append(row);
+      }
+    }else{
+      make("span","", "Unavailable",indices);
+    }
+    stale(indices,marketData.indices);
   }
   const breadth=byId("overview-breadth");
-  if(breadth&&marketData.breadth){
+  if(breadth){
     breadth.replaceChildren();
-    const row=document.createElement("div");row.className="breadth-item";
-    make("span","up","▲ "+(marketData.breadth.advancing??"—"),row);
-    make("span","down","▼ "+(marketData.breadth.declining??"—"),row);
-    make("span","","— "+(marketData.breadth.unchanged??"—"),row);
-    breadth.append(row);
+    if(marketData.breadth&&marketData.breadth.status!=="unavailable"){
+      const row=document.createElement("div");row.className="breadth-item";
+      make("span","up","▲ "+(marketData.breadth.advancing??"—"),row);
+      make("span","down","▼ "+(marketData.breadth.declining??"—"),row);
+      make("span","","— "+(marketData.breadth.unchanged??"—"),row);
+      breadth.append(row);
+    }else{
+      make("span","", "Unavailable",breadth);
+    }
+    stale(breadth,marketData.breadth);
   }
   const tops=byId("overview-tops");
-  if(tops&&marketData.top_stocks){
+  if(tops){
     tops.replaceChildren();
-    const grid=document.createElement("div");grid.className="movers-grid";
-    const data=marketData.top_stocks.data||{};
-    for(const [key,cls,sign] of [["top_gainer","up","+"],["top_loser","down",""]]){
-      for(const item of (Array.isArray(data[key])?data[key]:[]).slice(0,5)){
-        const row=document.createElement("div");row.className="mover-item "+cls;
-        make("strong","",item.symbol??"—",row);
-        const pct=Number(item.percentageChange);
-        make("span","",Number.isFinite(pct)?sign+pct.toFixed(2)+"%":"—",row);
-        grid.append(row);
+    if(marketData.top_stocks?.status==="ok"&&marketData.top_stocks.data){
+      const grid=document.createElement("div");grid.className="movers-grid";
+      const data=marketData.top_stocks.data||{};
+      for(const [key,cls,sign] of [["top_gainer","up","+"],["top_loser","down",""]]){
+        for(const item of (Array.isArray(data[key])?data[key]:[]).slice(0,5)){
+          const row=document.createElement("div");row.className="mover-item "+cls;
+          make("strong","",item.symbol??"—",row);
+          const pct=Number(item.percentageChange);
+          make("span","",Number.isFinite(pct)?sign+pct.toFixed(2)+"%":"—",row);
+          grid.append(row);
+        }
       }
+      tops.append(grid);
+    }else{
+      make("span","", "Unavailable",tops);
     }
-    tops.append(grid);
+    stale(tops,marketData.top_stocks);
   }
   const sectors=byId("overview-sectors");
-  if(sectors&&Array.isArray(marketData.sector_values)){
+  if(sectors){
     sectors.replaceChildren();
-    for(const item of marketData.sector_values.slice(0,6)){
-      const row=document.createElement("div");row.className="sector-item";
-      make("strong","",item.indexName??"—",row);
-      const current=Number(item.value),previous=Number(item.previous_value);
-      const change=Number.isFinite(previous)&&previous!==0&&Number.isFinite(current)
-        ?(current-previous)/previous*100:null;
-      make("span",change===null?"":(change>=0?"up":"down"),
-        change===null?"—":(change>=0?"+":"")+change.toFixed(2)+"%",row);
-      sectors.append(row);
+    if(Array.isArray(marketData.sector_values)&&marketData.sector_values.length){
+      for(const item of marketData.sector_values.slice(0,6)){
+        const row=document.createElement("div");row.className="sector-item";
+        make("strong","",item.indexName??"—",row);
+        const current=item.value===null||item.value===undefined||item.value===""
+          ?NaN:Number(item.value);
+        const previous=item.previous_value===null||item.previous_value===undefined||item.previous_value===""
+          ?NaN:Number(item.previous_value);
+        const change=Number.isFinite(previous)&&previous>0&&Number.isFinite(current)
+          ?(current-previous)/previous*100:null;
+        make("span",change===null?"":(change>=0?"up":"down"),
+          change===null?"—":(change>=0?"+":"")+change.toFixed(2)+"%",row);
+        sectors.append(row);
+      }
+    }else{
+      make("span","", "Unavailable",sectors);
     }
+    stale(sectors,marketData.sector_indices);
   }
 }
 function renderHealthGauge(score, label="Score"){
@@ -135,8 +163,8 @@ const ur=d.universe_reconciliation||{};const rc=d.record_counts||{};
 const fmtN=v=>Number.isInteger(v)?v.toLocaleString("en-US"):"UNKNOWN";
 if(byId("universe-recon"))set("universe-recon","Universe: "+fmtN(ur.candidate_equities)+" candidates · "+fmtN(ur.symbols_with_loaded_price_history)+" with verified price history"+(ur.without_price_history!=null?" · "+fmtN(ur.without_price_history)+" awaiting admitted price evidence":"")+" — candidates without bars stay excluded, never estimated.");
 if(byId("record-counts"))set("record-counts","Records: "+fmtN(rc.loaded_price_bars)+" loaded price bars · "+fmtN(rc.certification_rows)+" certification ledger rows (evaluated — not admitted/certified) · "+fmtN(rc.eligible_records)+" eligible · "+fmtN(rc.held_records)+" held/restricted · "+fmtN(rc.turnover_rows)+" turnover sidecar"+(rc.gap_fill_rows!=null?" · "+fmtN(rc.gap_fill_rows)+" gap-fill (research)":"")+" · latest session "+(rc.latest_session||"UNKNOWN")+" · admitted "+fmtN(rc.admitted_records??0));const fragment=document.createDocumentFragment();for(const [key,label] of Object.entries(labels)){const card=document.createElement("article");const heading=document.createElement("h3");heading.textContent=label;const p=document.createElement("p");p.textContent=typeof d.modules?.[key]==="string"?d.modules[key].replaceAll("_"," "):"Unavailable";card.append(heading,p);fragment.append(card);}byId("module-list").replaceChildren(fragment);}else{byId("module-list").replaceChildren(document.createTextNode("Research readiness unavailable."));}
-if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_health_score;set("market-health",score===null||score===undefined?"UNKNOWN":String(score));set("market-health-note",(m.score_kind==="research_composite_descriptive_only"?"research composite (descriptive) · ":"")+(m.coverage_status||m.status||"No coverage status"));const session=m.decision_session;set("market-data-freshness",typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?session:"UNKNOWN");const ts=typeof m.data_timestamp==="string"&&m.data_timestamp.trim()?m.data_timestamp:"not supplied";set("market-data-freshness-note",(typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?"Latest verified trading session from loaded data; payload generated "+ts+".":"No verified market-data session is connected to the API.")+" Values are research-only.");const missing=Array.isArray(m.missing_components)?m.missing_components.join(", "):"none";const comps=m.components&&typeof m.components==="object"?Object.entries(m.components).map(([k,c])=>k+":"+(c&&c.status||"?")).join(" · "):"";set("market-health-detail","Regime: "+(m.regime||"unknown")+" · Confidence: "+(m.confidence||"unknown")+" · Coverage: "+(m.coverage_pct??"unknown")+"% · Components: "+comps+" · Missing: "+missing+". Methodology: equal-weight descriptive research composite over the listed components at decision_session "+(m.decision_session||"unknown")+"; observation dates differ per component. A different score in the Agent-6 regime panel (e.g. 42.1) is the frozen engine v3.1 regime score at its own decision date — a different methodology, not interchangeable with this composite. "+(m.note||""))+renderHealthGauge(score,m);}else{set("market-health","UNKNOWN");set("market-health-note","Market-health endpoint unavailable.");set("market-health-detail","Could not retrieve market-health evidence.");set("market-data-freshness","UNKNOWN");set("market-data-freshness-note","Freshness cannot be verified while the market-health endpoint is unavailable.");renderHealthGauge(null);}
+if(market.status==="fulfilled"){const m=market.value||{};const score=m.market_health_score;set("market-health",score===null||score===undefined?"UNKNOWN":String(score));set("market-health-note",(m.score_kind==="research_composite_descriptive_only"?"research composite (descriptive) · ":"")+(m.coverage_status||m.status||"No coverage status"));const session=m.decision_session;set("market-data-freshness",typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?session:"UNKNOWN");const ts=typeof m.data_timestamp==="string"&&m.data_timestamp.trim()?m.data_timestamp:"not supplied";set("market-data-freshness-note",(typeof session==="string"&&session.trim()&&session!=="UNKNOWN"?"Latest verified trading session from loaded data; payload generated "+ts+".":"No verified market-data session is connected to the API.")+" Values are research-only.");const missing=Array.isArray(m.missing_components)?m.missing_components.join(", "):"none";const comps=m.components&&typeof m.components==="object"?Object.entries(m.components).map(([k,c])=>k+":"+(c&&c.status||"?")).join(" · "):"";set("market-health-detail","Regime: "+(m.regime||"unknown")+" · Confidence: "+(m.confidence||"unknown")+" · Coverage: "+(m.coverage_pct??"unknown")+"% · Components: "+comps+" · Missing: "+missing+". Methodology: equal-weight descriptive research composite over the listed components at decision_session "+(m.decision_session||"unknown")+"; observation dates differ per component. A different score in the Agent-6 regime panel (e.g. 42.1) is the frozen engine v3.1 regime score at its own decision date — a different methodology, not interchangeable with this composite. "+(m.note||""))+renderHealthGauge(score,m.score_kind==="research_composite_descriptive_only"?"Research composite":"Score");}else{set("market-health","UNKNOWN");set("market-health-note","Market-health endpoint unavailable.");set("market-health-detail","Could not retrieve market-health evidence.");set("market-data-freshness","UNKNOWN");set("market-data-freshness-note","Freshness cannot be verified while the market-health endpoint is unavailable.");renderHealthGauge(null);}
 if(symbols.status==="fulfilled"&&Array.isArray(symbols.value?.symbols)){loadedSymbols=[...new Set(symbols.value.symbols.filter(s=>typeof s==="string"))].sort();set("symbol-count",loadedSymbols.length+" loaded symbols");renderSymbols();}else{set("symbol-count","Symbol service unavailable");}
-if(liveMarket.status==="fulfilled"){populateDashboardCards(liveMarket.value);}
+if(liveMarket.status==="fulfilled"){populateDashboardCards(liveMarket.value);}else{resetDashboardCards("Unavailable — live market data could not be retrieved.");}
 }
 byId("refresh").addEventListener("click",refresh);byId("filter").addEventListener("input",renderSymbols);refresh();

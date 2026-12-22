@@ -1,6 +1,7 @@
 """Live provisional market layer tests — no network, fixture payloads."""
 import sys
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -11,7 +12,9 @@ from app import live_market as lm  # noqa: E402
 
 class LiveMarketCoreTests(unittest.TestCase):
     def test_schedule_closed_on_friday(self):
-        sched = lm.market_schedule()
+        friday_noon = datetime.fromisoformat("2026-12-25T12:00:00+05:45")
+        with mock.patch.object(lm, "_npt_now", return_value=friday_noon):
+            sched = lm.market_schedule()
         self.assertIn("npt_date", sched)
         self.assertIn(sched["scheduled_session"], ("OPEN", "CLOSED"))
         self.assertIn("continuous", sched["session_hours_npt"])
@@ -35,6 +38,27 @@ class LiveMarketCoreTests(unittest.TestCase):
         self.assertFalse(s["production_recommendations_enabled"])
         self.assertTrue(s["research_only"])
         self.assertEqual(s["symbols_quoting"], 1)
+
+    def test_slow_fetch_failure_starts_negative_backoff_at_failure(self):
+        path = "test/slow-negative-backoff"
+        lm._cache.pop(path, None)
+        lm._errors.pop(path, None)
+        lm._neg_cache.pop(path, None)
+        ticks = iter((0.0, 0.0, 3.0, 3.5))
+        try:
+            with mock.patch.object(lm.time, "monotonic",
+                                   side_effect=lambda: next(ticks)), \
+                 mock.patch.object(lm.subprocess, "run",
+                                   side_effect=RuntimeError("upstream timeout")) as run:
+                first = lm._get(path, 60.0)
+                second = lm._get(path, 60.0)
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(first[1], second[1])
+            self.assertIn("upstream timeout", second[1])
+        finally:
+            lm._cache.pop(path, None)
+            lm._errors.pop(path, None)
+            lm._neg_cache.pop(path, None)
 
     def test_session_bars_derives_ohlcv(self):
         payload = {"date": "2026-12-03", "transactions": [
@@ -65,7 +89,9 @@ class LiveMarketCoreTests(unittest.TestCase):
                                return_value={"AAA": {
                                    "symbol": "AAA", "open": 200, "high": 200,
                                    "low": 200, "close": 200, "volume": 10,
-                                   "amount": 2000.0, "trades": 1}}):
+                                   "amount": 2000.0, "trades": 1}}), \
+             mock.patch.object(lm, "_payload",
+                               return_value={"status": "unavailable"}):
             h = lm.live_history("AAA", certified)
         self.assertEqual(len(h["certified_rows"]), 1)
         self.assertEqual(h["certified_rows"][0]["data_class"],

@@ -146,11 +146,14 @@
       const [st, mk] = await Promise.all([j("/v1/live/status"), j("/v1/live/market")]);
       renderStatus(st);
       renderMarket(mk);
+      if (activeSymbol) renderQuote(activeSymbol);
       const badge = el("live-data-badge");
       if (badge) badge.textContent = st.stale ? "LIVE DATA STALE" : "LIVE (provisional)";
     } catch (e) {
       const host = el("live-status");
       if (host) host.innerHTML = `<span class="live-stale">LIVE DATA UNAVAILABLE — ${esc(e.message)}. Certified historical data unaffected.</span>`;
+      const badge = el("live-data-badge");
+      if (badge) badge.textContent = "LIVE DATA UNAVAILABLE";
     }
   }
 

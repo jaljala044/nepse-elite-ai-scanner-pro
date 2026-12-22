@@ -627,7 +627,9 @@ class ReleaseRefreshTests(unittest.TestCase):
         con.execute('UPDATE "staging_gen_rel_2026_12_02n_2026_12_02n_ohlcv_2024" '
                     "SET close=close+1")
         con.close()
-        r = self.run_cli("--import-db", str(db), "--rollback")
+        r = self.run_cli("--import-db", str(db), "--rollback",
+                         "--expected-active-bundle",
+                         "staging_bundle_rel-2026-12-02o_2026-12-02o")
         self.assertEqual(r.returncode, 2)
         self.assertIn("rollback refused", r.stderr)
         con = duckdb.connect(str(db), read_only=True)

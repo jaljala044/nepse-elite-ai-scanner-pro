@@ -180,16 +180,16 @@ def _rec_symbol(rec: dict) -> str:
 def _period_order(value: Any) -> tuple[int, int, int]:
     """Parse fiscal year before quarter; never lexically rank Q4 over Q1."""
     text = str(value or "").upper().strip()
-    match = re.search(r"Q([1-4])\\s*(20\\d{2})\\s*/\\s*(\\d{2,4})", text)
+    match = re.search(r"Q([1-4])\s*(20\d{2})\s*/\s*(\d{2,4})", text)
     if match:
         return (1, int(match.group(2)), int(match.group(1)))
-    match = re.search(r"(20\\d{2})\\s*/\\s*(\\d{2,4})\\s*Q([1-4])", text)
+    match = re.search(r"(20\d{2})\s*/\s*(\d{2,4})\s*Q([1-4])", text)
     if match:
         return (1, int(match.group(1)), int(match.group(3)))
-    match = re.search(r"(20\\d{2})\\s*[-/]\\s*Q([1-4])", text)
+    match = re.search(r"(20\d{2})\s*[-/]\s*Q([1-4])", text)
     if match:
         return (1, int(match.group(1)), int(match.group(2)))
-    match = re.search(r"(20\\d{2})\\s*/\\s*(\\d{2,4})", text)
+    match = re.search(r"(20\d{2})\s*/\s*(\d{2,4})", text)
     if match:
         return (1, int(match.group(1)), 0)
     return (0, 0, 0)

@@ -690,8 +690,11 @@ class ActivationRollbackAcceptance(unittest.TestCase):
                 )""")
             for sid, d, o, h, l, c, v in rows:
                 con.execute(
-                    "INSERT INTO gen_historical_ohlcv VALUES "
-                    "(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO gen_historical_ohlcv "
+                    "(security_id, trading_date, open, high, low, close, volume, "
+                    "generation_id, schema_version, source_provenance, "
+                    "created_at_utc, eligibility_status) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                     [sid, d, o, h, l, c, v, "gen-x", "1.0",
                      json.dumps({"available_at": str(d) + "T18:00:00+05:45"}),
                      "2026-01-01T00:00:00+00:00",

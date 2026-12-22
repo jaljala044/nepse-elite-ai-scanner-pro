@@ -59,6 +59,22 @@ class PhysicalReadinessTests(unittest.TestCase):
         self.fixture("trading_date")
         self.assertEqual(main.research_readiness()["symbols_with_price_history"], 2)
 
+    def test_missing_candidate_manifest_preserves_measured_active_generation_freshness(self):
+        self.fixture()
+        with patch.object(main, "EQUITY_UNIVERSE", None):
+            data = main.research_readiness()
+        self.assertEqual(data["history_status"], "UNAVAILABLE")
+        self.assertEqual(data["active_generation"], "active")
+        self.assertEqual(data["latest_loaded_session"], "2026-12-03")
+        self.assertEqual(data["latest_observed_session"], "2026-12-03")
+        self.assertEqual(data["record_counts"]["loaded_price_bars"], 4)
+        self.assertEqual(data["record_counts"]["history_symbols_total"], 3)
+        self.assertIsNone(data["symbols_with_price_history"])
+        self.assertIsNone(data["universe_reconciliation"]["without_price_history"])
+        self.assertIsNone(data["latest_eligible_session"])
+        self.assertIsNone(data["latest_admitted_session"])
+        self.assertEqual(data["record_counts"]["admitted_records"], 0)
+
     def test_missing_active_history_never_uses_legacy(self):
         self.fixture(history=False)
         data = main.research_readiness()

@@ -13,7 +13,7 @@
 | Task | Status | Evidence |
 |---|---|---|
 | T06 producer/consumer consolidation | INTEGRATION_PASS | `ceffaa73` — merged agent3 `75c4a4b5`, agent2 `84d49ec4`, agent11 `f86dada1`; agent6 `98841376` already in; agent8 producer `ed9ef0c5` |
-| T07 actual P341 research import | INTEGRATION_PASS | `p341_actual_import_2026-12-03.json` — real bundle 20 tables/549,805 rows, VERIFY-OK, idempotent, gen switch s→r, rollback r→s, NBL API readback 2,490 rows; eligible=0 admitted=0 |
+| T07 actual P341 research import | INTEGRATION_PASS | `p341_actual_import_2026-12-03.json` — real bundle 20 typed tables/549,804 typed rows plus one certification-summary JSON row (549,805 total bundle entries), VERIFY-OK, idempotent, gen switch s→r, rollback r→s, NBL API readback 2,490 rows; eligible=0 admitted=0 |
 | T08 certification isolation | SYNTHETIC_TEST_PASS | `59ecdbac` — 12/12 adversarial regression tests (research ingest ≠ certified eligibility; restricted rows cannot influence certified scores/history/recommendations; synthetic fixtures cannot contaminate; missing evidence ≠ neutral) |
 | T09 release contract compat | INTEGRATION_PASS | `ceffaa73` — `scripts/verified_turnover.py` (nepse-turnover-reader/1, manifest-bound SHA-256) adopted; `RELEASE_CONTRACT_COMPAT` doc reconciles 15-file/12-table vs 24-file/21-table shapes; schema /2-only rule; unsupported versions + missing mandatory files rejected |
 | T10 release-status PWA panel | SYNTHETIC_TEST_PASS + INTEGRATION_PASS | `66e70d70` — `GET /v1/release-status` live-reads staging DB read-only; UNKNOWN on unverifiable; 4 tests pass; panel in `frontend/release-status.js`; verified on desktop/tablet/mobile via browser-acceptance CI |

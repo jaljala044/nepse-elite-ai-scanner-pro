@@ -16,8 +16,8 @@
   "generation_id": "gen-2026-12-04a",
   "schema_version": "1.0.0",
   "source_provenance": {
-    "source_id": "nepse_official",
-    "source_payload_sha256": "e5f6789012345678901234567890abcdef1234567890abcdef1234567890abcde",
+    "source_id": "synthetic_fixture",
+    "source_payload_sha256": "df2e4b238b23aa797f3014de1dca7f2446943d86bf9c2a969ca9c13318efa771",
     "retrieved_at_utc": "2026-12-04T10:00:00Z"
   },
   "created_at_utc": "2026-12-04T10:00:00Z",

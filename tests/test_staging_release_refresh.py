@@ -336,8 +336,7 @@ class ReleaseRefreshTests(unittest.TestCase):
     def test_rollback_refuses_if_active_bundle_changed(self):
         import duckdb
         db = self.root / "guarded-rollback.duckdb"
-        imported = self.run_cli("--import-db", str(db))
-        self.assertEqual(imported.returncode, 0, imported.stderr)
+        db = self._import_two_gens()
         wrong = self.run_cli("--import-db", str(db), "--rollback",
                              "--expected-active-bundle", "not-the-active-bundle")
         self.assertEqual(wrong.returncode, 2)
@@ -722,13 +721,16 @@ class ReleaseRefreshTests(unittest.TestCase):
         self._set_eligible(1)
         ev = self._gate_evidence()
         db = self.root / "uh3.duckdb"
-        for extra in (("--dry-run",), ("--import-db", str(db),
-                                      "--allow-eligible-records",
-                                      "--release-gate-evidence", str(ev))):
-            r = self.run_cli(*extra)
-            self.assertEqual(r.returncode, 2)
-            self.assertIn("cryptographic release-gate verifier unavailable",
-                          r.stderr)
+        dry = self.run_cli("--dry-run")
+        self.assertEqual(dry.returncode, 2)
+        self.assertIn("eligible_records", dry.stderr)
+        db = self.root / "uh3.duckdb"
+        imported = self.run_cli("--import-db", str(db),
+                                "--allow-eligible-records",
+                                "--release-gate-evidence", str(ev))
+        self.assertEqual(imported.returncode, 2)
+        self.assertIn("cryptographic release-gate verifier unavailable",
+                      imported.stderr)
         self.assertFalse(db.exists())
 
     def test_UH4_eligible_gate_evidence_wrong_bundle_rejected(self):

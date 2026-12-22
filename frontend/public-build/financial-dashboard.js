@@ -194,8 +194,17 @@
           const th = document.createElement("th");
           th.scope = "col";
           th.dataset.sort = key;
-          th.textContent = label + " ⇅";
-          th.style.cursor = "pointer";
+          th.setAttribute("aria-sort", "none");
+          const sortButton = document.createElement("button");
+          sortButton.type = "button";
+          sortButton.textContent = label + " ⇅";
+          sortButton.addEventListener("click", () => {
+            if (sortKey === key) sortDir *= -1;
+            else { sortKey = key; sortDir = key === "symbol" ? 1 : -1; }
+            updateSortIndicators();
+            render();
+          });
+          th.append(sortButton);
           hrow.append(th);
         }
         const tbody = table.createTBody();
@@ -209,6 +218,13 @@
           prior_conflicts: s.prior_conflicts ?? 0
         }));
         let sortKey = "symbol", sortDir = 1;
+        const updateSortIndicators = () => {
+          for (const th of hrow.children) {
+            th.setAttribute("aria-sort", th.dataset.sort === sortKey
+              ? (sortDir === 1 ? "ascending" : "descending") : "none");
+          }
+        };
+        updateSortIndicators();
         const render = () => {
           const q = (search.value || "").trim().toUpperCase();
           const view = rows
@@ -240,13 +256,6 @@
             tbody.append(tr);
           }
         };
-        for (const th of hrow.children) {
-          th.addEventListener("click", () => {
-            const key = th.dataset.sort;
-            if (sortKey === key) sortDir *= -1; else { sortKey = key; sortDir = key === "symbol" ? 1 : -1; }
-            render();
-          });
-        }
         search.addEventListener("input", render);
         render();
       }

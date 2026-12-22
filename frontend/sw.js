@@ -63,23 +63,27 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith(SCOPE)) return; // API and other routes untouched
 
-  // Navigation: network-first, cached shell as offline fallback.
+  // Navigation and assets must come from the same versioned cache.
+  // Network-first HTML can pair a newly deployed index.html with old
+  // cache-first JS/CSS while this worker is still active.
   if (req.mode === "navigate") {
     event.respondWith(
-      fetch(req).catch(() => caches.match("./index.html"))
+      caches.open(CACHE).then((cache) =>
+        cache.match(new URL("index.html", self.registration.scope).href)
+      ).then((hit) => hit || fetch(req))
     );
     return;
   }
 
-  // Static shell assets: cache-first (they are content the server already
-  // served; versioned cache name handles invalidation on update).
+  // Resolve static assets only from this worker's cache generation.
+  // Never search older caches: an update must not mix releases.
   event.respondWith(
-    caches.match(req).then((hit) => {
+    caches.open(CACHE).then((cache) => cache.match(req)).then((hit) => {
       if (hit) return hit;
       return fetch(req).then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return res;
       });

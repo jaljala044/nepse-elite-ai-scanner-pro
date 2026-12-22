@@ -239,6 +239,21 @@ class ReleaseStatusTest(unittest.TestCase):
                                  "DISABLED")
                 self.assertTrue(d["research_only"])
 
+    def test_malformed_evidence_json_shapes_are_unavailable(self):
+        from app.release_status import _evidence_status
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "owner_decision_package_bad.json").write_text("[]")
+            (root / "crosswalk_bad.json").write_text("[]")
+            (root / "turnover_corroboration_verify_bad.json").write_text("[]")
+            result = _evidence_status(str(root))
+        self.assertEqual(result["sources"]["owner_decisions"]["status"],
+                         "UNAVAILABLE")
+        self.assertEqual(result["sources"]["certification_layers"]["status"],
+                         "UNAVAILABLE")
+        self.assertEqual(result["sources"]["turnover_corroboration"]["status"],
+                         "UNAVAILABLE")
+
     def test_corrupt_db_reports_unreadable(self):
         with tempfile.TemporaryDirectory() as td:
             bad = Path(td) / "bad.duckdb"

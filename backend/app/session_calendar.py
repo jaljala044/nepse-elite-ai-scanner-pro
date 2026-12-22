@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
 from collections import defaultdict
 from datetime import date
@@ -38,9 +39,13 @@ def schedule_candidate(day: date) -> tuple[bool, str]:
     return False, "no schedule regime"
 
 
-def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
+def load_calendar_bytes(raw_bytes: bytes) -> dict[date, dict[str, str]]:
+    """Parse exactly the immutable bytes whose digest is recorded by callers."""
+    if not isinstance(raw_bytes, bytes):
+        raise TypeError("calendar_bytes_must_be_bytes")
     entries: dict[date, dict[str, str]] = {}
-    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+    text = raw_bytes.decode("utf-8-sig")
+    with io.StringIO(text, newline="") as handle:
         reader = csv.DictReader(handle)
         missing = set(CALENDAR_FIELDS) - set(reader.fieldnames or [])
         if missing:
@@ -93,6 +98,10 @@ def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
                 raise ValueError(f"line {line}: duplicate calendar date {day}")
             entries[day] = {k: (v or "").strip() for k, v in raw.items()}
     return entries
+
+
+def load_calendar(path: str | Path) -> dict[date, dict[str, str]]:
+    return load_calendar_bytes(Path(path).read_bytes())
 
 
 def classify_date(day: date, evidence: dict[date, dict[str, str]]) -> dict[str, Any]:

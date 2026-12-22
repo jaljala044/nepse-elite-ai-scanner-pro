@@ -91,6 +91,12 @@ def classify(status: int, raw: bytes) -> dict:
     except Exception:
         return {"verdict": "ERROR", "status": status, "reason": "non-JSON body"}
     detail = str(payload.get("detail", "")).lower()
+    # A 422 means the submitted request did not satisfy the route contract.
+    # It is not evidence that the handler correctly reported unavailable data.
+    if status == 422:
+        return {"verdict": "ERROR", "status": status,
+                "reason": "unexpected request validation response",
+                "payload": payload}
     # Intentional honest-restriction statuses used by the API for
     # unconfigured/withheld evidence are RESTRICTED, not server errors.
     if status >= 500 and not any(m in detail for m in ("unavailable", "not configured", "required")):
@@ -222,41 +228,44 @@ def main() -> int:
             "session_calendar_evidence": [], "session_calendar_manifest": {},
             "expected_symbols": ["NABIL"], "equity_universe_provenance": {},
             "sector_features": {}, "sector_universe_provenance": {},
-            "sector_price_evidence": {}, "decision_time": decision_time})
+            "sector_price_evidence": {}, "decision_time": decision_time},
+            expect_status=200)
         probe("sector_rotation", "POST", "/v1/research/sector-rotation", {
             "stock_rows": [], "benchmark_rows": [],
             "expected_sector_members": {}, "sector_membership": {},
-            "verified_session_dates": [], "decision_time": decision_time})
+            "verified_session_dates": [], "decision_time": decision_time},
+            expect_status=200)
         probe("sector_confluence", "POST", "/v1/research/sector-confluence", {
             "market_rotation": {}, "broker_rotation": {},
-            "decision_time": decision_time})
+            "decision_time": decision_time}, expect_status=200)
         probe("broker_intelligence_summary", "GET",
-              "/v1/broker/summary/NABIL?start=2026-01-01&end=2026-12-31")
+              "/v1/broker/summary/NABIL?start=2026-01-01&end=2026-12-31",
+              expect_status=200)
         probe("broker_context", "POST", "/v1/research/broker-context", {
             "snapshot": {}, "prices": [], "memberships": [],
             "sector_prices": [], "decision_time": decision_time,
             "expected_sessions": [(date.fromisoformat(as_of) -
                                    timedelta(days=i)).isoformat()
-                                  for i in range(5)]})
+                                  for i in range(5)]}, expect_status=200)
         probe("broker_dashboard", "POST", "/v1/research/broker-dashboard", {
             "as_of_date": as_of, "as_of_timestamp": decision_time,
-            "rolling_profiles": {}, "source_manifest": {}})
+            "rolling_profiles": {}, "source_manifest": {}}, expect_status=200)
         probe("fundamentals_investment_review", "POST",
               "/v1/research/investment-review", {
                   "as_of_date": as_of, "as_of_timestamp": decision_time,
-                  "snapshot": {}})
+                  "snapshot": {}}, expect_status=200)
         probe("fundamentals_idpat", "POST", "/v1/research/idpat", {
             "as_of_date": as_of, "as_of_timestamp": decision_time,
-            "snapshot": {}})
+            "snapshot": {}}, expect_status=200)
         probe("historical_chart_data", "GET", "/v1/data/NABIL", expect="DATA_BEARING")
         probe("intraday_chart", "GET", "/v1/intraday/NABIL")  # no such endpoint -> RESTRICTED/404 documented
         probe("scanner_t2_swing_pos_inv", "POST", "/v1/scan",
               {"symbols": ["NABIL"], "as_of": as_of})
         probe("scanner_universe_scan", "POST", "/v1/scan", {"as_of": as_of})
         probe("horizon_screen", "POST", "/v1/research/horizon-screen", {
-            "decision_time": decision_time, "candidates": {}})
+            "decision_time": decision_time, "candidates": {}}, expect_status=200)
         probe("backtest_dashboard", "POST", "/v1/research/backtest-dashboard", {
-            "ledger": {}, "trades": []})
+            "ledger": {}, "trades": []}, expect_status=200)
         probe("signal_freeze", "POST", "/v1/research/signal-freeze", {
             "symbol": "NABIL", "decision_time": decision_time,
             "horizon": "swing", "action": "NO_TRADE",
@@ -293,7 +302,8 @@ def main() -> int:
         probe("symbols", "GET", "/v1/symbols", expect="DATA_BEARING")
         probe("universe", "GET", "/v1/universe")
         probe("imports", "GET", "/v1/imports", expect="DATA_BEARING")
-        probe("volume_profile", "GET", "/v1/volume-profile/NABIL?start=2026-01-01&end=2026-12-31")
+        probe("volume_profile", "GET", "/v1/volume-profile/NABIL?start=2026-01-01&end=2026-12-31",
+              expect_status=200)
         probe("health", "GET", "/health")
 
         errors = {k: v for k, v in results.items() if v["verdict"] == "ERROR"}

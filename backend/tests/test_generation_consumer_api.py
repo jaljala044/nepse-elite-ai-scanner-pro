@@ -2,6 +2,7 @@
 operator bearer token), path confinement, PIT cutoff, typed persistence,
 activation, readback and rollback — synthetic bundle, isolated DuckDB.
 """
+import json
 import os
 import sys
 import tempfile
@@ -43,10 +44,16 @@ class TestGenerationConsumerAPI(unittest.TestCase):
         self.repo = base / "repo"
         self.repo.mkdir(parents=True, exist_ok=True)
         self.ext = base / "keys"
-        self.kr = _write_keyring(self.ext)
+        self.kr = _write_keyring(self.ext)  # release-gate key, never an operator key
+        self.operator_kr = self.ext / "operator_keyring.json"
+        self.operator_kr.write_text(json.dumps({"keys": [{
+            "key_id": TEST_KEY_ID, "key_hex": TEST_KEY.hex(),
+            "usage": "operator",
+        }]}))
         os.environ["NEPSE_API_DATABASE"] = str(self.db)
         os.environ["NEPSE_PROXY_SECRET"] = SECRET
-        os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.kr)
+        os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.operator_kr)
+        os.environ["NEPSE_RELEASE_GATE_KEYRING"] = str(self.kr)
         os.environ.pop("NEPSE_RELEASE_GATE_APPROVAL", None)
         os.environ.pop("NEPSE_BUNDLE_SHA256", None)
         os.environ["NEPSE_BUNDLE_ROOT"] = str(self.repo)

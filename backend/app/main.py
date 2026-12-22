@@ -407,7 +407,7 @@ def import_generation(request: GenerationImportRequest, request_obj: Request,
         loaded = load_certified_ohlcv_bars(
             bundle_path,
             approval_path=os.environ.get("NEPSE_RELEASE_GATE_APPROVAL"),
-            keyring_path=os.environ.get("NEPSE_OPERATOR_KEYRING"),
+            keyring_path=os.environ.get("NEPSE_RELEASE_GATE_KEYRING"),
             decision_cutoff=cutoff,
         )
     except Exception as exc:

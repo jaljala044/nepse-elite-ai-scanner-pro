@@ -177,7 +177,7 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
         captured_at = datetime.now(timezone.utc).isoformat()
         db = Path(self.tmp.name) / "evidence.duckdb"
         os.environ["NEPSE_EVIDENCE_DATABASE"] = str(db)
-        payload = f"symbol,session_date,close\\n{symbol},{session},{close}\\n".encode()
+        payload = f"symbol,session_date,close\n{symbol},{session},{close}\n".encode()
         manifest = build_capture_manifest(
             payload, source_id="fixture-src",
             source_url="https://example.invalid/ohlcv.csv",

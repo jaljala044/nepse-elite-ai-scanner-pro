@@ -269,7 +269,8 @@ def main():
     # active generation and generation inventory must remain intact
     st3 = duckdb_state(dbr)
     record("rejects_leave_active_generation_untouched",
-           st3 is not None and st3["active"] == b1["bundle_id"]
+           before_empty is not None and st3 is not None
+           and st3["active"] == b1["bundle_id"]
            and st3["generations"] == before_empty["generations"],
            f"active={st3['active'] if st3 else None} "
            f"generations={st3['generations'] if st3 else None}")

@@ -6,6 +6,12 @@ from app import canonical_runtime as cr
 
 
 class Agent6HistoryTest(unittest.TestCase):
+    def setUp(self):
+        # report() is cached on artifact stat signatures; monkeypatched
+        # readers bypass file stats, so each test starts cold.
+        from app import runtime_cache as rc
+        rc._store.clear(); rc._store_order.clear(); rc._inflight.clear()
+
     def test_pinned_population(self):
         a=h.audit()
         self.assertEqual(a["source_rows"],159442)

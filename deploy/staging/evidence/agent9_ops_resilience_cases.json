@@ -5,7 +5,7 @@
   {
    "step": "concurrent_import_single_consistent_state",
    "ok": true,
-   "detail": "rcs=[0, 1] activated=1 state={'active': 'staging_bundle_rel-2026-12-03a_2026-12-03a', 'previous': None, 'generations': 1} verify=True"
+   "detail": "rcs=[1, 0] activated=1 state={'active': 'staging_bundle_rel-2026-12-03a_2026-12-03a', 'previous': None, 'generations': 1} verify=True"
   },
   {
    "step": "partial_generation_verify_rejected",

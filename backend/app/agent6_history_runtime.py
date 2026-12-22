@@ -108,6 +108,16 @@ def _index(history_raw, provenance_raw, calendar_raw, master_raw):
 
 
 def report(symbol, security_id):
+    """Cached wrapper: the key binds every pinned source file's stat
+    signature, so any payload change misses and re-verifies digests.
+    Failures are never cached; concurrent identical calls coalesce."""
+    from . import runtime_cache as rc
+    key = ("a6", HISTORY_COMMIT, MASTER_COMMIT, symbol,
+           str(security_id), rc.tree_signature(ROOT))
+    return rc.get_or_compute(key, lambda: _report_uncached(symbol, security_id))
+
+
+def _report_uncached(symbol, security_id):
     """Return None only for an absent source symbol; integrity failures raise."""
     master, counts, rows, rejected = _index(*_verified_bytes())
     if symbol not in counts:

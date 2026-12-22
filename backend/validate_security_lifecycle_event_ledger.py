@@ -24,6 +24,7 @@ EVENT_TYPES = {
     "trading_resumption",
     "delisting",
     "first_executed_trade",
+    "exchange_reported_trading_start_reference",
 }
 EVIDENCE_TIERS = {
     "primary_nepse_notice",
@@ -33,6 +34,7 @@ EVIDENCE_TIERS = {
 }
 REVIEW_STATUSES = {
     "primary_notice_verified",
+    "primary_exchange_reference_verified",
     "corroborated_not_exchange_primary",
     "secondary_metadata_only",
 }
@@ -92,10 +94,25 @@ def validate_security_lifecycle_event_ledger(
             errors.append(f"{symbol}:invalid_source_url")
         if not row["source_label"] or not row["notes"]:
             errors.append(f"{symbol}:source_label_and_notes_required")
-        if row["evidence_tier"] == "primary_nepse_notice" and row["review_status"] != "primary_notice_verified":
+        if row["evidence_tier"] == "primary_nepse_notice" and row["review_status"] not in {
+            "primary_notice_verified", "primary_exchange_reference_verified",
+        }:
             errors.append(f"{symbol}:primary_notice_requires_primary_verified_status")
-        if row["evidence_tier"] != "primary_nepse_notice" and row["review_status"] == "primary_notice_verified":
+        if row["evidence_tier"] != "primary_nepse_notice" and row["review_status"] in {
+            "primary_notice_verified", "primary_exchange_reference_verified",
+        }:
             errors.append(f"{symbol}:secondary_source_cannot_claim_primary_notice_verified")
+        if row["event_type"] == "exchange_reported_trading_start_reference":
+            if (row["evidence_tier"] != "primary_nepse_notice"
+                    or row["review_status"] != "primary_exchange_reference_verified"):
+                errors.append(f"{symbol}:exchange_reference_requires_primary_reference_evidence")
+            if parsed.hostname not in {
+                "www.nepalstock.com", "nepalstock.com.np", "www.nepalstock.com.np",
+            }:
+                errors.append(f"{symbol}:primary_event_source_is_not_official_nepse")
+        if (row["event_type"] == "first_executed_trade"
+                and row["evidence_tier"] == "primary_nepse_notice"):
+            errors.append(f"{symbol}:primary_trading_start_reference_cannot_certify_first_execution")
 
     if expected_count is not None and len(rows) != expected_count:
         errors.append(f"event_count:{len(rows)}:expected:{expected_count}")

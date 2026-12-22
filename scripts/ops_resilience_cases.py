@@ -234,11 +234,20 @@ def main():
            f"reverify={'VERIFY-OK' in rv2.stdout}")
 
     # ============ 6. acquisition interruption =======================
+    # Exercise both rejected acquisitions against the SAME healthy DB
+    # after rollback to gen-a. A fresh DB would make the preservation
+    # assertion vacuous because neither rejected import could touch it.
     empty = tmp / "payload-empty"
     empty.mkdir()
-    r = consumer(m1, empty, g1, tmp / "acq1.duckdb")
+    before_empty = duckdb_state(dbr)
+    r = consumer(m1, empty, g1, dbr)
+    after_empty = duckdb_state(dbr)
+    empty_preserved = (before_empty is not None and after_empty is not None
+                       and after_empty == before_empty)
     record("acquisition_empty_payload_rejected",
-           r.returncode != 0, last_line(r))
+           r.returncode != 0 and empty_preserved,
+           f"rejected={r.returncode != 0} state_preserved={empty_preserved} "
+           f"detail={last_line(r)}")
     # partially acquired payload: only half the CSV members present
     part = tmp / "payload-partial"
     part.mkdir()
@@ -248,14 +257,22 @@ def main():
         dst = part / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(f, dst)
-    r = consumer(m1, part, g1, tmp / "acq2.duckdb")
+    before_partial = duckdb_state(dbr)
+    r = consumer(m1, part, g1, dbr)
+    after_partial = duckdb_state(dbr)
+    partial_preserved = (before_partial is not None and after_partial is not None
+                         and after_partial == before_partial)
     record("acquisition_partial_payload_rejected",
-           r.returncode != 0, last_line(r))
-    # active generation on a healthy DB must be untouched by rejects
+           r.returncode != 0 and partial_preserved,
+           f"rejected={r.returncode != 0} state_preserved={partial_preserved} "
+           f"detail={last_line(r)}")
+    # active generation and generation inventory must remain intact
     st3 = duckdb_state(dbr)
     record("rejects_leave_active_generation_untouched",
-           st3 is not None and st3["active"] == b1["bundle_id"],
-           f"active={st3['active'] if st3 else None}")
+           st3 is not None and st3["active"] == b1["bundle_id"]
+           and st3["generations"] == before_empty["generations"],
+           f"active={st3['active'] if st3 else None} "
+           f"generations={st3['generations'] if st3 else None}")
 
     # ============ 7. offline PWA shell (live app) ====================
     # Boot the real app on a temp DB and verify every sw.js SHELL asset

@@ -275,6 +275,7 @@ def research_history(symbol, security_id):
     All candidate rows remain unadmitted, even if geometry is valid.
     Conflicting duplicates are withheld, never source-selected.
     """
+    from . import runtime_cache as rc
     out = {**_base("UNAVAILABLE", []), "symbol": symbol, "rows": [],
            "certified": False, "data_class": "research_candidate",
            "verification_scope": "requested_payloads_only"}

@@ -20,7 +20,7 @@ Date: 2026-12-02. Scope: PR #545 (Agent 3 engine @7b91becbd7), PR #546 (Agent 9)
 ## BT01–BT26 independent acceptance matrix (vs Agent 3 @7b91becbd7)
 
 Evidence: `evidence/agent11_qa/test_agent11_independent_qa.py` — 31 tests, ALL PASS.
-Reproduce: `cd <agent3-worktree>/backend && python3 -m unittest tests.test_agent11_independent_qa`
+Reproduce the supplied evidence suite from this repository root: `cd backend && PYTHONPATH=. python3 ../evidence/agent11_qa/test_agent11_independent_qa.py`. The evidence file is outside the `tests` package; the producer checkout/revision is identified separately in the test header and scope above.
 (Agent 3's own suite: `test_agent3_backtesting_engine` — 31 tests PASS.)
 
 | BT | Area | Result | Notes |

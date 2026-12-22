@@ -556,9 +556,9 @@ def main() -> int:
         sig_idx = {"t_plus_2": 200, "swing": 180,
                    "positional": 120, "investment": 60}[hz]
         sig_day = SESSIONS[sig_idx]
-        # per-signal stop/target relative to THAT signal's entry bar:
-        # stop below the prior-15-session low, target ~+15% — valid
-        # long structure for every horizon in the steady uptrend.
+        # Derive both levels only from completed bars available before the
+        # decision cutoff. The next-session open is an execution price and
+        # must never be used to construct a pre-decision target.
         entry_i = sig_idx + 1
         sig_entry = bars[entry_i]["open"]
         # The signal-day candle closes at 16:00 UTC, after the 15:00 NPT
@@ -572,7 +572,7 @@ def main() -> int:
               and all(datetime.fromisoformat(
                   b["available_at"].replace("Z", "+00:00")) <= decision_dt
                       for b in stop_source_bars))
-        sig_target = round(sig_entry * 1.15, 2)
+        sig_target = round(bars[sig_idx - 1]["close"] * 1.15, 2)
         sig = {"strategy_id": "trend_momentum", "horizon": hz,
                "symbol": "AAA", "decision_date": sig_day,
                "decision_time": sig_day + "T15:00:00+05:45",
@@ -612,7 +612,7 @@ def main() -> int:
     sig_day0 = SESSIONS[180]
     z_idx = 181
     z_stop = round(min(b["low"] for b in bars[165:180]) * 0.98, 2)
-    z_target = round(bars[z_idx]["open"] * 1.15, 2)
+    z_target = round(bars[z_idx - 2]["close"] * 1.15, 2)
 
     def _sig(sid, day, idx, stop, target):
         return {"strategy_id": "trend_momentum", "horizon": "swing",
@@ -625,6 +625,34 @@ def main() -> int:
                 "target": {"price": f"{target:.2f}", "evidence_status": "verified",
                            "source_id": "syn-levels-v1", "evidence_id": "TGT-" + sid,
                            "available_at": day + "T14:00:00+05:45"}}
+
+    # Adversarial settlement-lock case: use only the prior completed close
+    # to place a stop that is below the next-session entry but breached by
+    # the entry-session low. The replay must hold the triggered exit until
+    # the first sellable session and fill at that session's open.
+    lock_sig_day = SESSIONS[180]
+    lock_entry_idx = 181
+    lock_first_sellable_idx = lock_entry_idx + 2
+    lock_prior_close = bars[179]["close"]
+    lock_stop = round(lock_prior_close * 1.005, 2)
+    lock_target = round(lock_prior_close * 1.50, 2)
+    lock_sig = _sig("SIG-SETTLEMENT-LOCK", lock_sig_day,
+                    lock_entry_idx, lock_stop, lock_target)
+    lock_rep = replay_strategy_horizon(
+        strategy_id="trend_momentum", horizon="swing", signals=[lock_sig],
+        bars_by_symbol={"AAA": bars}, partition="out_of_sample",
+        round_trip_cost_pct="0.40", round_trip_slippage_pct="0.20",
+        sellable_after_sessions=2)
+    lock_trade = lock_rep["trades"][0] if lock_rep["trades"] else {}
+    check("settlement_lock_stop_waits_for_first_sellable_open",
+          lock_rep["metrics"]["sample_size"] == 1
+          and bool(lock_trade)
+          and lock_trade["exit_reason"] == "stop_exit_after_settlement_lock"
+          and lock_trade["stop_triggered_during_lock"] is True
+          and lock_trade["exit_date"] == bars[lock_first_sellable_idx]["date"]
+          and Decimal(lock_trade["exit_price"])
+              == Decimal(str(bars[lock_first_sellable_idx]["open"]))
+          and lock_trade["holding_sessions"] == 3)
 
     sig0 = _sig("SIG-ZERO", sig_day0, z_idx, z_stop, z_target)
     rep0 = replay_strategy_horizon(

@@ -8,13 +8,13 @@
  "loadtest_reconciliation": {
   "agent9_committed_doc": "worst p99 = 101ms, endpoint=scan_post, users=100, 60-req cell, run 47080756039 on c304e196",
   "claimed_121ms": "NOT FOUND in any committed artifact on any accessible branch; CI job logs require admin rights (403); likely from earlier run 79843ef1 (per D37 matrix row) whose numbers were never committed, or a different measurement basis",
-  "qa_matrix_value": "101ms (copied from committed doc \u2014 not independently measured)",
-  "resolution": "UNRESOLVED \u2014 both figures traceable only to docs, not raw logs; independent load reproduction still pending; no silent selection made"
+  "qa_matrix_value": "101ms (copied from committed doc — not independently measured)",
+  "resolution": "UNRESOLVED — both figures traceable only to docs, not raw logs; independent load reproduction still pending; no silent selection made"
  },
  "decisions": {
   "A_research_only_application": {
    "decision": "CONDITIONAL",
-   "engineering_readiness": "MOSTLY_READY \u2014 fail-closed gates, scoring/RS math, API smoke, rehearsal import/readback all verified",
+   "engineering_readiness": "MOSTLY_READY — fail-closed gates, scoring/RS math, API smoke, rehearsal import/readback all verified",
    "passed": [
     "scoring model 34/34",
     "RS model 12/12",
@@ -43,7 +43,7 @@
     "physical-device checklist",
     "authorize any production use"
    ],
-   "recommendation": "CONDITIONAL \u2014 acceptable for research-only use once owner acknowledges restrictions"
+   "recommendation": "CONDITIONAL — acceptable for research-only use once owner acknowledges restrictions"
   },
   "B_read_only_market_dashboard": {
    "decision": "CONDITIONAL",
@@ -70,7 +70,7 @@
    "owner_actions": [
     "execute physical-device checklist in Agent 9 TASK04"
    ],
-   "recommendation": "CONDITIONAL \u2014 browser emulation passed; physical acceptance + ops resilience + independent load repro outstanding",
+   "recommendation": "CONDITIONAL — browser emulation passed; physical acceptance + ops resilience + independent load repro outstanding",
    "conditions": [
     "physical testing is NOT the sole gate: OPS-01..20 dedicated failure-injection (13 pending) and independent load-test reproduction also incomplete",
     "physical-device acceptance on Android+iPhone PENDING owner execution"
@@ -100,7 +100,7 @@
    "owner_actions": [
     "supply certified manifests for real-history runs"
    ],
-   "recommendation": "CONDITIONAL \u2014 defect closed; only certified-data blocker remains for real runs"
+   "recommendation": "CONDITIONAL — defect closed; only certified-data blocker remains for real runs"
   },
   "D_authenticated_canonical_data_release": {
    "decision": "HOLD",
@@ -129,7 +129,7 @@
     "execute owner signing via hardened review UI",
     "re-run Agent 9 rehearsal vs 59c0902b"
    ],
-   "recommendation": "HOLD \u2014 owner ceremony required AND factual eligibility/positive-path integration incomplete",
+   "recommendation": "HOLD — owner ceremony required AND factual eligibility/positive-path integration incomplete",
    "conditions": [
     "owner authorization is NOT the sole blocker: factual eligibility (0 certified manifests) and positive-path consumer integration must also complete",
     "rehearsal should be re-run against post-A88-A94 producer head 59c0902b"
@@ -155,13 +155,13 @@
     "all of the above + explicit owner authorization absent"
    ],
    "restrictions": [
-    "PRODUCTION BUY DISABLED \u2014 mandatory"
+    "PRODUCTION BUY DISABLED — mandatory"
    ],
    "release_candidate": "none",
    "owner_actions": [
     "all gates + explicit written authorization"
    ],
-   "recommendation": "FAILED \u2014 remains disabled; no path to activation on current evidence"
+   "recommendation": "FAILED — remains disabled; no path to activation on current evidence"
   }
  },
  "financial_declaration": {
@@ -172,11 +172,28 @@
  },
  "note": "Engineering readiness is separated from owner authorization. No deployment or activation performed by Agent 11.",
  "matrix_validation": {
-  "rows": 143,
-  "unique_ids": 143,
+  "rows": 156,
+  "unique_ids": 156,
   "controlled_statuses": true,
-  "per_domain_breakdown": "see matrix CSV",
-  "duplicate_ids_fixed": "ISA-BT006 deduplicated"
+  "per_domain_breakdown": {
+   "historical_market_data": 4,
+   "security_identity": 5,
+   "corporate_actions": 2,
+   "financial_fundamentals": 2,
+   "transaction_chronology": 1,
+   "broker_intelligence": 2,
+   "market_intelligence": 2,
+   "sector_rotation": 1,
+   "quantitative_scanner": 4,
+   "backtesting": 90,
+   "portfolio_accounting": 2,
+   "canonical_release_security": 2,
+   "daily_data_continuity": 2,
+   "api_database": 2,
+   "pwa_mobile": 2,
+   "production_operations": 33
+  },
+  "duplicate_ids_fixed": "OPS-21 duplicate renamed OPS-33; OPS-12 normalized to 14 columns; all 156 IDs unique"
  },
  "l5_addendum": {
   "new_verifications": [
@@ -189,13 +206,13 @@
    "A3 head regression @06fc76f2: 49+45+45+20 tests green, no D-A3-02 regression"
   ],
   "new_findings": [
-   "QA-A8-L4-01 (MEDIUM): committed research bundles still fail bundle_contract session_date_absent \u2014 producer regeneration with post-6ce240a7 writer required; synthetic positive path claimed by A8 L4 but artifacts not committed for independent rerun",
+   "QA-A8-L4-01 (MEDIUM): committed research bundles still fail bundle_contract session_date_absent — producer regeneration with post-6ce240a7 writer required; synthetic positive path claimed by A8 L4 but artifacts not committed for independent rerun",
    "QA-A7-01/02 (LOW): stale t20 ledger + undocumented ledger hash recipe",
-   "QA-A1-01 (INFO): 7,574 factual-eligible records lack suspension/PIT/owner dims \u2014 labels honest, 0 certified"
+   "QA-A1-01 (INFO): 7,574 factual-eligible records lack suspension/PIT/owner dims — labels honest, 0 certified"
   ],
-  "p02_status": "PARTIAL \u2014 real research bundle contract still fails on committed payloads; synthetic positive-path bundle not independently rerun (artifacts ephemeral)",
-  "p06_status": "NOT_STARTED \u2014 continuous E2E not executed this session",
-  "p07_status": "BLOCKED \u2014 historical 101 vs 121ms unresolved; independent repro pending",
-  "p01_status": "PARTIAL \u2014 10 master-data OPS injections executed; scanner-side OPS (PWA/SW/import/disk) outstanding"
+  "p02_status": "PARTIAL — real research bundle contract still fails on committed payloads; synthetic positive-path bundle not independently rerun (artifacts ephemeral)",
+  "p06_status": "NOT_STARTED — continuous E2E not executed this session",
+  "p07_status": "BLOCKED — historical 101 vs 121ms unresolved; independent repro pending",
+  "p01_status": "PARTIAL — 10 master-data OPS injections executed; scanner-side OPS (PWA/SW/import/disk) outstanding"
  }
 }

@@ -22,7 +22,7 @@
 | T13 ops resilience closure | SYNTHETIC_TEST_PASS | `a22d5aa3` — `ops_resilience_cases.py` 9/9 executed injections (concurrent import, partial/missing generation, readback tamper, restart+rollback, acquisition empty/partial, rejects-leave-active, offline PWA) + inherited mapping to D59–D76/rehearsal/PWA-contract coverage |
 | T14 load/benchmark evidence | INTEGRATION_PASS | `0e720467` — raw CSV (1,980 reqs, 11 endpoints × 10/50/100u) + summary; CI artifact upload added; `LOAD_BENCHMARK_EVIDENCE_2026-12-03.md`; p99 101-vs-121ms discrepancy recorded UNRESOLVED (no committed artifact contains 121ms; CI logs admin-gated) |
 | T15 release inventory/security | VERIFIED_COMPLETE (audit) | `46c70c70` — `RELEASE_INVENTORY_SECURITY_AUDIT_2026-12-03.md`: 185MB evidence tree, 526 dup groups/1,576 redundant copies retained as manifest-bound evidence; no credentials; Mode E hard-disabled; dataflow evidence slimmed 1.5MB→24KB |
-| T16 final continuous E2E | INTEGRATION_PASS | `docs/L3_FINAL_E2E_2026-12-03.md` — Leg A real P341 (zero admissions) + Leg B synthetic certified (31/31 rehearsal + 68/68 positive path), bound to exact SHAs/digests |
+| T16 two-leg E2E rehearsal | SYNTHETIC_TEST_PASS (split paths; no direct typed-import API handoff) | `docs/L3_FINAL_E2E_2026-12-03.md` — Leg A real P341 (zero admissions) + Leg B synthetic certified (31/31 producer/consumer rehearsal + 68/68 positive path). The typed-import DuckDB and app API projection are separate; same canonical CSV inputs, but no direct hash-identical imported-generation API readback is claimed. |
 | T17 this handoff | READY_FOR_INDEPENDENT_REVIEW | this document + draft PR #566 |
 
 ## Exact SHAs

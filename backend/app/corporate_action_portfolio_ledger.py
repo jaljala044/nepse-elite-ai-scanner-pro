@@ -20,6 +20,8 @@ def _date(value, field):
 
 
 def _number(value, field, allow_zero=False):
+    if isinstance(value, bool):
+        raise ValueError("invalid_" + field)
     try:
         result = float(value)
     except (TypeError, ValueError):

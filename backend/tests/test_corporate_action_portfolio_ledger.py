@@ -40,6 +40,19 @@ class CorporateActionPortfolioLedgerTests(unittest.TestCase):
         self.assertEqual(result["holdings"]["AAA"]["quantity"], 100)
         self.assertEqual(result["events"][0]["event_type"], "dividend_cash_credited")
 
+    def test_boolean_values_are_not_cash_or_entitlement_amounts(self):
+        for value in (False, True):
+            with self.subTest(field="cash", value=value):
+                with self.assertRaisesRegex(ValueError, "^invalid_cash$"):
+                    self.run_ledger([], cash=value)
+
+            action = self.action("dividend-bool", "dividend",
+                                 entitlement_quantity=value, cash_per_share=5,
+                                 payment_date="2025-01-15")
+            with self.subTest(field="entitlement_quantity", value=value):
+                with self.assertRaisesRegex(ValueError, "^invalid_entitlement_quantity$"):
+                    self.run_ledger([action])
+
     def test_rights_subscription_debit_and_listing_credit(self):
         action = self.action("rights-1", "rights", entitlement_quantity=50,
                              subscribed_quantity=40, subscription_price=80,

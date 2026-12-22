@@ -294,6 +294,14 @@ def run(outdir: Path):
                 def pct(v, p):
                     return round(v[min(len(v) - 1,
                                  max(0, math.ceil(p / 100 * len(v)) - 1))], 2) if v else None
+                http_codes = {}
+                for _, _, code, _ in lat:
+                    if code:
+                        http_codes[str(code)] = http_codes.get(str(code), 0) + 1
+                transport_failures = sum(
+                    1 for x in lat if x[3] or x[2] == 0)
+                http_failures = sum(
+                    1 for x in lat if x[2] and not 200 <= x[2] < 300)
                 res = {"path": "mixed_refresh+market",
                        "concurrency": c, "n": n,
                        "wall_s": round(wall, 2),
@@ -303,8 +311,10 @@ def run(outdir: Path):
                        "market_p99_ms": pct(mlat, 99),
                        "refresh_p50_ms": pct(flat, 50),
                        "refresh_p95_ms": pct(flat, 95),
-                       "errors": sum(1 for x in lat if x[3] or x[2] == 0),
-                       "http_codes": {}}
+                       "errors": transport_failures + http_failures,
+                       "transport_failures": transport_failures,
+                       "http_failures": http_failures,
+                       "http_codes": http_codes}
                 with raw_path.open("a") as f:
                     f.write(json.dumps({"scenario": "concurrent_refresh",
                                         **res}) + "\n")
@@ -428,9 +438,10 @@ def run(outdir: Path):
         finally:
             env.stop()
 
-    # server resource note (sampled during warm run only)
-    summary["resource_sampling"] = "see raw_timings; uvicorn RSS "
-    "sampled via ps during scenario A (single-worker default)"
+    # Resource samplers are available for separate diagnostics but are
+    # not invoked by this run; never imply that RSS/CPU was measured.
+    summary["resource_sampling"] = (
+        "not measured: this run does not sample uvicorn RSS or CPU")
     (outdir / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps({k: (len(v) if isinstance(v, list) else "meta")
                       for k, v in results.items()}, indent=1))

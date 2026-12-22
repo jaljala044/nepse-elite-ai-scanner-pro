@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 
 from app.scoped_historical_eligibility import review_scoped_history
-from app.session_calendar import load_calendar
+from app.session_calendar import load_calendar_bytes
 
 SCHEMA_VERSION = 1
 
@@ -81,11 +81,11 @@ def build_review_report(
     if len(set(resolved_inputs)) != 3:
         raise ValueError("input_paths_must_be_distinct")
 
-    calendar_raw_before = calendar_file.read_bytes()
-    calendar = load_calendar(calendar_file)
-    calendar_raw_after = calendar_file.read_bytes()
-    if calendar_raw_before != calendar_raw_after:
-        raise ValueError("calendar_changed_during_review")
+    calendar_raw = calendar_file.read_bytes()
+    # Parse the exact immutable bytes that are hashed into the report. The
+    # path is not reopened for parsing, so replace/restore races cannot make
+    # the report describe different bytes from those actually reviewed.
+    calendar = load_calendar_bytes(calendar_raw)
 
     records_payload, records_raw = _read_json(records_file, "records")
     lifecycle_payload, lifecycle_raw = _read_json(lifecycle_file, "lifecycle")
@@ -111,7 +111,20 @@ def build_review_report(
         required_warmup_sessions=required_warmup_sessions,
         minimum_sessions=minimum_sessions,
     )
-    calendar_raw = calendar_raw_before
+    segment = review.get("segment_review")
+    if isinstance(segment, dict):
+        # The scoped CLI is review-only. Neutralize the nested grant emitted
+        # by the lower-level eligibility manifest and rebind its hash.
+        segment = dict(segment)
+        segment["exploratory_replay_allowed"] = False
+        segment.pop("manifest_sha256", None)
+        canonical_segment = json.dumps(
+            segment, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        segment["manifest_sha256"] = hashlib.sha256(
+            canonical_segment
+        ).hexdigest()
+        review = {**review, "segment_review": segment}
     return {
         "schema_version": SCHEMA_VERSION,
         "symbol": symbol,

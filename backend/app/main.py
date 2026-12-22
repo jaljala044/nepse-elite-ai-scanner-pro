@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from fastapi import FastAPI, File, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from .market_structure import add_event_evidence, detect_structure
 from .scanner import analyze
 from .structure_timeframes import evaluate_timeframes
@@ -120,6 +120,13 @@ class CorporateActionPortfolioLedgerRequest(BaseModel):
     actions: list[dict] = Field(default_factory=list)
     as_of_date: date
     evidence_cutoff: str
+
+    @field_validator("cash", mode="before")
+    @classmethod
+    def reject_boolean_cash(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("invalid_cash")
+        return value
 
 
 class UnifiedPortfolioEventLedgerRequest(BaseModel):

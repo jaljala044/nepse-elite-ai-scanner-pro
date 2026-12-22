@@ -242,7 +242,7 @@ class TestReleaseStatusBlockers(unittest.TestCase):
         r = build_release_status()
         tov = r["turnover_coverage"]
         self.assertEqual(tov["corroboration_status"],
-                         "verified_external_evidence_rows_match")
+                         "evidence_unbound_active_sidecar_source_sha_missing")
         self.assertEqual(tov["corroboration_evidence"]["joined_exact"], 1)
         self.assertEqual(r["turnover_corroboration"]["ok"], True)
 

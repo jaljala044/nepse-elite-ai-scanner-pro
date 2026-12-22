@@ -11,12 +11,18 @@ mistaking a configured volume for proven persistence.
 Use a disposable deployment only. From the repository root:
 
 ```sh
+# Disposable local test identity and secret; do not reuse in staging/production.
+export NEPSE_PROXY_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export NEPSE_PERSISTENCE_PROXY_SECRET="$NEPSE_PROXY_SECRET"
+export NEPSE_PERSISTENCE_SUBJECT="persistence-smoke"
+export NEPSE_ADMIN_SUBJECTS="$NEPSE_PERSISTENCE_SUBJECT"
+export NEPSE_DEPLOYMENT_MODE=private
 docker compose build
 docker compose up -d
 python scripts/verify_docker_persistence.py
 ```
 
-The script validates the Compose configuration, waits for API health, uploads
+The Compose service requires an explicit proxy secret and deployment mode. The script uses the same proxy secret and synthetic subject for authenticated API requests; the subject is granted admin access only for this disposable smoke test. Keep the secret in the shell environment and never commit it. The script validates the Compose configuration, waits for API health, uploads
 one uniquely named synthetic OHLCV row, reads it back, restarts the API
 container, waits for health again, and verifies the exact row remains present.
 It prints a JSON evidence record with the generated symbol and ingest batch ID.

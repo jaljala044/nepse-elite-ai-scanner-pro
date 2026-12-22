@@ -25,6 +25,7 @@ jobs:
           secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
           printf '::add-mask::%s\n' "$secret"
           printf 'NEPSE_PERSISTENCE_PROXY_SECRET=%s\n' "$secret" >> "$GITHUB_ENV"
+          printf 'NEPSE_PROXY_SECRET=%s\n' "$secret" >> "$GITHUB_ENV"
           override="$RUNNER_TEMP/nepse-persistence-auth.yaml"
           cat > "$override" <<'YAML'
           services:

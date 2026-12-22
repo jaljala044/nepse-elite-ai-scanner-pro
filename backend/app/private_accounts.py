@@ -52,7 +52,10 @@ def principal(request: Request):
 def _connect(path=None, *, session_identity=None):
     # Watchlists are private account data: force 0600 on the database, tighten
     # the parent directory only when we own it, and harden SQLite sidecars.
-    path = prepare_private_sqlite(path if path is not None else Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3")))
+    path = prepare_private_sqlite(
+        path if path is not None else Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3")),
+        create=session_identity is None,
+    )
     # Close the prepare-to-connect gap: a swapped or symlinked replacement is
     # refused here instead of being followed by sqlite3.connect.
     verify_private_sqlite(path)
@@ -63,16 +66,15 @@ def _connect(path=None, *, session_identity=None):
     # Compare that resolution with the verified inode before any statement;
     # a substitution is closed unused so no private row reaches the target.
     with connect_guard() as descriptors:
+        if descriptors is None:
+            raise PrivatePathError("cannot verify SQLite handle identity on this platform")
         if session_identity is not None:
             assert_private_file_identity(path, session_identity)
         c=sqlite3.connect(path)
         try:
-            # SQLite may defer materialising the database descriptor until the
-            # first btree access (observed for an empty or contended store),
-            # which would make descriptor attribution inconclusive. Force it
-            # open with a read-only pragma: a substituted database receives
-            # only this schema read before the connection is closed unused.
-            c.execute("PRAGMA schema_version").fetchone()
+            # Never execute a PRAGMA before descriptor attribution: even a
+            # schema read can replay a hot rollback journal. If connect has not
+            # exposed a new descriptor for the pinned inode, fail closed.
             # The private directory is the isolation boundary; re-check it
             # after connect so a directory that became shared during the
             # connect window is refused before any statement runs.
@@ -107,12 +109,16 @@ def set_watchlist(owner,symbols):
     if len(symbols)>300 or any(not isinstance(s,str) or not re.fullmatch(r"[A-Z0-9]{1,20}",s) for s in symbols):
         raise ValueError("Invalid watchlist")
     path = Path(os.getenv("NEPSE_PRIVATE_DB", "private/accounts.sqlite3"))
+    normalized = sorted(set(symbols))
     with private_store_session_guard(path) as (path, identity):
         c = _connect(path, session_identity=identity)
         try:
             with c:
                 c.execute("DELETE FROM watchlists WHERE owner=?",(owner,))
-                c.executemany("INSERT INTO watchlists VALUES (?,?)",[(owner,s) for s in sorted(set(symbols))])
+                c.executemany("INSERT INTO watchlists VALUES (?,?)",
+                              [(owner, symbol) for symbol in normalized])
         finally:
             close_connection(c)
-    return watchlist(owner)
+    # Return the exact committed payload. A second open would introduce a new
+    # failure after a successful write (e.g. a directory permission change).
+    return normalized

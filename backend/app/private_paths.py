@@ -69,7 +69,7 @@ _STORE_SESSION_LOCKS_GUARD = threading.Lock()
 @contextmanager
 def private_store_session_guard(path: Path, *, allow_create: bool = True):
     """Hold the verified inode's session lock through SQLite close."""
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     _audit_ancestors(absolute)
     # The registry mutex covers first creation only. Do not open a verification
@@ -169,7 +169,7 @@ def close_connection(connection) -> None:
         connection.close()
 
 
-class PrivatePathError(ValueError):
+class PrivatePathError(OSError):
     """Raised when a private store path would leak data or silently change sharing."""
 
 
@@ -177,6 +177,14 @@ def _allow_shared_parent() -> bool:
     return os.getenv(ALLOW_SHARED_PARENT_ENV, "").strip().lower() in {
         "1", "true", "yes", "on",
     }
+
+
+def _absolute_private_path(path: Path) -> Path:
+    """Reject ambiguous traversal before abspath can erase its components."""
+    raw = Path(path)
+    if ".." in raw.parts:
+        raise PrivatePathError(f"private store path must not contain '..': {raw}")
+    return Path(os.path.abspath(raw))
 
 
 def _lstat(path: Path):
@@ -324,7 +332,7 @@ def assert_private_directory_boundary(path: Path) -> None:
     writable by other accounts without the sticky bit, because then another
     account could substitute the entry.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _audit_ancestors(absolute)
     info = _require_directory(absolute.parent)
     mode = stat.S_IMODE(info.st_mode)
@@ -372,9 +380,11 @@ def _open_parent_directory(path: Path) -> int | None:
         raise
 
 
-def secure_database_file(path: Path, *, create_exclusive: bool = False) -> None:
+def secure_database_file(path: Path, *, create_exclusive: bool = False, create: bool = True) -> None:
     """Create or harden the database file itself; never follow a symlink."""
-    flags = os.O_CREAT | os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
+    flags = os.O_RDWR | _NOFOLLOW | _OPEN_FLAGS | _NONBLOCK
+    if create:
+        flags |= os.O_CREAT
     if create_exclusive:
         flags |= os.O_EXCL
     parent_fd = _open_parent_directory(path)
@@ -452,7 +462,7 @@ def private_file_identity(path: Path) -> PrivateFileIdentity:
     """Return ``(st_dev, st_ino)`` of the verified database without following
     a final symlink. The caller re-checks this identity after SQLite has
     opened the path and before it executes any statement."""
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     parent_fd = _open_parent_directory(absolute)
     try:
@@ -490,11 +500,11 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     opens B, the attacker renames A back, ``lstat`` sees the original inode).
     When the platform exposes a descriptor table, the connection must also
     hold a *newly opened* descriptor whose device/inode is the verified one;
-    a connection that opened B has no such descriptor and is refused. Without
-    a descriptor table the check degrades to the inode comparison and the
-    residual is documented rather than hidden.
+    a connection that opened B has no such descriptor and is refused. If a
+    descriptor snapshot was supplied, an unavailable second snapshot also
+    fails closed. Calls without a snapshot perform pathname-only checks.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     # A replaced *parent* can redirect the final path while the leaf inode
     # still matches (rename the directory, leave a symlink in its place).
     _audit_ancestors(absolute)
@@ -512,7 +522,9 @@ def assert_private_file_identity(path: Path, identity: PrivateFileIdentity,
     _assert_database_stat(absolute, info)
     if fds_before is not None:
         observed = _regular_descriptor_identities()
-        if observed is not None:
+        if observed is None:
+            raise PrivatePathError("SQLite post-connect descriptor attribution unavailable")
+        else:
             expected = (identity.device, identity.inode)
             # Every application database connection takes ``_CONNECT_LOCK``
             # for snapshot -> connect -> this check, so a descriptor that
@@ -550,7 +562,7 @@ def verify_private_sqlite(path: Path) -> Path:
     ``O_NOFOLLOW`` and re-checking the inode here refuses the replacement; the
     remaining interval is microsecond-scale and documented as residual.
     """
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     parent_fd = _open_parent_directory(absolute)
     try:
@@ -577,16 +589,19 @@ def verify_private_sqlite(path: Path) -> Path:
     return absolute
 
 
-def prepare_private_sqlite(path: Path) -> Path:
-    """Apply the full private-file contract and return the usable path."""
+def prepare_private_sqlite(path: Path, *, create: bool = True) -> Path:
+    """Apply the private-file contract; guarded sessions can require an existing inode."""
+
     path = Path(path)
-    absolute = Path(os.path.abspath(path))
+    absolute = _absolute_private_path(path)
     _reject_symlinked_ancestors(absolute)
     _audit_ancestors(absolute)
     prepare_directory(absolute.parent)
+    if not create and _lstat(absolute) is None:
+        raise PrivatePathError(f"verified private database disappeared: {absolute}")
     # The directory contract is the enforceable boundary; verify it after the
     # directory was created/validated and again after connect.
     assert_private_directory_boundary(absolute)
-    secure_database_file(absolute)
+    secure_database_file(absolute, create=create)
     secure_sidecars(absolute)
     return absolute

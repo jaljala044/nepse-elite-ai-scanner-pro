@@ -13,6 +13,7 @@ import re
 import smtplib
 import socket
 import urllib.request
+import urllib.parse
 import urllib.error
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -209,7 +210,9 @@ def set_notification_preference(owner: str, portfolio_id: str, *, channel: str,
                 SET status='cancelled', delivery_state='cancelled',
                     claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
                 WHERE owner=? AND portfolio_id=? AND channel=? AND destination=?
-                  AND status IN ('pending','processing')""",
+                  AND status IN ('pending','processing')
+                  AND COALESCE(delivery_state,'') NOT IN
+                      ('provider_pending','recovery_required')""",
                 (owner, portfolio_id, kind, dest))
         row = con.execute(
             "SELECT channel,destination,enabled,created_at,updated_at "
@@ -302,7 +305,15 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                timeout: float = 10.0) -> dict:
     """Bounded JSON POST. Returns {ok, status, receipt?, error?}. Never
     raises; provider bodies are truncated and never echoed into errors."""
-    if not isinstance(url, str) or not url.startswith(("http://", "https://")):
+    if not isinstance(url, str):
+        return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
+    try:
+        parsed_url = urllib.parse.urlsplit(url)
+        valid_url = (parsed_url.scheme in ("http", "https")
+                     and bool(parsed_url.hostname))
+    except ValueError:
+        valid_url = False
+    if not valid_url:
         return {"ok": False, "definite_rejection": True, "error": "invalid_api_base"}
     body = json.dumps(payload, sort_keys=True).encode()
     request = urllib.request.Request(url, data=body, method="POST",
@@ -310,8 +321,10 @@ def _post_json(url: str, payload: dict, *, headers: dict | None = None,
                                               **(headers or {})})
     try:
         with urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout) as resp:
+            # A successful status proves provider acceptance. The unused body
+            # must not turn a 202 into an ambiguous timeout; acceptance is not
+            # delivery confirmation.
             status = resp.status
-            resp.read(4096)
     except urllib.error.HTTPError as exc:
         return {"ok": False, "definite_rejection": 400 <= exc.code < 500
                 and exc.code not in (408, 409, 425), "error": f"provider_http_{exc.code}"}
@@ -505,7 +518,8 @@ def _sanitize_error(error: Any, notification: dict) -> str:
 # Only the current protocol reads recovery_due_at. Legacy dispatchers see no
 # claimable lease once a send may have reached a provider.
 _DUE_OUTBOX = """((status='pending' AND (next_retry_at IS NULL OR next_retry_at <= ?))
-                  OR (status='processing' AND coalesce(recovery_due_at, claimed_until) < ?))"""
+                  OR (status='processing' AND delivery_state!='recovery_required'
+                      AND coalesce(recovery_due_at, claimed_until) < ?))"""
 
 
 def dispatch_pending(*, limit: int = 100, owner: str | None = None,
@@ -541,15 +555,26 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
         # outbox upgrade. Finish them before opening the claim transaction.
         con.commit()
         con.execute("BEGIN IMMEDIATE")
-        # Soft-deleted portfolios must stop producing notifications.
+        # Soft-deleted portfolios and disabled destinations must stop ordinary
+        # sends. Provider-pending recovery remains eligible for reconciliation.
         con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE status IN ('pending','processing') AND NOT EXISTS (
+            WHERE status IN ('pending','processing')
+              AND COALESCE(delivery_state,'') NOT IN
+                  ('provider_pending','recovery_required')
+              AND (NOT EXISTS (
                 SELECT 1 FROM portfolios p
                 WHERE p.id = notification_outbox.portfolio_id
                   AND p.owner = notification_outbox.owner
-                  AND p.deleted_at IS NULL)""")
+                  AND p.deleted_at IS NULL)
+                OR NOT EXISTS (
+                SELECT 1 FROM notification_preferences n
+                WHERE n.owner = notification_outbox.owner
+                  AND n.portfolio_id = notification_outbox.portfolio_id
+                  AND n.channel = notification_outbox.channel
+                  AND n.destination = notification_outbox.destination
+                  AND n.enabled = 1))""")
         clauses = [_DUE_OUTBOX]
         params: list = [moment_iso, moment_iso]
         if owner is not None:
@@ -628,6 +653,8 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
             # The attempt was committed before provider invocation, including
             # when a worker dies before it can record the provider result.
             attempts = row["attempts"]
+            # Serialize the preference check and outcome update against disable/archive.
+            con.execute("BEGIN IMMEDIATE")
             if outcome.get("ok") and outcome.get("simulated"):
                 # Log/simulation transports are never reported as delivery.
                 fields = ("simulated", "simulated", attempts, None,
@@ -659,6 +686,17 @@ def dispatch_pending(*, limit: int = 100, owner: str | None = None,
                 else:
                     skipped += 1
                 continue
+            elif con.execute("""SELECT 1 FROM notification_preferences n
+                    JOIN portfolios p ON p.id=n.portfolio_id AND p.owner=n.owner
+                    WHERE n.owner=? AND n.portfolio_id=? AND n.channel=?
+                      AND n.destination=? AND n.enabled=1 AND p.deleted_at IS NULL""",
+                    (row["owner"], row["portfolio_id"], row["channel"],
+                     row["destination"])).fetchone() is None:
+                # Definite rejection ends ambiguity. Never turn a disabled
+                # destination (or archived portfolio) into an ordinary retry.
+                fields = ("cancelled", "cancelled", attempts, None,
+                          _sanitize_error(outcome.get("error"), notification), None, None)
+                status = "cancelled"
             elif attempts >= MAX_ATTEMPTS:
                 fields = ("dead", "dead_lettered", attempts, None,
                           _sanitize_error(outcome.get("error"), notification),
@@ -707,7 +745,9 @@ def cancel_pending_notifications(owner: str, portfolio_id: str) -> int:
         cur = con.execute("""UPDATE notification_outbox
             SET status='cancelled', delivery_state='cancelled',
                 claim_token=NULL, claimed_by=NULL, claimed_until=NULL, recovery_due_at=NULL
-            WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')""",
+            WHERE owner=? AND portfolio_id=? AND status IN ('pending','processing')
+              AND COALESCE(delivery_state,'') NOT IN
+                  ('provider_pending','recovery_required')""",
             (owner, portfolio_id))
         return cur.rowcount
 

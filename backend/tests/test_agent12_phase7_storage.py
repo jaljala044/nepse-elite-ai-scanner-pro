@@ -162,11 +162,14 @@ class DescriptorAttributionTests(unittest.TestCase):
         observed = {3: (1, 1), 6: (1, 6), 7: (1, 7), 8: self.expected}
         self._assert_with(before, observed)
 
-    def test_no_descriptor_table_falls_back_to_inode_and_boundary(self):
+    def test_no_descriptor_table_fails_closed_for_attribution(self):
         with patch.object(private_paths, "_regular_descriptor_identities",
                           return_value=None):
-            assert_private_file_identity(self.path, self.identity,
-                                         fds_before={})
+            with self.assertRaises(PrivatePathError):
+                assert_private_file_identity(self.path, self.identity,
+                                             fds_before={})
+            # Session pathname-only checks remain supported without a snapshot.
+            assert_private_file_identity(self.path, self.identity)
         os.chmod(self.path.parent, 0o777)
         try:
             with self.assertRaises(PrivatePathError):

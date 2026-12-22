@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from .private_accounts import principal
 from . import portfolio_service as service
+from .private_paths import PrivatePathError
 
 router = APIRouter(prefix="/v1/portfolios", tags=["private-portfolios"])
 
@@ -33,20 +34,28 @@ def _owner(request: Request) -> str:
 
 @router.get("")
 def portfolios(request: Request):
-    return {"portfolios": service.list_portfolios(_owner(request))}
+    try:
+        return {"portfolios": service.list_portfolios(_owner(request))}
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
 
 
 @router.post("", status_code=201)
 def create_portfolio(payload: PortfolioCreate, request: Request):
     try:
         return service.create_portfolio(_owner(request), payload.name)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/{portfolio_id}")
 def get_portfolio(portfolio_id: str, request: Request):
-    result = service.get_portfolio(_owner(request), portfolio_id)
+    try:
+        result = service.get_portfolio(_owner(request), portfolio_id)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return result
@@ -56,6 +65,8 @@ def get_portfolio(portfolio_id: str, request: Request):
 def update_portfolio(portfolio_id: str, payload: PortfolioUpdate, request: Request):
     try:
         result = service.update_portfolio(_owner(request), portfolio_id, payload.name)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     if result is None:
@@ -66,16 +77,22 @@ def update_portfolio(portfolio_id: str, payload: PortfolioUpdate, request: Reque
 @router.delete("/{portfolio_id}", status_code=204)
 def delete_portfolio(portfolio_id: str, request: Request):
     owner = _owner(request)
-    if not service.delete_portfolio(owner, portfolio_id):
-        raise HTTPException(404, "Portfolio not found")
-    from . import portfolio_notifications as notifications
-    notifications.cancel_pending_notifications(owner, portfolio_id)
+    try:
+        if not service.delete_portfolio(owner, portfolio_id):
+            raise HTTPException(404, "Portfolio not found")
+        from . import portfolio_notifications as notifications
+        notifications.cancel_pending_notifications(owner, portfolio_id)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     return None
 
 
 @router.get("/{portfolio_id}/positions")
 def positions(portfolio_id: str, request: Request):
-    result = service.portfolio_positions(_owner(request), portfolio_id)
+    try:
+        result = service.portfolio_positions(_owner(request), portfolio_id)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return {
@@ -87,7 +104,10 @@ def positions(portfolio_id: str, request: Request):
 
 @router.get("/{portfolio_id}/transactions")
 def transactions(portfolio_id: str, request: Request):
-    result = service.portfolio_transactions(_owner(request), portfolio_id)
+    try:
+        result = service.portfolio_transactions(_owner(request), portfolio_id)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return {"portfolio_id": portfolio_id, "transactions": result}
@@ -104,6 +124,8 @@ def add_transaction(portfolio_id: str, payload: PortfolioTransactionCreate, requ
         )
     except LookupError as exc:
         raise HTTPException(404, str(exc)) from exc
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
@@ -116,7 +138,10 @@ class HoldingPreferenceUpdate(BaseModel):
 
 @router.get("/{portfolio_id}/preferences")
 def holding_preferences(portfolio_id: str, request: Request):
-    result = service.list_holding_preferences(_owner(request), portfolio_id)
+    try:
+        result = service.list_holding_preferences(_owner(request), portfolio_id)
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     if result is None:
         raise HTTPException(404, "Portfolio not found")
     return {"portfolio_id": portfolio_id, "preferences": result}
@@ -132,5 +157,7 @@ def update_holding_preference(portfolio_id: str, symbol: str,
         )
     except LookupError as exc:
         raise HTTPException(404, "Portfolio not found") from exc
+    except PrivatePathError as exc:
+        raise HTTPException(503, "Private portfolio storage unavailable") from exc
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

@@ -20,7 +20,9 @@ from tests.private_store_fixtures import private_temp_directory
 from app.private_paths import (
     ALLOW_SHARED_PARENT_ENV,
     PrivatePathError,
+    assert_private_file_identity,
     prepare_private_sqlite,
+    private_file_identity,
     secure_sidecars,
     verify_private_sqlite,
 )
@@ -31,6 +33,34 @@ def mode_of(path):
 
 
 class PrivatePathHardeningTests(unittest.TestCase):
+    def test_unavailable_post_connect_descriptor_snapshot_fails_closed(self):
+        with private_temp_directory() as base:
+            path = prepare_private_sqlite(Path(base) / "private.sqlite3")
+            identity = private_file_identity(path)
+            with patch("app.private_paths._regular_descriptor_identities", return_value=None):
+                with self.assertRaises(PrivatePathError):
+                    assert_private_file_identity(path, identity, fds_before={})
+                # A pathname-only session check must still be available.
+                assert_private_file_identity(path, identity)
+
+    def test_parent_traversal_is_rejected_before_any_private_path_operation(self):
+        with private_temp_directory() as base:
+            root = Path(base)
+            nested = root / "nested"
+            traversal = nested / ".." / "accounts.sqlite3"
+            for operation in (
+                lambda: prepare_private_sqlite(traversal),
+                lambda: verify_private_sqlite(traversal),
+                lambda: private_file_identity(traversal),
+            ):
+                with self.subTest(operation=operation):
+                    with self.assertRaises(PrivatePathError):
+                        operation()
+            self.assertFalse(nested.exists(),
+                             "rejected traversal must not create path components")
+            self.assertFalse((root / "accounts.sqlite3").exists(),
+                             "rejected traversal must not create a database")
+
     def test_shared_owned_directory_is_not_silently_tightened(self):
         with private_temp_directory() as base:
             shared = Path(base) / "shared"

@@ -180,7 +180,7 @@ const CASES = [
         production_eligible: false,
         independent_validation: false,
         summary: { as_of: "2025-01-01", symbols: 281, production_eligible: false },
-        rows: [{ symbol: "NABIL", contiguous_observed_rows: 12, trend_status: "UNKNOWN", action: "UNKNOWN" }],
+        rows: [{ symbol: "NABIL", as_of: "2025-01-01", contiguous_observed_rows: 12, trend_status: "UNKNOWN", action: "UNKNOWN" }],
       }),
     },
     async check(page) {

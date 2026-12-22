@@ -19,14 +19,14 @@
       headers, body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(12000)
     });
-    if (response.status === 401 || response.status === 403) {
-      invalidatePrivateState();
-      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
-    }
     if (epoch !== state.authEpoch) {
       // The session changed while this request was in flight. Its payload may
       // belong to the previous identity, so it must never reach the DOM.
       throw new Error("Private session changed. Reload the private view.");
+    }
+    if (response.status === 401 || response.status === 403) {
+      invalidatePrivateState();
+      throw new Error("Private session unavailable. Sign in through the configured account gateway.");
     }
     if (!response.ok) throw new Error("Portfolio API unavailable (HTTP " + response.status + ").");
     return response.status === 204 ? null : response.json();
@@ -59,6 +59,7 @@
     state.activeId = "";
     state.pendingTrade = null;
     renderPortfolioOptions();
+    byId("portfolio-create").hidden = true;
     clearPortfolioView();
     setStatus("Private session unavailable. Sign in through the configured account gateway.");
   }
@@ -94,7 +95,7 @@
       request("/v1/portfolios/" + encodeURIComponent(id) + "/alerts"),
       request("/v1/portfolios/" + encodeURIComponent(id) + "/notification-preferences")
     ]);
-    if (generation !== state.generation) return;
+    if (generation !== state.generation) return false;
     byId("portfolio-name").textContent = detail.name || "Private portfolio";
     byId("portfolio-edit-name").value = detail.name || "";
     byId("portfolio-edit").hidden = false;
@@ -175,12 +176,14 @@
         state.activeId = "";
         renderPortfolioOptions();
         clearPortfolioView();
+        byId("portfolio-create").hidden = false;
         setStatus("No private portfolios found for this account.");
-        return;
+        return true;
       }
       if (!state.portfolios.some(p => p.id === state.activeId)) state.activeId = state.portfolios[0].id;
       renderPortfolioOptions();
       await loadPortfolio(state.activeId, generation);
+      return generation === state.generation;
     } catch (error) {
       if (generation !== state.generation) return;
       byId("portfolio-create").hidden = true;
@@ -189,6 +192,7 @@
       renderPortfolioOptions();
       clearPortfolioView();
       setStatus(error.message || "Private portfolio unavailable.");
+      return false;
     }
   }
   async function save(operation) {
@@ -203,8 +207,8 @@
     disabled.forEach(control => { control.disabled = true; });
     try {
       await operation();
-      await refresh();
-      return epoch === state.authEpoch;
+      const refreshed = await refresh();
+      return refreshed === true && epoch === state.authEpoch;
     } catch (error) {
       await refresh();
       setStatus(error.message || "Portfolio change could not be confirmed.");

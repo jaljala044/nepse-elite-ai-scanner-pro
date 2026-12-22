@@ -42,7 +42,7 @@
       ["Authorized records", d.authorized_records],
       ["Admitted records", d.admitted_records],
       ["Restricted records", dig(phd, "held_records") ?? d.restricted_records],
-      ["Quarantined records", d.quarantined_records],
+      [`Quarantined ${d.quarantined_records_unit === "duplicate_groups" ? "duplicate groups" : "records"}`, d.quarantined_records],
       ["Turnover sidecar rows", turn.sidecar_rows ?? turn.sidecar_status],
       ["Turnover corroborated", turn.corroboration_exact_agree ?? turn.corroboration_status],
       ["Pending human decisions",

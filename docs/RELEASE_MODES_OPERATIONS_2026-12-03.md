@@ -31,9 +31,20 @@ code change — not configuration.
 - **Start:** `cd backend && uvicorn app.main:app --host 127.0.0.1 --port 8000`
   with the mode env file sourced. DBs auto-initialize on first connect
   (`NEPSE_API_DATABASE` DuckDB, `NEPSE_PRIVATE_DB`/`NEPSE_PORTFOLIO_DB` SQLite).
-- **Backup/restore:** `scripts/staging_backup.sh <dir>` — quiesced
-  stop-copy-start, SHA-256 manifest, DuckDB/SQLite validation, restore to
-  recovery volume then swap (`RESTORE=1`).
+- **Backup/restore (Compose-backed staging only):** `scripts/staging_backup.sh <dir>` — quiesced stop-copy-start of the named Compose volume, SHA-256 manifest, DuckDB/SQLite validation, restore to a recovery volume then swap (`RESTORE=1`). This script does **not** back up host paths used by Mode C.
+- **Mode C host-path backup:** stop the host-run Uvicorn process first; then back up every configured database path (not just the Compose volume):
+  ```bash
+  BACKUP_DIR=/absolute/path/to/mode-c-backup
+  mkdir -p "$BACKUP_DIR/duckdb" "$BACKUP_DIR/sqlite"
+  cp "$NEPSE_API_DATABASE" "$BACKUP_DIR/duckdb/"
+  cp "$NEPSE_EVIDENCE_DATABASE" "$BACKUP_DIR/duckdb/"
+  sqlite3 "$NEPSE_PRIVATE_DB" ".backup '$BACKUP_DIR/sqlite/accounts.sqlite3'"
+  sqlite3 "$NEPSE_PORTFOLIO_DB" ".backup '$BACKUP_DIR/sqlite/portfolio.sqlite3'"
+  sqlite3 "$BACKUP_DIR/sqlite/accounts.sqlite3" "PRAGMA integrity_check;"
+  sqlite3 "$BACKUP_DIR/sqlite/portfolio.sqlite3" "PRAGMA integrity_check;"
+  (cd "$BACKUP_DIR" && find duckdb sqlite -type f -print0 | sort -z | xargs -0 shasum -a 256 > MANIFEST.sha256)
+  ```
+  Verify the SQLite checks each return `ok` and retain the manifest with the backup. Do not run the Compose-volume backup as a substitute for this host-path backup.
 - **Health:** `scripts/staging_healthcheck.sh` — service, auth, freshness,
   backup-age checks; UNKNOWN freshness blocks data-release readiness.
 - **Data freshness:** `scripts/staging_data_freshness.py` — certified-calendar

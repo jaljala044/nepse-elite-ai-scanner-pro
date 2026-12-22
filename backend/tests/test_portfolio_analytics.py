@@ -145,7 +145,7 @@ class PortfolioAnalyticsTests(unittest.TestCase):
         good = analytics.position_sizing(self.owner, self.pid, "NABIL",
                                          target_weight="0.9", evidence_id="ev-9",
                                          record_provider=provider,
-                                         **self._ekwargs())
+                                         as_of="2026-11-30", **self._ekwargs())
         self.assertEqual(good["status"], "verified_price_resolved_review_only")
         self.assertIsNotNone(good["suggested_quantity"])
         self.assertEqual(good["price_evidence_id"], "rec-9")

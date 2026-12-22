@@ -184,7 +184,10 @@ def _get(path: str, ttl: float) -> tuple[object | None, str | None, float]:
             with _assembly_guard:
                 _errors[path] = err
                 if ttl > 0:
-                    _neg_cache[path] = (now, err)
+                    # Start the backoff when the failure is observed, not
+                    # when the fetch began; slow upstream failures must still
+                    # suppress an immediate serialized retry.
+                    _neg_cache[path] = (time.monotonic(), err)
             if stale is not None:
                 return stale[1], err, now - stale[0]
             return None, err, -1.0

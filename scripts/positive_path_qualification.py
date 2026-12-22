@@ -561,8 +561,17 @@ def main() -> int:
         # long structure for every horizon in the steady uptrend.
         entry_i = sig_idx + 1
         sig_entry = bars[entry_i]["open"]
-        sig_stop = round(min(b["low"] for b in bars[sig_idx - 14:sig_idx + 1])
-                         * 0.98, 2)
+        # The signal-day candle closes at 16:00 UTC, after the 15:00 NPT
+        # decision cutoff (09:15 UTC). Build stop support from the 15
+        # completed sessions strictly before the signal day.
+        stop_source_bars = bars[sig_idx - 15:sig_idx]
+        sig_stop = round(min(b["low"] for b in stop_source_bars) * 0.98, 2)
+        decision_dt = datetime.fromisoformat(sig_day + "T15:00:00+05:45")
+        check(f"replay_{hz}_stop_levels_pre_cutoff",
+              len(stop_source_bars) == 15
+              and all(datetime.fromisoformat(
+                  b["available_at"].replace("Z", "+00:00")) <= decision_dt
+                      for b in stop_source_bars))
         sig_target = round(sig_entry * 1.15, 2)
         sig = {"strategy_id": "trend_momentum", "horizon": hz,
                "symbol": "AAA", "decision_date": sig_day,
@@ -587,17 +596,22 @@ def main() -> int:
         replay[hz] = {"sample_size": rep["metrics"]["sample_size"],
                       "rejected": rep["metrics"]["rejected_signals"],
                       "trades": rep["trades"]}
-        check(f"replay_{hz}_one_trade",
+        trade = rep["trades"][0] if rep["trades"] else {}
+        check(f"replay_{hz}_one_trade_after_settlement_lock",
               rep["metrics"]["sample_size"] == 1
-              and rep["trades"][0]["exit_reason"]
+              and bool(trade)
+              and trade["exit_reason"]
               in ("target", "stop", "time_exit_close",
-                  "stop_exit_after_settlement_lock"))
+                  "stop_exit_after_settlement_lock")
+              and trade["holding_sessions"] > trade["settlement_lock_sessions"]
+              and (trade["exit_reason"] != "stop_exit_after_settlement_lock"
+                   or trade["stop_triggered_during_lock"] is True))
         all_trades.extend(rep["trades"])
 
     # zero-cost control: net must equal gross exactly (same swing signal)
     sig_day0 = SESSIONS[180]
     z_idx = 181
-    z_stop = round(min(b["low"] for b in bars[166:181]) * 0.98, 2)
+    z_stop = round(min(b["low"] for b in bars[165:180]) * 0.98, 2)
     z_target = round(bars[z_idx]["open"] * 1.15, 2)
 
     def _sig(sid, day, idx, stop, target):

@@ -10,11 +10,16 @@ from app import agent7_candle_runtime as c
 
 class Agent7RuntimeTest(unittest.TestCase):
     def setUp(self):
+        # Reset shared cache state while preserving the original environment isolation.
         from app import runtime_cache as rc
-        rc._store.clear(); rc._store_order.clear(); rc._inflight.clear()
-
-    def setUp(self):
-        self.env=patch.dict(os.environ,{k:v for k,v in os.environ.items() if k!="NEPSE_T17_EVIDENCE_ROOT"},clear=True)
+        rc._store.clear()
+        rc._store_order.clear()
+        rc._inflight.clear()
+        self.env = patch.dict(
+            os.environ,
+            {k: v for k, v in os.environ.items() if k != "NEPSE_T17_EVIDENCE_ROOT"},
+            clear=True,
+        )
         self.env.start()
         self.addCleanup(self.env.stop)
 

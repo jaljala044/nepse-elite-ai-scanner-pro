@@ -3,8 +3,10 @@ import hashlib
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
+import review_scoped_historical_history as scoped_cli
 from review_scoped_historical_history import (
     build_review_report,
     main,
@@ -76,6 +78,44 @@ class ScopedHistoricalReviewCliTests(unittest.TestCase):
         self.assertFalse(report["authorization"]["canonical_promotion_allowed"])
         self.assertFalse(report["authorization"]["training_allowed"])
         self.assertFalse(report["authorization"]["production_recommendations_enabled"])
+
+    def test_calendar_bytes_parsed_are_the_bytes_bound_to_report(self):
+        original_loader = scoped_cli.load_calendar_bytes
+        observed = []
+
+        def capture(raw):
+            observed.append(raw)
+            return original_loader(raw)
+
+        with patch.object(scoped_cli, "load_calendar_bytes", side_effect=capture):
+            self.build()
+        self.assertEqual(len(observed), 1)
+        self.assertEqual(observed[0], self.calendar.read_bytes())
+
+    def test_nested_segment_cannot_grant_replay_and_hash_is_rebound(self):
+        segment = {"schema_version": "1.0",
+                   "exploratory_replay_allowed": True,
+                   "review_status": "ELIGIBLE_FOR_INDEPENDENT_REVIEW"}
+        fake_review = {
+            "segment_review": segment,
+            "blockers": [],
+            "review_candidate": True,
+            "exploratory_replay_allowed": False,
+            "approved_backtest": False,
+            "canonical_promotion_allowed": False,
+            "training_allowed": False,
+        }
+        with patch.object(scoped_cli, "review_scoped_history",
+                          return_value=fake_review):
+            report = self.build()
+        nested = report["review"]["segment_review"]
+        self.assertFalse(nested["exploratory_replay_allowed"])
+        expected = hashlib.sha256(json.dumps(
+            {k: v for k, v in nested.items() if k != "manifest_sha256"},
+            sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        self.assertEqual(nested["manifest_sha256"], expected)
+        self.assertFalse(report["authorization"]["exploratory_replay_allowed"])
 
     def test_records_symbol_must_match_requested_symbol(self):
         payload = json.loads(self.records.read_text(encoding="utf-8"))

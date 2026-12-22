@@ -29,6 +29,30 @@ class MarketHealthLiveTest(unittest.TestCase):
         self.assertEqual(result["turnover_npr_latest"], 1000.0)
         self.assertEqual(result["turnover_vs_prior_sessions_avg"], 2.0)
 
+    def test_breadth_with_missing_count_is_unavailable(self):
+        class FakeConnection:
+            def execute(self, *args, **kwargs):
+                return self
+            def fetchone(self):
+                return ("2026-12-21", None, 10, 0, 1000, 10)
+        with mock.patch.object(mhl, "_table_exists", return_value=True):
+            result = mhl._component_breadth(FakeConnection())
+        self.assertEqual(result["status"], "UNAVAILABLE")
+        self.assertEqual(result["reason"], "breadth_counts_missing")
+        self.assertIsNone(result["value"])
+
+    def test_breadth_preserves_zero_advancers_as_measured_zero(self):
+        class FakeConnection:
+            def execute(self, *args, **kwargs):
+                return self
+            def fetchone(self):
+                return ("2026-12-21", 0, 10, 2, 1000, 12)
+        with mock.patch.object(mhl, "_table_exists", return_value=True):
+            result = mhl._component_breadth(FakeConnection())
+        self.assertEqual(result["status"], "OK")
+        self.assertEqual(result["value"]["advance_decline_ratio"], 0.0)
+        self.assertEqual(result["value"]["advance_pct"], 0.0)
+
     def test_fail_closed_without_db_env(self):
         saved = {k: os.environ.pop(k, None)
                  for k in ("NEPSE_STAGING_DB", "NEPSE_API_DATABASE")}

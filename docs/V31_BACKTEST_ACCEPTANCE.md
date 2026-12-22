@@ -2,14 +2,30 @@
 
 Status `BACKTEST_BLOCKED_DATA`. The acceptance command exercises the scanner, immutable research signal envelope and replay using explicitly synthetic inputs. No historical outcome, backtest admission or production BUY recommendation is authorized.
 
-Run from `backend` in the project's Python environment:
+## Runner availability
 
-```bash
-python -m app.backtest_acceptance --output /tmp/nepse-v31-backtest-readiness.json
-PYTHONPATH=tests python -m unittest test_v31_backtest_acceptance
-```
+<badge color="warning">UNAVAILABLE IN THIS CHECKOUT</badge>
 
-The report is deterministic for this implementation. Its manifests hash the session calendar and bars, scanner inputs and frozen configuration. The output includes the final holdout boundaries, embargo, execution assumptions, each horizon's separate signal envelope, and filled/rejected/pending replay records. The command allocates the holdout once per scenario and does not expose a fitting or parameter-search interface. Operational enforcement of independently held data remains external.
+The documented runner and test module are not present in this repository revision:
+`backend/app/backtest_acceptance.py` and
+`backend/tests/test_v31_backtest_acceptance.py` are absent. The former
+commands are therefore **not executable here and must not be cited as
+current test evidence**. The matrix below is a historical implementation
+and disposition record, not a fresh execution result from this branch.
+
+To re-enable this acceptance workflow, commit both modules and a CI job
+that installs the pinned backend requirements, runs the acceptance CLI
+and its tests, and archives the generated report. Until then, this
+workflow remains `BACKTEST_BLOCKED_DATA`; no synthetic acceptance pass
+or real-data readiness is asserted by this document.
+
+The intended report contract is deterministic: manifests should hash
+the session calendar and bars, scanner inputs and frozen configuration.
+The report should include final holdout boundaries, embargo, execution
+assumptions, each horizon's separate signal envelope, and
+filled/rejected/pending replay records. The holdout should be allocated
+once per scenario and expose no fitting or parameter-search interface.
+Operational enforcement of independently held data remains external.
 
 | Work | Status | Evidence and remaining dependency |
 | --- | --- | --- |

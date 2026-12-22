@@ -54,6 +54,11 @@ AGENT10_EXCLUDED21_SHA256 = (
     "84375d9ecb4c41539d431e37d02fa804564b6a17fd91610d6d643"
     "fe919a2430a")
 AGENT10_STAGED_POPULATION_COUNT = 1397
+# Canonical digest over sorted [symbol, trade_date, field, original_value,
+# proposed_value] rows for the 1,397 Agent-10 staged records.
+AGENT10_STAGED_MEMBERSHIP_SHA256 = (
+    "61010c5c38345de20fe23e0233233441d8ac47e849c15919277d8c6048e7"
+    "bb07")
 EXCLUDED_DISPOSITIONS = {"REJECT_INVALID_GEOMETRY"}
 
 

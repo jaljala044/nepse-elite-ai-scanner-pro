@@ -126,5 +126,5 @@ async function run(){
 }
 el("broker-context-run").addEventListener("click",run);
 el("chart-broker-context").addEventListener("click",()=>{const s=el("chart-symbol").value.trim().toUpperCase();if(!/^[A-Z0-9]{1,20}$/.test(s))return;el("broker-context-symbol").value=s;el("broker-context-symbol").dispatchEvent(new Event("change"));el("broker-context").scrollIntoView();});
-for(const key of ["broker-context-file","broker-context-mode","broker-context-symbol","broker-ledger-date","broker-ledger-window"]){el(key).addEventListener("change",()=>{generation++;host.replaceChildren();status.textContent="Evidence changed; run again.";});}
+for(const key of ["broker-context-file","broker-context-mode","broker-context-symbol","broker-ledger-date","broker-ledger-window","p346-window"]){el(key).addEventListener("change",()=>{generation++;host.replaceChildren();status.textContent="Evidence changed; run again.";});}
 })();

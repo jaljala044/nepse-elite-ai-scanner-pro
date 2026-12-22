@@ -448,9 +448,10 @@ class BundleConfinementAcceptance(unittest.TestCase):
         self.krdir = self.tmp / "keys"
         self.kr = _write_keyring(self.krdir)
         self._env = {k: os.environ.get(k) for k in (
-            "NEPSE_OPERATOR_KEYRING", "NEPSE_BUNDLE_ROOT",
-            "NEPSE_BUNDLE_SHA256", "NEPSE_RELEASE_GATE_APPROVAL",
-            "NEPSE_API_DATABASE", "NEPSE_PROXY_SECRET")}
+            "NEPSE_OPERATOR_KEYRING", "NEPSE_RELEASE_GATE_KEYRING",
+            "NEPSE_BUNDLE_ROOT", "NEPSE_BUNDLE_SHA256",
+            "NEPSE_RELEASE_GATE_APPROVAL", "NEPSE_API_DATABASE",
+            "NEPSE_PROXY_SECRET")}
         _set_proxy_env()
         os.environ["NEPSE_OPERATOR_KEYRING"] = str(self.kr)
         self.addCleanup(self._restore_env)
@@ -521,6 +522,8 @@ class BundleConfinementAcceptance(unittest.TestCase):
         os.environ["NEPSE_BUNDLE_SHA256"] = "0" * 64
         bp = self.t.build_bundle(self.repo,
                                  keyring_dir=self.tmp / "gatekeys")
+        os.environ["NEPSE_RELEASE_GATE_KEYRING"] = str(
+            self.tmp / "gatekeys" / "release_gate_keyring.json")
         r = self._import(str(bp.relative_to(self.repo)))
         self.assertEqual(r.status_code, 422)
         self.assertIn("bundle_sha256_mismatch", r.text)
@@ -585,7 +588,7 @@ class ApprovalBindingAcceptance(unittest.TestCase):
         chc = _import_fresh(CHC)
         return chc.inspect_release_bundle(
             bp, repo_root=self.root,
-            keyring_path=self.krdir / "operator_keyring.json",
+            keyring_path=self.krdir / "release_gate_keyring.json",
             decision_cutoff="2026-02-01T00:00:00Z")
 
     def test_approval_for_other_dataset_rejected(self):
@@ -687,7 +690,8 @@ class ActivationRollbackAcceptance(unittest.TestCase):
                     "INSERT INTO gen_historical_ohlcv VALUES "
                     "(?,?,?,?,?,?,?,?,?,?,?,?)",
                     [sid, d, o, h, l, c, v, "gen-x", "1.0",
-                     "{}", "2026-01-01T00:00:00+00:00",
+                     json.dumps({"available_at": str(d) + "T18:00:00+05:45"}),
+                     "2026-01-01T00:00:00+00:00",
                      "PENDING_REVIEW"])
             con.commit()
         finally:
@@ -723,9 +727,9 @@ class ActivationRollbackAcceptance(unittest.TestCase):
             "date": date(2026, 1, 5), "open": 100.0, "high": 105.0,
             "low": 99.0, "close": 104.0, "volume": 1000}]}
         before = json.dumps(self.storage.DATA, sort_keys=True, default=str)
-        self._seed_typed([("1:ZZZ", "2099-01-01", 0, 0, 0, 0, 0)])
+        self._seed_typed([("1:ZZZ", "2026-01-05", 100, 105, 99, 104, 1000)])
         res = self.storage.activate_generation(
-            "rel-x", "gen-x", decision_cutoff="2100-01-01T00:00:00Z")
+            "rel-x", "gen-x", decision_cutoff="2026-02-01T00:00:00Z")
         self.assertEqual(res["status"], "activated")
         self.assertEqual(res.get("isolation"), "generation_scoped")
         after = json.dumps(self.storage.DATA, sort_keys=True, default=str)

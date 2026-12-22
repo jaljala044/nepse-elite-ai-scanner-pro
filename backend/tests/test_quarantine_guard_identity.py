@@ -23,8 +23,9 @@ class QuarantineFeatureIdentityTests(unittest.TestCase):
              "session_date": "2026-12-21", "close": 100},
         ]
         result = filter_quarantined_feature_rows(rows, keys=frozenset())
-        self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["session_date"], "2026-12-21")
+        # A malformed session identity poisons the symbol's series; do not
+        # retain other rows for that symbol as if the history were complete.
+        self.assertEqual(result, [])
 
     def test_non_market_records_keep_their_existing_filter_behavior(self):
         rows = [{"record_type": "metadata", "value": "x"}]

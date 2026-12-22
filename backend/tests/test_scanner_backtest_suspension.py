@@ -55,14 +55,14 @@ class SuspensionReplayTests(unittest.TestCase):
     def test_compact_iso_suspension_date_blocks_entry(self):
         result = self.run_case([{"symbol": "AAA", "start_date": "20260107",
                                  "end_date": "20260107"}])
-        self.assertEqual(result["rejected_signals"], 1)
-        self.assertEqual(result["rejected"][0]["reason"],
+        self.assertEqual(len(result["rejected_signals"]), 1)
+        self.assertEqual(result["rejected_signals"][0]["reason"],
                          "entry_session_suspended")
 
     def test_suspension_blocks_target_and_time_exit_uses_next_open_session(self):
         result = self.run_case([{"symbol": "AAA", "start_date": "2026-01-08",
                                  "end_date": "2026-01-08"}])
-        self.assertEqual(result["sample_size"], 1)
+        self.assertEqual(result["metrics"]["sample_size"], 1)
         self.assertEqual(result["trades"][0]["exit_date"], "2026-01-09")
         self.assertEqual(result["trades"][0]["exit_reason"], "time_exit_close")
 
@@ -80,7 +80,7 @@ class SuspensionReplayTests(unittest.TestCase):
         result = self.run_case([{"symbol": "AAA", "start_date": "2026-01-08",
                                  "end_date": "2026-01-09"}])
         self.assertEqual(result["sample_size"], 0)
-        self.assertEqual(result["pending"][0]["reason"],
+        self.assertEqual(result["pending_exits"][0]["reason"],
                          "no_executable_session_after_suspension")
 
 

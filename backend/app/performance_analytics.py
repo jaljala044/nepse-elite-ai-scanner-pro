@@ -290,13 +290,18 @@ def turnover_metrics(records, *, equity_curve=None):
         }
     total_records = 0
     for r in record_rows or []:
-        total_records += 1
         if not isinstance(r, dict):
+            total_records += 1
             execution_invalid += 1
             continue
+        side = str(r.get("side", "")).upper()
+        # HOLD / NO_TRADE are decisions, not executions; exclude them from
+        # the execution denominator and gross turnover.
+        if side in {"HOLD", "NO_TRADE", "NO TRADE"}:
+            continue
+        total_records += 1
         q = _f(r.get("quantity"))
         p = _f(r.get("price"))
-        side = str(r.get("side", "")).upper()
         if q is None or p is None:
             execution_missing += 1
             continue

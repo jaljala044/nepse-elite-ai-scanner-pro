@@ -39,12 +39,9 @@ class QuarantineEndToEndAcceptanceTests(unittest.TestCase):
         ]
         result = filter_quarantined_feature_rows(rows, keys)
         kept = [(r.get("symbol"), r["record_type"]) for r in result]
-        # unattributable rows preserved for downstream admission
-        # contracts; AAA span (bridging the 01-02 gap) withheld;
-        # BBB kept; marked DDD withheld
-        self.assertIn((None, "broker"), kept)
-        self.assertIn(("CCC", "ohlcv"), kept)
-        self.assertIn(("BBB", "ohlcv"), kept)
+        # Rows without canonical identity are withheld; AAA's span
+        # (bridging the 01-02 gap) is withheld; BBB remains unaffected.
+        self.assertEqual(kept, [("BBB", "ohlcv")])
         self.assertNotIn(("AAA", "ohlcv"), kept)
         self.assertNotIn(("DDD", "broker"), kept)
 

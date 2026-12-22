@@ -170,11 +170,16 @@ class SymbolValidationTests(unittest.TestCase):
         good = _row(self.sid, "B1", net=100)
         same = dict(good)
         conflict = dict(good, net_amount="1.00")
+        deduped = self._run([good, same])
+        self.assertEqual(deduped["row_count"], 1)
+        self.assertEqual(deduped["rejected_count"], 0)
+
+        # A conflicting duplicate invalidates the entire identity. Keeping
+        # the first row would make the result order-dependent.
         d = self._run([good, same, conflict])
-        # identical replay deduped; conflicting content rejected
-        self.assertEqual(d["row_count"], 1)
+        self.assertEqual(d["row_count"], 0)
         reasons = [x["reason"] for x in d["rejected_records"]]
-        self.assertIn("conflicting_duplicate_identity", reasons)
+        self.assertEqual(reasons.count("conflicting_duplicate_identity"), 2)
 
     def test_blocked_state_still_fails_closed(self):
         ctx = _ctx(state="BLOCKED")

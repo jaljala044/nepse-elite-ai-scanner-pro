@@ -33,7 +33,7 @@ class FinancialDashboardTest(unittest.TestCase):
             actionable.write_text(json.dumps({
                 "symbol": "EBL", "quarantined_metrics": {"eps": "bad"},
                 "verification_quarantined_metrics": {
-                    "eps": "still bad", "book_value": "bad unit"}}) + "\\n")
+                    "eps": "still bad", "book_value": "bad unit"}}) + "\n")
             conflicts.write_text(json.dumps({"symbol": "EBL",
                                              "conflict_id": "c1"}) + "\\n")
             manifest = root / "manifest.json"
@@ -42,7 +42,7 @@ class FinancialDashboardTest(unittest.TestCase):
                     hashlib.sha256(actionable.read_bytes()).hexdigest(),
                 "extracted/prior_conflicts_quarantine.jsonl":
                     hashlib.sha256(conflicts.read_bytes()).hexdigest()}}))
-            with patch.object(fd, "MANIFEST_JSON", manifest), \\
+            with patch.object(fd, "MANIFEST_JSON", manifest), \
                  patch.object(fd, "ACTIONABLE_JSONL", actionable), \\
                  patch.object(fd, "PRIOR_CONFLICTS_JSONL", conflicts):
                 q, prior, summary = fd._quarantine_counts()

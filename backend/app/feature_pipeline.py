@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from app.point_in_time import build_as_of_snapshot
-from app.quarantine_guard import filter_quarantined_feature_rows, runtime_quarantine_keys
+from app.quarantine_guard import (
+    filter_quarantined_feature_rows, runtime_quarantine_keys, is_quarantined,
+)
 from app.footprint_features import market_breadth, security_footprint, broker_participation_summary, broker_footprint_features
 from app.trend_features import minervini_trend_template
 from app.volume_vsa_features import volume_vsa_features
@@ -96,6 +98,29 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
                          if (not row.get("trade_date")
                              or (date_not_after_cutoff(row, "trade_date")
                                  and in_scope(row, "trade_date")))]
+
+    # Unattributed broker observations are count-only evidence of unresolved
+    # flow. They cannot enter per-security footprint calculations.
+    summary_only_unattributed_broker_rows = []
+    for row in snapshot["records"]:
+        if row.get("record_type") != "broker" or is_quarantined(row):
+            continue
+        symbol_value = str(row.get("symbol") or "").strip()
+        raw_day = row.get("trade_date")
+        canonical_day = False
+        if raw_day:
+            try:
+                canonical_day = date.fromisoformat(str(raw_day)).isoformat() == str(raw_day)
+            except (TypeError, ValueError):
+                canonical_day = False
+            if canonical_day and (
+                    not date_not_after_cutoff(row, "trade_date")
+                    or not in_scope(row, "trade_date")):
+                continue
+        if not symbol_value or not canonical_day:
+            summary_only_unattributed_broker_rows.append(row)
+    broker_summary_rows = (
+        as_of_broker_rows + summary_only_unattributed_broker_rows)
     scope_excluded_broker_rows = sum(
         1 for row in raw_broker_rows
         if row.get("trade_date")
@@ -437,7 +462,7 @@ def build_feature_snapshot(records: list[dict], decision_time: str,
         "component_feature_bundles": component_feature_bundles,
         "aggregate_scores": aggregate_scores,
         "relative_strength": relative_strength,
-        "broker_participation": broker_participation_summary(as_of_broker_rows),
+        "broker_participation": broker_participation_summary(broker_summary_rows),
         "broker_footprint": broker_footprint,
         "sector_strength": sector_features,
         "liquidity_tradability": liquidity_snapshot,

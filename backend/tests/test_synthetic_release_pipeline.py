@@ -69,8 +69,7 @@ class TestSyntheticReleasePipeline(unittest.TestCase):
         base = Path(self.tmp.name)
         self.repo = base / "repo"
         self.ext = base / "keys"
-        _write_keyring(self.ext)
-        self.kr = self.ext / "operator_keyring.json"
+        self.kr = _write_keyring(self.ext)
 
     def tearDown(self):
         self.tmp.cleanup()

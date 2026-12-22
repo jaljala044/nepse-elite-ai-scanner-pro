@@ -98,9 +98,11 @@ class InvalidSessionDateCannotEnterFeaturesTests(unittest.TestCase):
         rows.append(_ohlcv("AAA", "yesterday", close=2,
                            available_at="2026-11-20T16:00:00Z"))
         result = _snapshot(rows)
-        # malformed rows never reach price admission; AAA's valid span
-        # still scores from canonical dates only
-        self.assertIn("AAA", result["security_features"])
+        # An unidentifiable market row makes the symbol's series unsafe;
+        # withhold the whole symbol rather than silently bridging it.
+        self.assertNotIn("AAA", result["security_features"])
+        contract = result["input_contracts"]["ohlcv"]["symbols"]["AAA"]
+        self.assertEqual(len(contract["exclusions"]), 2)
         closes = [r["close"] for r in result.get("price_rows", [])
                   if r.get("symbol") == "AAA"] \
             if "price_rows" in result else None

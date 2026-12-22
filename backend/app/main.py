@@ -2284,7 +2284,7 @@ def candidate_history(symbol: str, request: Request):
     response = _canonical_runtime.research_history(symbol, next(iter(ids)))
     # Explicitly publish the candidate endpoint policy; never promote research data.
     response = {**response, "research_only": True, "production_eligible": False}
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(response)
 
 @app.get("/v1/research/historical/{symbol}")
 def research_historical(symbol: str, request: Request,
@@ -2344,7 +2344,7 @@ def candidate_intraday(symbol: str, request: Request, session_date: str = "2026-
         raise HTTPException(404, "Candidate identity unavailable")
     from . import agent7_candle_runtime
     response = agent7_candle_runtime.report(symbol, next(iter(ids)), session_date, interval, source)
-    return JSONResponse(response, headers={"Cache-Control": "private, no-store"})
+    return _research_json(response)
 
 @app.post("/v1/research/canonical-history/backtest")
 def canonical_history_backtest(request: Request, decision_cutoff: str | None = None):

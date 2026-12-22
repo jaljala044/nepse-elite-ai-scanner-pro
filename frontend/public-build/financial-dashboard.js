@@ -40,8 +40,14 @@
     for (const name of [...names].sort()) {
       const dt = document.createElement("dt");
       const pretty = String(name).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-      const unit = /(^| )(eps|earning per share|book value|revenue|income|profit|debt|asset|equity|cash|reserve)/i.test(name) ? " (NPR)"
-        : /ratio|pe|pb|roe|margin|growth|yield|percent/i.test(name) ? (/%|percent/i.test(name) ? " (%)" : " (x)") : "";
+      const currencyMetrics = new Set(["eps", "bvps", "net_profit", "total_equity",
+        "paid_up_capital", "total_assets", "interest_bearing_debt",
+        "total_liabilities", "operating_income", "operating_revenue"]);
+      const percentMetrics = new Set(["roe", "roa", "earnings_yield",
+        "earnings_growth", "revenue_growth", "eps_growth", "net_profit_growth"]);
+      const unit = currencyMetrics.has(name) ? " (NPR)"
+        : percentMetrics.has(name) ? " (%)"
+        : /(^|_)(ratio|pe|pb)(_|$)/i.test(name) ? " (x)" : "";
       dt.textContent = pretty + unit + (kind && kind[name] ? ` (${kind[name]})` : "");
       const dd = document.createElement("dd");
       if (metrics && metrics[name] !== undefined && metrics[name] !== null) {
@@ -65,7 +71,9 @@
     return dl;
   }
 
+  let loadGeneration = 0;
   async function load() {
+    const requestId = ++loadGeneration;
     const sym = (symInput && symInput.value || "").trim().toUpperCase();
     if (!sym) { status.textContent = "Enter a symbol (e.g. EBL)."; return; }
     status.textContent = `Loading ${sym}…`;
@@ -73,6 +81,7 @@
       const r = await fetch(`/v1/research/financial-overview?symbol=${encodeURIComponent(sym)}`, { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const d = await r.json();
+      if (requestId !== loadGeneration) return;
       host.replaceChildren();
 
       const banner = document.createElement("p");
@@ -135,6 +144,7 @@
       ]));
       status.textContent = `Loaded ${sym} — research-only; unavailable values show reasons, quarantined evidence is never verified.`;
     } catch (e) {
+      if (requestId !== loadGeneration) return;
       status.textContent = `UNKNOWN — financial overview unavailable (${e.message}).`;
       host.replaceChildren();
     }

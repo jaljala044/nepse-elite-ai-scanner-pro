@@ -10,6 +10,21 @@ import json
 from fastapi.testclient import TestClient
 from app.main import app
 from app.evidence_store import persist_evidence_batch
+from datetime import datetime, timezone
+from app import portfolio_evidence as evidence
+
+# PORTFOLIO_TEST_CLOCK_FIX: keep evidence-freshness fixtures deterministic.
+_TEST_EVIDENCE_NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+_ORIGINAL_EVIDENCE_NOW = None
+
+def setUpModule():
+    global _ORIGINAL_EVIDENCE_NOW
+    _ORIGINAL_EVIDENCE_NOW = evidence._now
+    evidence._now = lambda: _TEST_EVIDENCE_NOW
+
+def tearDownModule():
+    evidence._now = _ORIGINAL_EVIDENCE_NOW
+
 from app.raw_capture import build_capture_manifest
 import duckdb
 

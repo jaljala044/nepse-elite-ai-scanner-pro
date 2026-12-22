@@ -8,7 +8,21 @@ os.environ.setdefault("NEPSE_PORTFOLIO_DB", "")
 from app import portfolio_service as service
 from app import portfolio_analytics as analytics
 from app import temporal_registry
-from datetime import date
+from datetime import date, datetime, timezone
+from app import portfolio_evidence as evidence
+
+# PORTFOLIO_TEST_CLOCK_FIX: keep evidence-freshness fixtures deterministic.
+_TEST_EVIDENCE_NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+_ORIGINAL_EVIDENCE_NOW = None
+
+def setUpModule():
+    global _ORIGINAL_EVIDENCE_NOW
+    _ORIGINAL_EVIDENCE_NOW = evidence._now
+    evidence._now = lambda: _TEST_EVIDENCE_NOW
+
+def tearDownModule():
+    evidence._now = _ORIGINAL_EVIDENCE_NOW
+
 
 
 class PortfolioAnalyticsTests(unittest.TestCase):

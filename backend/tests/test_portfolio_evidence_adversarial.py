@@ -8,6 +8,19 @@ from pathlib import Path
 from app import portfolio_evidence as evidence
 from app import temporal_registry
 
+# PORTFOLIO_TEST_CLOCK_FIX: keep evidence-freshness fixtures deterministic.
+_TEST_EVIDENCE_NOW = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+_ORIGINAL_EVIDENCE_NOW = None
+
+def setUpModule():
+    global _ORIGINAL_EVIDENCE_NOW
+    _ORIGINAL_EVIDENCE_NOW = evidence._now
+    evidence._now = lambda: _TEST_EVIDENCE_NOW
+
+def tearDownModule():
+    evidence._now = _ORIGINAL_EVIDENCE_NOW
+
+
 
 def _master(symbol="NABIL"):
     return [temporal_registry.SecurityMasterRecord(
@@ -78,13 +91,13 @@ class ResolvePriceMarkAdversarialTests(unittest.TestCase):
         self.assertEqual(r["reason"], "quarantined_record")
 
     def test_future_dated_and_stale_rejected(self):
-        future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+        future = (evidence._now() + timedelta(days=1)).isoformat()
         r = self._prov("e1", record=_record(available_at=future))
         self.assertEqual(r["reason"], "future_dated_record")
-        old = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+        old = (evidence._now() - timedelta(days=30)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=old))
         self.assertEqual(r["reason"], "stale_record")
-        future_day = (datetime.now(timezone.utc) + timedelta(days=2)).date().isoformat()
+        future_day = (evidence._now() + timedelta(days=2)).date().isoformat()
         r = self._prov("e1", record=_record(session_date=future_day))
         self.assertEqual(r["reason"], "future_session")
 

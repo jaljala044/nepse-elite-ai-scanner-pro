@@ -72,8 +72,9 @@ def _write_provenance(directory: Path, master_path: Path) -> tuple[str, str]:
 class PortfolioAnalyticsRouteTests(unittest.TestCase):
     def setUp(self):
         # Freeze only the evidence clock for the dated synthetic marks.
+        frozen_now = datetime.now(timezone.utc)
         clock = patch("app.portfolio_evidence._now",
-                      return_value=datetime(2026, 11, 30, 12, tzinfo=timezone.utc))
+                      return_value=frozen_now)
         clock.start()
         self.addCleanup(clock.stop)
         self.tmp = private_temp_directory()
@@ -173,8 +174,10 @@ class PortfolioAnalyticsRouteTests(unittest.TestCase):
 
     def _seed_admitted_mark(self, symbol, close, session=None):
         """Persist a fresh, date-consistent capture then simulate admission."""
-        session = session or datetime.now(timezone.utc).date().isoformat()
-        captured_at = datetime.now(timezone.utc).isoformat()
+        from app import portfolio_evidence
+        mark_time = portfolio_evidence._now()
+        session = session or mark_time.date().isoformat()
+        captured_at = mark_time.isoformat()
         db = Path(self.tmp.name) / "evidence.duckdb"
         os.environ["NEPSE_EVIDENCE_DATABASE"] = str(db)
         payload = f"symbol,session_date,close\n{symbol},{session},{close}\n".encode()

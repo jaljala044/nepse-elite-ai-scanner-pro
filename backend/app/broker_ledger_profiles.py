@@ -81,8 +81,11 @@ def ledger_profiles(*,as_of_date,decision_time,window):
         for r in csv.DictReader(f):
             mapping.setdefault(r["security_id"],set()).add(r["symbol"].strip().upper())
     registry=json.loads((ROOT/"data/reference/p443_equity_quarantine.json").read_text())
-    q={(r["symbol"],date.fromisoformat(r["date"]).isoformat()) for r in registry["records"]}
-    if registry["schema_version"]!=1 or len(q)!=1329 or len(registry["records"])!=1329:
+    records=registry.get("records")
+    if registry.get("schema_version")!=1 or not isinstance(records,list) or not records:
+        return unavailable("invalid_quarantine_registry")
+    q={(r["symbol"],date.fromisoformat(r["date"]).isoformat()) for r in records}
+    if len(q)!=len(records):
         return unavailable("invalid_quarantine_registry")
     blocked=unknown=clear=0
     lifecycle=load_lifecycle()

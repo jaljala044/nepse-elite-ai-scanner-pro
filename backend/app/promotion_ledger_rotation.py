@@ -121,8 +121,7 @@ def _find_historical_decision(
     small_file_bytes: dict[Path, bytes] = {}
     scanned_file_count = 0
     for item in root.iterdir():
-        if (item.parent != root or item.is_symlink()
-                or item.name.endswith(".rotation.lock")):
+        if item.parent != root or item.is_symlink():
             continue
         try:
             item_info = item.lstat()
@@ -135,11 +134,14 @@ def _find_historical_decision(
         # reading the same files twice against the cumulative scan budget.
         if not stat.S_ISREG(item_info.st_mode) or item_info.st_size > 256 * 1024:
             continue
-        raw = _read_regular_file(str(item), limit=256 * 1024, private=True)
+        # Unrelated legacy flat ledgers may remain readable at mode 0644.
+        # Read candidates without requiring artifact-private mode, then enforce
+        # private permissions only after identifying a signed manifest.
+        raw = _read_regular_file(str(item), limit=256 * 1024, private=False)
         scanned_bytes += len(raw)
         scanned_file_count += 1
         small_file_bytes[item] = raw
-        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 3:
+        if scanned_bytes > MAX_ROTATION_HISTORY_BYTES or scanned_file_count > MAX_ROTATION_HISTORY_GENERATIONS * 4:
             raise ValueError("rotation_history_scan_limit_exceeded")
         try:
             preview = json.loads(
@@ -159,9 +161,19 @@ def _find_historical_decision(
         matches = manifest_index.get(expected_digest, [])
         if gen == generation:
             matches = [(path, raw) for path, raw in matches if path == manifest_path]
-        if len(matches) != 1:
+        # Private backup copies may contain the same signed predecessor
+        # manifest. They are one logical link only when their exact bytes match.
+        unique_bytes = {raw for _, raw in matches}
+        if len(unique_bytes) != 1:
             raise ValueError("rotation_history_manifest_link_missing_or_ambiguous")
-        candidate, manifest_bytes = matches[0]
+        manifest_bytes = next(iter(unique_bytes))
+        candidate = next(path for path, raw in matches if raw == manifest_bytes)
+        for manifest_copy, _ in matches:
+            copy_info = manifest_copy.lstat()
+            if (stat.S_ISLNK(copy_info.st_mode)
+                    or not stat.S_ISREG(copy_info.st_mode)
+                    or stat.S_IMODE(copy_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_manifest_permissions_invalid")
         if hashlib.sha256(manifest_bytes).hexdigest() != expected_digest:
             raise ValueError("rotation_history_manifest_digest_mismatch")
         try:
@@ -190,12 +202,24 @@ def _find_historical_decision(
                 str(archive_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(archive_bytes)
+        else:
+            archive_info = archive_path.lstat()
+            if (stat.S_ISLNK(archive_info.st_mode)
+                    or not stat.S_ISREG(archive_info.st_mode)
+                    or stat.S_IMODE(archive_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         checkpoint_bytes = small_file_bytes.get(checkpoint_path)
         if checkpoint_bytes is None:
             checkpoint_bytes = _read_regular_file(
                 str(checkpoint_path), limit=MAX_PROMOTION_LEDGER_BYTES, private=True,
             )
             scanned_bytes += len(checkpoint_bytes)
+        else:
+            checkpoint_info = checkpoint_path.lstat()
+            if (stat.S_ISLNK(checkpoint_info.st_mode)
+                    or not stat.S_ISREG(checkpoint_info.st_mode)
+                    or stat.S_IMODE(checkpoint_info.st_mode) & 0o077):
+                raise ValueError("rotation_history_artifact_permissions_invalid")
         if scanned_bytes > MAX_ROTATION_HISTORY_BYTES:
             raise ValueError("rotation_history_scan_limit_exceeded")
         verified = verify_rotation_artifacts(
@@ -235,38 +259,87 @@ def _write_all(fd: int, payload: bytes) -> None:
 
 
 def _write_immutable_at(root_fd: int, name: str, payload: bytes) -> None:
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    """Publish complete immutable bytes atomically from a private staging directory."""
+    staging_name = ".rotation-tmp"
     try:
-        fd = os.open(name, flags, 0o600, dir_fd=root_fd)
+        os.mkdir(staging_name, 0o700, dir_fd=root_fd)
     except FileExistsError:
-        # A retry may encounter a complete artifact set from a crash before
-        # the config pin. Reuse only byte-identical regular files; never replace
-        # or delete an existing signed artifact.
-        existing_fd = os.open(
-            name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
-        )
-        try:
-            info = os.fstat(existing_fd)
-            if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
-                    or stat.S_IMODE(info.st_mode) & 0o077):
-                raise ValueError("rotation_existing_artifact_conflict")
-            chunks = []
-            while True:
-                chunk = os.read(existing_fd, 65536)
-                if not chunk:
-                    break
-                chunks.append(chunk)
-            if b"".join(chunks) != payload:
-                raise ValueError("rotation_existing_artifact_conflict")
-            return
-        finally:
-            os.close(existing_fd)
+        pass
+    else:
+        # Persist the staging-directory entry before relying on it for recovery.
+        os.fsync(root_fd)
+    staging_fd = os.open(
+        staging_name, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
+    )
     try:
-        _write_all(fd, payload)
-        os.fchmod(fd, 0o400)
-        os.fsync(fd)
+        staging_info = os.fstat(staging_fd)
+        if (not stat.S_ISDIR(staging_info.st_mode)
+                or stat.S_IMODE(staging_info.st_mode) & 0o077):
+            raise ValueError("rotation_staging_directory_invalid")
+        temp_name = f"{name}.{secrets.token_hex(12)}.tmp"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        fd = None
+        created_temp = False
+        try:
+            fd = os.open(temp_name, flags, 0o600, dir_fd=staging_fd)
+            created_temp = True
+            try:
+                _write_all(fd, payload)
+                os.fchmod(fd, 0o400)
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+                fd = None
+
+            try:
+                # Hard-link publication is atomic and create-only. Staging and
+                # final directories share the same rotation-root filesystem.
+                os.link(
+                    temp_name, name, src_dir_fd=staging_fd, dst_dir_fd=root_fd,
+                    follow_symlinks=False,
+                )
+                # The file data is fsynced above; persist the final directory
+                # entry before reporting successful immutable publication.
+                os.fsync(root_fd)
+            except FileExistsError:
+                existing_fd = os.open(
+                    name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=root_fd,
+                )
+                try:
+                    info = os.fstat(existing_fd)
+                    if (not stat.S_ISREG(info.st_mode) or info.st_size != len(payload)
+                            or stat.S_IMODE(info.st_mode) & 0o077):
+                        raise ValueError("rotation_existing_artifact_conflict")
+                    chunks = []
+                    while True:
+                        chunk = os.read(existing_fd, 65536)
+                        if not chunk:
+                            break
+                        chunks.append(chunk)
+                    if b"".join(chunks) != payload:
+                        raise ValueError("rotation_existing_artifact_conflict")
+                    os.fsync(existing_fd)
+                    # An identical retry may be recovering a publication whose
+                    # directory entry was not durable before a prior crash.
+                    os.fsync(root_fd)
+                finally:
+                    os.close(existing_fd)
+        finally:
+            # Includes failures during open/write/chmod/fsync/link. A hard
+            # process stop leaves only an orphan under .rotation-tmp, which
+            # history discovery deliberately excludes from signed artifacts.
+            if fd is not None:
+                os.close(fd)
+            if created_temp:
+                try:
+                    os.unlink(temp_name, dir_fd=staging_fd)
+                except FileNotFoundError:
+                    pass
+                else:
+                    os.fsync(staging_fd)
     finally:
-        os.close(fd)
+        os.close(staging_fd)
 
 
 def _validate_candidate_config(config_path: Path, config_bytes: bytes) -> None:
@@ -503,12 +576,20 @@ def rotate_promotion_ledger(
         raise ValueError("rotation_paths_must_be_absolute")
     if config.is_symlink() or not config.is_file():
         raise ValueError("rotation_config_must_be_regular_file")
+    if config.resolve(strict=True) != config:
+        raise ValueError("rotation_config_must_be_canonical_file")
     if stat.S_IMODE(config.stat().st_mode) & 0o077:
         raise ValueError("rotation_config_must_be_private")
     if root.resolve(strict=True) != root or not root.is_dir():
         raise ValueError("rotation_root_must_be_canonical_directory")
     if stat.S_IMODE(root.stat().st_mode) & 0o077:
         raise ValueError("rotation_root_must_be_private")
+    try:
+        config.resolve(strict=True).relative_to(root)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("rotation_config_must_be_outside_rotation_root")
     if type(signing_key) is not bytes or len(signing_key) < 32:
         raise ValueError("rotation_signing_key_invalid")
     if not isinstance(signer_id, str) or not signer_id.strip() or len(signer_id) > 128:
@@ -528,11 +609,21 @@ def rotate_promotion_ledger(
 
     # Stable sidecar lock is shared with append_promotion_event. Locking only
     # the replaceable ledger inode would allow stale-descriptor writer races.
-    lock_path = ledger_path.with_name(ledger_path.name + ".rotation.lock")
+    # The provider config path remains stable when each ledger generation is
+    # replaced. A lock derived from the replaceable ledger path would split
+    # cooperating rotators across generations.
+    lock_path = config.with_name(config.name + ".rotation.lock")
     lock_fd = os.open(
-        str(lock_path), os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0),
+        str(lock_path),
+        os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0),
         0o600,
     )
+    lock_info = os.fstat(lock_fd)
+    if (not stat.S_ISREG(lock_info.st_mode)
+            or stat.S_IMODE(lock_info.st_mode) & 0o077):
+        os.close(lock_fd)
+        raise ValueError("rotation_lock_must_be_private_empty_regular_file")
     ledger_fd = None
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
@@ -544,6 +635,11 @@ def rotate_promotion_ledger(
         ledger_info = os.fstat(ledger_fd)
         if not stat.S_ISREG(ledger_info.st_mode):
             raise ValueError("rotation_ledger_must_be_regular_file")
+        lock_info = os.fstat(lock_fd)
+        if (lock_info.st_dev, lock_info.st_ino) == (ledger_info.st_dev, ledger_info.st_ino):
+            raise ValueError("rotation_config_lock_aliases_ledger")
+        if lock_info.st_size != 0:
+            raise ValueError("rotation_lock_must_be_private_empty_regular_file")
         # Also acquire the replaceable inode lock for compatibility with
         # pre-sidecar appenders during the maintenance/quiescence window.
         fcntl.flock(ledger_fd, fcntl.LOCK_EX)
@@ -560,8 +656,8 @@ def rotate_promotion_ledger(
             object_pairs_hook=_unique_json_object,
         )
         ledger_path = Path(current["ledger_path"])
-        if ledger_path.with_name(ledger_path.name + ".rotation.lock") != lock_path:
-            raise ValueError("rotation_ledger_path_changed")
+        if config.with_name(config.name + ".rotation.lock") != lock_path:
+            raise ValueError("rotation_config_lock_path_changed")
         source_bytes = _read_regular_file(
             str(ledger_path), limit=MAX_PROMOTION_LEDGER_BYTES,
         )

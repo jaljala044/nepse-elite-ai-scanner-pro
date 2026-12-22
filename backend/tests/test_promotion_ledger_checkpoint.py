@@ -1,12 +1,18 @@
 """Synthetic tests for bounded, rollback-compatible ledger checkpoint projection."""
 import hashlib
 import json
+import os
+import stat
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from app.source_trust_registry import (
     append_promotion_event, verify_promotion_ledger_text,
+)
+from app.promotion_ledger_rotation import (
+    _find_historical_decision, _write_immutable_at,
 )
 from app.promotion_ledger_checkpoint import (
     build_rollback_compatible_checkpoint,
@@ -406,6 +412,32 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                 signer_id="trusted",
                 signing_key=key,
             )
+        with self.assertRaisesRegex(ValueError, "signer_invalid"):
+            build_signed_rotation_manifest(
+                generation=1,
+                archive_name="archive.jsonl",
+                archive_bytes=b"archive",
+                source_head="a" * 64,
+                checkpoint_name="checkpoint.jsonl",
+                checkpoint_bytes=b"checkpoint",
+                checkpoint_head="b" * 64,
+                previous_manifest_sha256=None,
+                signer_id="x" * 129,
+                signing_key=key,
+            )
+        with self.assertRaisesRegex(ValueError, "signing_key_invalid"):
+            build_signed_rotation_manifest(
+                generation=1,
+                archive_name="archive.jsonl",
+                archive_bytes=b"archive",
+                source_head="a" * 64,
+                checkpoint_name="checkpoint.jsonl",
+                checkpoint_bytes=b"checkpoint",
+                checkpoint_head="b" * 64,
+                previous_manifest_sha256=None,
+                signer_id="trusted",
+                signing_key=b"x" * 4097,
+            )
         with self.assertRaisesRegex(ValueError, "generation_link_invalid"):
             build_signed_rotation_manifest(
                 generation=2,
@@ -468,6 +500,141 @@ class PromotionLedgerCheckpointTests(unittest.TestCase):
                     **pins, "signer_keys": {"untrusted": key},
                 },
             ))
+
+
+    def test_rotation_artifact_publication_is_atomic_and_create_only(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                _write_immutable_at(root_fd, "archive-g1.jsonl", b"complete-payload")
+                self.assertEqual((root / "archive-g1.jsonl").read_bytes(), b"complete-payload")
+                with self.assertRaisesRegex(ValueError, "rotation_existing_artifact_conflict"):
+                    _write_immutable_at(root_fd, "archive-g1.jsonl", b"different")
+            finally:
+                os.close(root_fd)
+            self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+    def test_rotation_artifact_publication_fsyncs_directory_entries(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            root_info = os.fstat(root_fd)
+            real_fsync = os.fsync
+            synced_directories = []
+
+            def recording_fsync(fd):
+                info = os.fstat(fd)
+                if stat.S_ISDIR(info.st_mode):
+                    synced_directories.append((info.st_dev, info.st_ino))
+                return real_fsync(fd)
+
+            try:
+                with patch("app.promotion_ledger_rotation.os.fsync",
+                           side_effect=recording_fsync):
+                    _write_immutable_at(root_fd, "archive-g1.jsonl", b"durable-payload")
+                self.assertGreaterEqual(
+                    synced_directories.count((root_info.st_dev, root_info.st_ino)),
+                    2,
+                    "root directory must be synced after staging mkdir and final link",
+                )
+                staging_info = (root / ".rotation-tmp").stat()
+                self.assertIn(
+                    (staging_info.st_dev, staging_info.st_ino),
+                    synced_directories,
+                    "staging directory must be synced after temp entry cleanup",
+                )
+                self.assertEqual((root / "archive-g1.jsonl").read_bytes(), b"durable-payload")
+            finally:
+                os.close(root_fd)
+
+
+    def test_rotation_artifact_temp_is_removed_when_write_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            root_fd = os.open(str(root), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                with patch("app.promotion_ledger_rotation._write_all",
+                           side_effect=OSError("simulated disk full")):
+                    with self.assertRaisesRegex(OSError, "simulated disk full"):
+                        _write_immutable_at(root_fd, "archive-g1.jsonl", b"payload")
+            finally:
+                os.close(root_fd)
+            self.assertEqual(list((root / ".rotation-tmp").iterdir()), [])
+
+
+
+    def test_history_discovery_allows_unrelated_0644_file_but_not_manifest_archive(self):
+        from app.promotion_ledger_checkpoint import build_signed_rotation_manifest
+
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "source.jsonl"
+            append_promotion_event(source_path, {
+                "decision_id": "history-fixture", "action": "promote",
+                "record_id": "A", "accepted": True,
+            })
+            archive = source_path.read_bytes()
+            source_audit = verify_promotion_ledger_text(archive.decode("utf-8"))
+            checkpoint = build_rollback_compatible_checkpoint(
+                archive, expected_source_head=source_audit["last_event_sha256"],
+            )
+            checkpoint_audit = verify_promotion_ledger_text(checkpoint.decode("utf-8"))
+            archive_path = root / "legacy-flat-ledger.jsonl"
+            checkpoint_path = root / "checkpoint-g1.jsonl"
+            manifest_path = root / "manifest-g1.json"
+            archive_path.write_bytes(archive)
+            archive_path.chmod(0o644)
+            checkpoint_path.write_bytes(checkpoint)
+            checkpoint_path.chmod(0o600)
+            key = b"rotation-signing-key-material-32-bytes-minimum"
+            manifest = build_signed_rotation_manifest(
+                generation=1, archive_name=archive_path.name, archive_bytes=archive,
+                source_head=source_audit["last_event_sha256"],
+                checkpoint_name=checkpoint_path.name, checkpoint_bytes=checkpoint,
+                checkpoint_head=checkpoint_audit["last_event_sha256"],
+                previous_manifest_sha256=None, signer_id="legacy-permission-test",
+                signing_key=key,
+            )
+            manifest_path.write_bytes(manifest)
+            manifest_path.chmod(0o600)
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": hashlib.sha256(manifest).hexdigest(),
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(manifest_path),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_artifact_permissions_invalid",
+            ):
+                _find_historical_decision(
+                    current, root, {"legacy-permission-test": key}, "not-present",
+                )
+
+
+    def test_history_discovery_ignores_legacy_0644_flat_file_and_orphan_staging(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy = root / "legacy-flat-ledger.jsonl"
+            legacy.write_text(json.dumps({
+                "schema_version": 1, "archive_name": "archive.jsonl",
+                "checkpoint_name": "checkpoint.jsonl", "signature": "untrusted",
+            }), encoding="utf-8")
+            legacy.chmod(0o644)
+            staging = root / ".rotation-tmp"
+            staging.mkdir(mode=0o700)
+            (staging / "manifest-g1-abandoned.tmp").write_bytes(b"partial manifest")
+            current = {
+                "rotation_generation": 1,
+                "rotation_manifest_sha256": "a" * 64,
+                "rotation_previous_manifest_sha256": None,
+                "rotation_manifest_path": str(root / "manifest-g1.json"),
+            }
+            with self.assertRaisesRegex(
+                ValueError, "rotation_history_manifest_link_missing_or_ambiguous",
+            ):
+                _find_historical_decision(current, root, {}, "pending-revocation")
+
 
 
 if __name__ == "__main__":

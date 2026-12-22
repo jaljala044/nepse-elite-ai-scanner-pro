@@ -350,9 +350,9 @@ def append_promotion_event(
     if not isinstance(event, dict):
         raise ValueError("invalid_promotion_event")
     rotation_values = (
-        rotation_config_path, rotation_root, rotation_signer_id, rotation_signing_key,
+        rotation_config_path, rotation_signer_id, rotation_signing_key,
     )
-    if any(value is not None for value in rotation_values):
+    if any(value is not None for value in rotation_values) or rotation_root is not None:
         if any(value is None for value in rotation_values):
             raise ValueError("incomplete_promotion_ledger_rotation_context")
         from .promotion_ledger_rotation import append_rotated_promotion_event
@@ -387,9 +387,13 @@ def append_promotion_event(
             # Accept it only when the bytes match the original digest pinned at handoff.
             rotation_root_value = config.get("rotation_root")
             configured_rotation_root = Path(rotation_root_value) if isinstance(rotation_root_value, str) else None
-            supplied_rotation_root = Path(rotation_root) if rotation_root is not None else None
+            supplied_rotation_root = Path(rotation_root) if rotation_root is not None else configured_rotation_root
             if configured_rotation_root is None or supplied_rotation_root != configured_rotation_root:
                 raise ValueError("promotion_ledger_rotation_path_mismatch")
+            # The deployment-owned config is authoritative. Preserve the
+            # wrapper behavior so stale-generation retries need not duplicate
+            # the configured rotation-root path.
+            rotation_root = configured_rotation_root
             initial_path_value = config.get("rotation_initial_ledger_path")
             initial_digest = config.get("rotation_initial_ledger_sha256")
             is_initial_alias = (
@@ -430,6 +434,11 @@ def append_promotion_event(
                         or requested_path.is_symlink() or not requested_path.is_file()
                         or requested_path.resolve(strict=True) != requested_path):
                     raise ValueError("promotion_ledger_rotation_path_mismatch")
+        if rotation_root is None:
+            rotation_root_value = config.get("rotation_root")
+            if not isinstance(rotation_root_value, str):
+                raise ValueError("promotion_ledger_rotation_path_mismatch")
+            rotation_root = Path(rotation_root_value)
         return append_rotated_promotion_event(
             rotation_config_path,
             event,

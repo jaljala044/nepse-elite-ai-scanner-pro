@@ -2,12 +2,11 @@
 """Two-source gate: every resolved exception disposition must cite at least
 two independent sources.
 
-A disposition is "resolved" when it starts with ``resolved_``. Independence
-is counted across distinct authorities: the pipe-separated archive
-repositories in ``source_repository`` plus the resolution ``authority``
-recorded in ``resolution_evidence`` (e.g. explicit user designation or a
-captured NEPSE field scope). One archive alone never resolves a conflict;
-quarantined dispositions are exempt by definition.
+A disposition is "resolved" when it starts with ``resolved_``. This gate
+counts only distinct evidence repositories in ``source_repository``.
+The resolution ``authority`` is retained as adjudication metadata and must
+never count as an independent evidence source. Quarantined dispositions are
+exempt by definition.
 """
 from __future__ import annotations
 
@@ -27,9 +26,6 @@ def _authority(record: dict) -> str:
 
 def source_authorities(record: dict) -> set[str]:
     repos = {r.strip() for r in (record.get("source_repository") or "").split("|") if r.strip()}
-    authority = _authority(record)
-    if authority:
-        repos.add(f"authority:{authority}")
     return repos
 
 

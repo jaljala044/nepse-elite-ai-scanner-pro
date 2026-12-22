@@ -1,0 +1,3 @@
+# Agent 1 original acceptance
+
+PR605 exact HEAD a2cf44aee275891e6a52087b20128bd35c4f90d3 mergeable true unmerged; seven hosted pull_request workflows SUCCESS. Reviewed residual_20_crosswalk.json: eight T01, three T02, nine T05 cases, bound to 8d821bb3 and run47750061776. Parameterized cases share enclosing method log; original failure denominator as producer specified. Successor backend run47755387637. ResourceWarning fixes committed; original INT/A01–A50/435 reconciliation, historical CodeRabbit findings, physical live acceptance, DATA006 and Agent7 independent acceptance remain. Reuse PR605 for integration; security qualification separate. Production HOLD, AI/BUY disabled, $0 additional expenditure. No merge or application code changes in central review.

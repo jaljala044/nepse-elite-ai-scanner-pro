@@ -1,0 +1,135 @@
+{
+  "schema": "agent-namespace-v2",
+  "date": "2026-12-07",
+  "owner": "v2-agent-09",
+  "independent_verifier": "v2-agent-07",
+  "agents": [
+    {
+      "id": "v2-agent-01",
+      "platform": "ChatGPT Free",
+      "alias": "ChatGPT Chat Agent 1",
+      "assignment": "A01–A50 runtime/regression",
+      "evidence": "PR #600; ed698443; 4/7 workflows; 8 failures",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-02",
+      "platform": "ChatGPT Free",
+      "alias": "ChatGPT Chat Agent 2",
+      "assignment": "B01–B50 PIT certification; retain separate C201+ governance backlog",
+      "evidence": "PR #601 f5545d7f 5/5; master-data #97 bc71c4ae",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-03",
+      "platform": "Devin",
+      "alias": "Legacy Devin Agent 3",
+      "assignment": "Floorsheet and turnover recovery",
+      "evidence": "Historical evidence; current head unverified",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-04",
+      "platform": "Devin",
+      "alias": "Legacy Devin Agent 6",
+      "assignment": "Historical manifests and market intelligence",
+      "evidence": "Historical evidence; current head unverified",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-05",
+      "platform": "Devin",
+      "alias": "Legacy Devin Agent 8",
+      "assignment": "Canonical generation and admission",
+      "evidence": "Historical evidence; current head unverified",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-06",
+      "platform": "Devin",
+      "alias": "Legacy Devin Agent 9",
+      "assignment": "Application integration and release qualification",
+      "evidence": "PR #599 6ffac5a8 7/7",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-07",
+      "platform": "Devin",
+      "alias": "Legacy Devin Agent 11",
+      "assignment": "Independent QA and acceptance",
+      "evidence": "docs/AGENT11_MASTER_REGISTER_2026-12-02.md; preserve denominator 40",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-08",
+      "platform": "Devin",
+      "alias": "New Devin agent (previous proposed Agent 13; also called Devin Agent 2 in assignment)",
+      "assignment": "D01–D50 cross-repository data gap audit",
+      "evidence": "User reports active; branch and progress unverified",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-09",
+      "platform": "ChatGPT Work Plus",
+      "alias": "ChatGPT Work Agent",
+      "assignment": "Central register and dependency coordination",
+      "evidence": "This additive register; no independent release approval",
+      "availability": "ACTIVE"
+    },
+    {
+      "id": "v2-agent-10",
+      "platform": "Freebuff",
+      "alias": "Legacy Agent 12",
+      "assignment": "Phase 7 security closure",
+      "evidence": "Reported local 07869401; publication blocked; not independently reproduced",
+      "availability": "ACTIVE"
+    }
+  ],
+  "legacy_unavailable": [
+    {
+      "id": "legacy-devin-1",
+      "scope": "Acquisition, security master and calendar",
+      "routing": "4 for calendar evidence; 8 for gap inventory; 9 for coordination; runtime owner 1/6",
+      "status": "QUEUED_NOT_DISPATCHED"
+    },
+    {
+      "id": "legacy-devin-2",
+      "scope": "Scanner scoring and valuation",
+      "routing": "1/2 for code review after current P0; 7 independent QA",
+      "status": "QUEUED_NOT_DISPATCHED"
+    },
+    {
+      "id": "legacy-devin-4",
+      "scope": "Corporate-action evidence",
+      "routing": "4 for provenance inventory; 2 for authentication; specialist recovery unassigned pending capacity",
+      "status": "QUEUED_NOT_DISPATCHED"
+    },
+    {
+      "id": "legacy-devin-5",
+      "scope": "Broker intelligence",
+      "routing": "3 for floorsheet-derived broker recovery; 4 for market intelligence; remaining implementation queued",
+      "status": "QUEUED_NOT_DISPATCHED"
+    },
+    {
+      "id": "legacy-devin-7",
+      "scope": "Historical OHLCV and duplicates",
+      "routing": "8 for inventory; 5 for canonical reconciliation; physical recovery owner to be confirmed",
+      "status": "QUEUED_NOT_DISPATCHED"
+    },
+    {
+      "id": "legacy-devin-10",
+      "scope": "Anomaly and evidence authentication",
+      "routing": "2 for PIT authentication; 10 for security; other anomaly work queued",
+      "status": "QUEUED_NOT_DISPATCHED"
+    }
+  ],
+  "limitations": [
+    "Not full task-level inventory",
+    "No live revalidation of all heads in this execution",
+    "Historical identities retained",
+    "No agent assignment delivery confirmed"
+  ],
+  "production": "HOLD",
+  "ai_buy": "DISABLED",
+  "additional_expenditure_usd": 0
+}

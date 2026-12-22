@@ -1,9 +1,41 @@
+import os
+from unittest.mock import patch
+import httpx
 import unittest
 
-from crosscheck_index_history_yonepse import compare_rows, extract_yonepse_rows
+from crosscheck_index_history_yonepse import _get, compare_rows, extract_yonepse_rows
 
 
 class YonepseIndexCrosscheckTests(unittest.TestCase):
+    def test_api_token_is_not_sent_to_raw_or_other_origins(self):
+        requests = []
+        def handler(request):
+            requests.append(request)
+            return httpx.Response(200, json={})
+        with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+            transport=httpx.MockTransport(handler), follow_redirects=True
+        ) as client:
+            for url in ("https://api.github.com/repos/owner/repo",
+                        "https://raw.githubusercontent.com/owner/repo/main/data",
+                        "https://api.github.com.example.com/repos/owner/repo",
+                        "http://api.github.com/repos/owner/repo"):
+                _get(client, url)
+        self.assertEqual(requests[0].headers["Authorization"], "Bearer test-token")
+        self.assertTrue(all("Authorization" not in r.headers for r in requests[1:]))
+
+    def test_api_redirect_and_rate_limit_fail_closed(self):
+        for status in (302, 403):
+            requests = []
+            def handler(request):
+                requests.append(request)
+                return httpx.Response(status, headers={"Location": "https://example.com/"})
+            with patch.dict(os.environ, {"GITHUB_TOKEN": "test-token"}), httpx.Client(
+                transport=httpx.MockTransport(handler), follow_redirects=True
+            ) as client:
+                with self.assertRaises(httpx.HTTPStatusError):
+                    _get(client, "https://api.github.com/repos/owner/repo")
+            self.assertEqual(len(requests), 1)
+
     def test_extracts_nepse_series_by_date_index(self):
         manifest = {"latestDate": "2026-11-03", "latestStatus": "provisional"}
         payloads = {

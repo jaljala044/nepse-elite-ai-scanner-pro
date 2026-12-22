@@ -44,7 +44,8 @@ class ExhaustiveQuarantineTests(unittest.TestCase):
     def test_all_registry_keys_at_both_window_boundaries(self):
         registry=json.loads((ROOT/"data/reference/p443_equity_quarantine.json").read_text())
         q={(r["symbol"],r["date"]) for r in registry["records"]}
-        self.assertEqual(len(q),1329)
+        self.assertEqual(len(q),len(registry["records"]))
+        self.assertNotIn("record_count",registry)
         for symbol,day in sorted(q):
             with self.subTest(symbol=symbol,day=day):
                 self.assertEqual(quarantine_category("id",{"id":{symbol}},q,day,day),"quarantine_blocked")

@@ -1,0 +1,7 @@
+legacy_owner,scope,proposed_routing,status
+"legacy-devin-1","Acquisition, security master and calendar","4 for calendar evidence; 8 for gap inventory; 9 for coordination; runtime owner 1/6","QUEUED_NOT_DISPATCHED"
+"legacy-devin-2","Scanner scoring and valuation","1/2 for code review after current P0; 7 independent QA","QUEUED_NOT_DISPATCHED"
+"legacy-devin-4","Corporate-action evidence","4 for provenance inventory; 2 for authentication; specialist recovery unassigned pending capacity","QUEUED_NOT_DISPATCHED"
+"legacy-devin-5","Broker intelligence","3 for floorsheet-derived broker recovery; 4 for market intelligence; remaining implementation queued","QUEUED_NOT_DISPATCHED"
+"legacy-devin-7","Historical OHLCV and duplicates","8 for inventory; 5 for canonical reconciliation; physical recovery owner to be confirmed","QUEUED_NOT_DISPATCHED"
+"legacy-devin-10","Anomaly and evidence authentication","2 for PIT authentication; 10 for security; other anomaly work queued","QUEUED_NOT_DISPATCHED"

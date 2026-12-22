@@ -503,10 +503,10 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 rotation_signing_key=b"different-continuation-signing-key-material-32-bytes",
             )
 
-        # A provider-valid configured basename such as rotation.json must
-        # remain discoverable after generation 1 becomes a predecessor.
+        # A provider-valid manifest basename ending in .rotation.lock must
+        # remain discoverable; the actual config-sidecar lock is outside root.
         first_manifest = Path(first["manifest_path"])
-        legacy_manifest = rotation_root / "legacy"
+        legacy_manifest = rotation_root / "manifest.saved.rotation.lock"
         first_manifest.rename(legacy_manifest)
         config = json.loads(self.config.read_text())
         config["rotation_manifest_path"] = str(legacy_manifest)
@@ -644,6 +644,50 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                 )
         self.assertEqual(self.config.read_bytes(), original_config)
         self.assertEqual(json.loads(self.config.read_text())["rotation_generation"], 1)
+    def test_rotation_rejects_symlink_config_lock_sidecar(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-symlink-lock"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        lock_path.symlink_to(self.ledger)
+        with self.assertRaises(OSError):
+            rotate_promotion_ledger(
+                self.config, rotation_root=rotation_root, writers_quiesced=True,
+                signer_id="symlink-lock",
+                signing_key=b"symlink-lock-signing-key-material-at-least-32-bytes",
+            )
+
+    def test_rotation_lock_is_stable_across_ledger_path_generations(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-stable-config-lock"
+        rotation_root.mkdir(mode=0o700)
+        rotation_root.chmod(0o700)
+        key = b"stable-config-lock-signing-key-material-at-least-32-bytes"
+        first = rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root, writers_quiesced=True,
+            signer_id="stable-config-lock", signing_key=key,
+        )
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(lock_path.is_file())
+        first_ledger_lock = rotation_root / (Path(first["checkpoint_path"]).name + ".rotation.lock")
+        self.assertFalse(first_ledger_lock.exists())
+
+        second = append_promotion_event(
+            Path(first["checkpoint_path"]), {
+                "decision_id": "stable-config-lock-second-generation",
+                "action": "revoke", "record_id": None, "accepted": False,
+            },
+            rotation_config_path=self.config, rotation_root=rotation_root,
+            rotation_signer_id="stable-config-lock", rotation_signing_key=key,
+        )
+        self.assertEqual(second["generation"], 2)
+        self.assertTrue(lock_path.is_file())
+        second_ledger_lock = rotation_root / (Path(second["checkpoint_path"]).name + ".rotation.lock")
+        self.assertFalse(second_ledger_lock.exists())
+
     def test_history_byte_budget_is_checked_before_next_generation_publication(self):
         from unittest.mock import patch
         from app.promotion_ledger_rotation import rotate_promotion_ledger
@@ -673,15 +717,11 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
         # A refused append may still leave the zero-byte flock sidecar created
         # before the budget check; it is coordination metadata, not a
         # generation payload, and is excluded from byte accounting above.
-        lock_name = Path(first["checkpoint_path"]).name + ".rotation.lock"
-        lock_path = rotation_root / lock_name
-        if lock_path.exists():
-            self.assertEqual(lock_path.stat().st_size, 0)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        self.assertTrue(lock_path.is_file())
+        self.assertEqual(lock_path.stat().st_size, 0)
         current_names = {item.name for item in rotation_root.iterdir()}
-        self.assertEqual(
-            {name for name in current_names if name != lock_name},
-            {name for name in before_names if name != lock_name},
-        )
+        self.assertEqual(current_names, before_names)
         self.assertEqual(self.config.read_bytes(), before_config)
     def test_initial_legacy_path_retry_after_committed_continuation_is_idempotent(self):
         rotation_root = self.root / "rotation-initial-path-retry"
@@ -1026,6 +1066,87 @@ class ReviewedRiskProviderConfigTests(unittest.TestCase):
                     self.assertEqual(
                         provider._config["ledger_head"], self.ledger_head,
                     )
+
+    def test_rotation_config_sidecar_aliasing_ledger_is_rejected(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+        import fcntl
+
+        rotation_root = self.root / "rotation-lock-alias"
+        rotation_root.mkdir(mode=0o700)
+        lock_path = self.config.with_name(self.config.name + ".rotation.lock")
+        os.link(self.ledger, lock_path)
+        real_flock = fcntl.flock
+        acquisitions = []
+
+        def guarded_flock(fd, operation):
+            if operation == fcntl.LOCK_EX:
+                acquisitions.append(fd)
+                self.assertEqual(len(acquisitions), 1, "would deadlock on same inode")
+            return real_flock(fd, operation)
+
+        with patch("app.promotion_ledger_rotation.fcntl.flock", side_effect=guarded_flock):
+            with self.assertRaisesRegex(ValueError, "rotation_config_lock_aliases_ledger"):
+                rotate_promotion_ledger(
+                    self.config, rotation_root=rotation_root, writers_quiesced=True,
+                    signer_id="alias", signing_key=b"x" * 32,
+                )
+
+
+
+    def test_rotation_append_derives_root_and_retries_stale_checkpoint_path(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        rotation_root = self.root / "rotation-stale-retry"
+        rotation_root.mkdir(mode=0o700)
+        key = b"provider-rotation-test-key-material-32-bytes"
+        rotate_promotion_ledger(
+            self.config, rotation_root=rotation_root,
+            signer_id="synthetic-rotation", signing_key=key,
+            writers_quiesced=True,
+        )
+        first_checkpoint = Path(json.loads(self.config.read_text())["ledger_path"])
+        event = {
+            "decision_id": "stale-checkpoint-retry",
+            "action": "reject", "record_id": None, "accepted": False,
+        }
+        result = append_promotion_event(
+            first_checkpoint, event, rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=key,
+        )
+        self.assertEqual(result["generation"], 2)
+        retry = append_promotion_event(
+            first_checkpoint, event, rotation_config_path=self.config,
+            rotation_signer_id="synthetic-rotation",
+            rotation_signing_key=key,
+        )
+        self.assertTrue(retry["idempotent"])
+        self.assertEqual(retry["generation"], 2)
+        self.assertIsNotNone(load_reviewed_risk_provider(self.config))
+
+
+
+
+    def test_rotation_config_inside_artifact_root_is_rejected_before_writes(self):
+        from app.promotion_ledger_rotation import rotate_promotion_ledger
+
+        root = self.root / "config-inside-artifact-root"
+        root.mkdir(mode=0o700)
+        root.chmod(0o700)
+        config_inside = root / "provider.json"
+        config_inside.write_bytes(self.config.read_bytes())
+        config_inside.chmod(0o600)
+        with self.assertRaisesRegex(
+            ValueError, "rotation_config_must_be_outside_rotation_root",
+        ):
+            rotate_promotion_ledger(
+                config_inside, rotation_root=root, writers_quiesced=True,
+                signer_id="inside-root",
+                signing_key=b"inside-root-signing-key-material-at-least-32-bytes",
+            )
+        self.assertEqual([item.name for item in root.iterdir()], ["provider.json"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

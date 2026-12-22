@@ -56,7 +56,7 @@ HRL_PROJECT_CONTEXT = {
     "nepse_parsed_response_path": "data/evidence/raw/nepse/conflict-ohlcv/2026-11-25-main-preserved-82b898d82b96/responses/HRL.parsed-response.json",
     "nepse_omitted_fields": ["open"],
     "finding": "483.90 is the Close field, not the Low field",
-    "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "pending", "historical_project_assertion_preserved": True},
+    "owner_decision": {"option": "A", "action": "adopt raw Low 480.00; retain 483.90 as Close", "authority": "explicit project-owner authorization in ChatGPT conversation on 2026-12-20", "independent_review": "approved", "reviewer": "yagya18124-cyber", "pull_request": 778, "reviewed_commit_sha": "edfded303f6c7f5d7d5aed772a000aa50439b344", "historical_project_assertion_preserved": True},
     "disposition": "resolved_with_owner_authorized_field_mapping",
     "canonical_promotion_allowed": False,
     "raw_source_rows_modified": False,
@@ -123,8 +123,10 @@ def validate(json_path: Path, csv_path: Path, profile: str = "historical") -> li
                 errors.append(f"record {i} has incorrect HRL Option A field mapping")
             if resolution.get("source_response_sha256")!="5ceaa80c64abeffb80dc249764fac8a39313c9f820cbc1fd8054f67e92adff8d":
                 errors.append(f"record {i} lacks pinned HRL NEPSE response hash")
-            if resolution.get("independent_review")!="pending":
-                errors.append(f"record {i} must retain pending independent review")
+            if resolution.get("independent_review")!="approved":
+                errors.append(f"record {i} must retain the submitted independent approval")
+            if resolution.get("reviewer")!="yagya18124-cyber" or resolution.get("pull_request")!=778 or resolution.get("reviewed_commit_sha")!="edfded303f6c7f5d7d5aed772a000aa50439b344":
+                errors.append(f"record {i} lacks exact-head HRL independent approval provenance")
             if resolution.get("canonical_promotion_allowed") is not False:
                 errors.append(f"record {i} incorrectly permits canonical promotion")
             if resolution.get("raw_source_rows_modified") is not False:

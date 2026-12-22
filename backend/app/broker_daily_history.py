@@ -119,7 +119,10 @@ class BrokerDailyHistoryStore:
             con.close()
 
     def _connect(self):
-        return duckdb.connect(self.database_path)
+        con = duckdb.connect(self.database_path)
+        # Normalize TIMESTAMPTZ reads/writes regardless of host timezone.
+        con.execute("SET TimeZone = 'UTC'")
+        return con
 
     def append_validated_daily_batch(
         self, report: IngestionReport, *, coverage_manifest: dict,

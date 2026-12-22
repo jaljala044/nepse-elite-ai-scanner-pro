@@ -7,6 +7,9 @@ const root = __dirname;
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const build = fs.readFileSync(path.join(root, "build.mjs"), "utf8");
+const chart = fs.readFileSync(path.join(root, "chart.js"), "utf8");
+const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
+const tabsSource = fs.readFileSync(path.join(root, "stock-detail-tabs.js"), "utf8");
 
 for (const id of [
   "api-status",
@@ -51,15 +54,27 @@ for (const id of ["broker-layout-name", "broker-layout-save", "broker-layout-lis
   assert.ok(html.includes('id="' + id + '"'), "broker research layout control is missing #" + id);
 }
 assert.ok(build.includes('"broker-layouts.js"'), "production build must include broker layouts");
+for (const id of ["chart-zoom-in", "chart-zoom-out", "chart-zoom-reset", "chart-zoom-status"]) {
+  assert.ok(html.includes('id="' + id + '"'), "chart navigation control is missing #" + id);
+}
+assert.ok(chart.includes("function zoomBy") && chart.includes("function resetZoom"), "chart zoom actions must be implemented");
+assert.equal(html.split('src="stock-detail-tabs.js"').length - 1, 1, "Selected-stock tabs must be loaded exactly once");
+for (const label of ["Overview", "Chart", "Fundamental", "Technical", "AI Analysis", "Broker", "News"]) {
+  assert.ok(html.includes(">" + label + "</button>"), "selected-stock tab is missing " + label);
+}
+assert.ok(shellSource.includes("function selectSymbol"), "shared symbol selection must have one validated entry point");
+assert.ok(shellSource.includes("!symbols.has(symbol)"), "shared selection must reject symbols outside the validated candidate universe");
+assert.ok(shellSource.includes('new CustomEvent("nepse:symbol-open"'), "shared selection must notify selected-stock views");
+assert.ok(shellSource.includes('for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol"])'), "manual company-news symbol edits must use the validated shared-selection path");
+assert.ok(tabsSource.includes("ArrowRight") && tabsSource.includes("ArrowLeft") && tabsSource.includes("Home") && tabsSource.includes("End"), "tabs must support keyboard navigation");
+assert.ok(tabsSource.includes("UNKNOWN — no verified, point-in-time issuer financial-report feed"), "fundamentals must fail closed without verified report evidence");
 
-const shellSource = fs.readFileSync(path.join(root, "phase1-shell.js"), "utf8");
-assert.match(shellSource, /for \(const target of \[chartInput, brokerInput, scanInput\]\)/,
-  "dashboard symbol handoff must update every dependent panel");
-assert.match(shellSource, /target\.dispatchEvent\(new Event\("input", \{bubbles:true\}\)\)/,
-  "dashboard symbol handoff must use input invalidation paths");
-assert.ok(shellSource.indexOf('target.dispatchEvent(new Event("input"') <
-  shellSource.indexOf('const load = document.getElementById("chart-load")'),
-  "dependent panels must invalidate before chart history loads");
+assert.ok(shellSource.includes('for (const id of ["chart-symbol", "broker-symbol", "broker-context-symbol", "news-symbol", "scan-symbols"])'),
+  "validated symbol handoff must update every dependent research panel");
+assert.ok(shellSource.includes('field.dispatchEvent(new Event("input", {bubbles:true}))'),
+  "symbol handoff must invalidate dependent panel output before loading history");
+assert.ok(shellSource.indexOf("selectSymbol(symbol)") < shellSource.indexOf('const load = document.getElementById("chart-load")'),
+  "symbol membership must be checked before chart history loads");
 
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 assert.equal(
@@ -81,6 +96,7 @@ async function exerciseSearch(payload, expected, expectedMessage) {
   const document = {
     querySelector(s){return s==="header"?{append(){}}:{querySelectorAll(){return [];}};},
     body:{classList:{add(){}}},
+    getElementById(){return null;},
     createElement(tag){return tag==="form"?form:{};},
     createDocumentFragment(){return {children:[],append(o){this.children.push(o);}};}
   };

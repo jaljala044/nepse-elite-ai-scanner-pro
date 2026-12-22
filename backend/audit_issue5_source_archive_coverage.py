@@ -11,6 +11,7 @@ import hashlib
 import json
 from datetime import date
 from pathlib import Path
+from app.historical_scope import ARCHIVE_START
 
 REPOSITORIES = (
     "jaljala044/nepse-smc-data",
@@ -56,7 +57,10 @@ def build_report(audit_json: Path, calendar_csv: Path, universe_csv: Path, *,
         if row["status"] not in allowed_statuses:
             raise ValueError(f"unsupported calendar status at line {line}: {row['status']!r}")
         calendar[row["date"]] = row["status"]
-    expected_sessions = sorted(day for day, status in calendar.items() if status in OPEN_STATUSES)
+    archive_start = ARCHIVE_START.isoformat()
+    archive_open_sessions = sorted(day for day, status in calendar.items() if status in OPEN_STATUSES)
+    expected_sessions = [day for day in archive_open_sessions if day >= archive_start]
+    legacy_sessions = [day for day in archive_open_sessions if day < archive_start]
 
     active_equity_rows = []
     for line, row in enumerate(universe_rows, start=2):
@@ -85,6 +89,8 @@ def build_report(audit_json: Path, calendar_csv: Path, universe_csv: Path, *,
         )
 
     gaps = []
+    legacy_gap_keys = set()
+    legacy_gap_rows = Counter()
     repository_summaries = {}
     for repository in REPOSITORIES:
         source = audit.get("repositories", {}).get(repository)
@@ -185,6 +191,10 @@ def build_report(audit_json: Path, calendar_csv: Path, universe_csv: Path, *,
                 raise ValueError(f"observed dates outside file range: {repository}/{symbol}: {outside_range[:3]}")
             expected = [day for day in expected_sessions if first <= day <= last]
             missing = [day for day in expected if day not in observed]
+            for day in legacy_sessions:
+                if first <= day <= last and day not in observed:
+                    legacy_gap_keys.add((symbol, day))
+                    legacy_gap_rows[repository] += 1
             for day in missing:
                 gaps.append({
                     "repository": repository, "symbol": symbol, "trade_date": day,
@@ -234,12 +244,20 @@ def build_report(audit_json: Path, calendar_csv: Path, universe_csv: Path, *,
     }
 
     report = {
-        "audit_scope": "full_archive_date_gap_inventory_not_missing_trade_adjudication",
+        "audit_scope": "retained_archive_date_gap_inventory_not_missing_trade_adjudication",
+        "required_scope_start": archive_start,
         "audit_json_sha256": _sha256(audit_json),
         "calendar_csv_sha256": _sha256(calendar_csv),
         "universe_csv_sha256": _sha256(universe_csv),
         "calendar_row_count": len(calendar),
         "project_open_session_count": len(expected_sessions),
+        "legacy_audit_scope": {
+            "end_exclusive": archive_start,
+            "project_open_session_count": len(legacy_sessions),
+            "unclassified_gap_count": sum(legacy_gap_rows.values()),
+            "unclassified_gap_count_by_repository": dict(sorted(legacy_gap_rows.items())),
+            "unique_symbol_date_gap_keys": len(legacy_gap_keys),
+        },
         "active_equity_count": len(active_equities),
         "repository_summaries": repository_summaries,
         "unclassified_gap_count": len(gaps),

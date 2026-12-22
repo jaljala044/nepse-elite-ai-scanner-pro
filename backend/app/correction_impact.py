@@ -46,6 +46,7 @@ _VALUE_BINDING_OK = {"PRIMARY_VALUE_MATCH"}
 _REPLACEMENT_VERIFIED_OK = {"VERIFIED_BYTES"}
 EXCLUDED_GEOMETRY_BLOCKER = \
     "agent10_excluded_invalid_geometry_experiment"
+EXCLUDED_KEYS_UNVERIFIED = "excluded_keys_unverified"
 # Canonical Agent-10 excluded-21 artifact digest
 # (agent10_l5_excluded_21_keys_2026-12-03.json @3fad0e9c,
 # sha256 published in AGENT10_FREEZE_HANDOFF_2026-12-03.md)

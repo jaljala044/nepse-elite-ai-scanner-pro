@@ -129,12 +129,15 @@ def _component_breadth(con) -> dict[str, Any]:
     if not row:
         return _unavail("market_indices_empty")
     date_, adv, dec, unch, turnover, secs = row
-    total = (adv or 0) + (dec or 0) + (unch or 0)
+    if any(value is None for value in (adv, dec, unch)):
+        return _unavail("breadth_counts_missing")
+    total = adv + dec + unch
     ad_ratio = (adv / dec) if dec else None
     return _ok({
         "session": str(date_),
         "advancers": adv, "decliners": dec, "unchanged": unch,
-        "advance_decline_ratio": round(ad_ratio, 3) if ad_ratio else None,
+        "advance_decline_ratio": (round(ad_ratio, 3)
+                                  if ad_ratio is not None else None),
         "advance_pct": round(100.0 * adv / total, 1) if total else None,
         "traded_securities": secs,
     }, 1.0 if total else 0.0)

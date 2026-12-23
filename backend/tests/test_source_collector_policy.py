@@ -92,6 +92,39 @@ class SourceCollectorPolicyTests(unittest.TestCase):
         self.assertEqual(result[0]["status"], "BLOCKED_DEPENDENCY")
         self.assertEqual(client.urls, [])
 
+    def test_missing_endpoint_is_blocked_access_after_rights(self):
+        client = RecordingClient()
+        with TemporaryDirectory() as tmp:
+            manifest = self._manifest(tmp, "sharehub")
+            with patch.dict(os.environ, {"NEPSE_PROVIDER_RIGHTS_MANIFEST": manifest}, clear=True):
+                result = collect_configured_provider(client, "sharehub", "chart",
+                                                     equities=[{"symbol": "AAA", "security_id": "1"}])
+        self.assertEqual(result[0]["status"], "BLOCKED_ACCESS")
+        self.assertEqual(client.urls, [])
+
+    def test_per_equity_chart_template_requires_complete_equity_universe(self):
+        client = RecordingClient()
+        with TemporaryDirectory() as tmp:
+            manifest = self._manifest(tmp, "chukul")
+            with patch.dict(os.environ, {"NEPSE_PROVIDER_RIGHTS_MANIFEST": manifest,
+                    "CHUKUL_CHART_URL_TEMPLATE": "https://provider.example/chart/{symbol}?from={from}&to={to}"}, clear=True):
+                result = collect_configured_provider(client, "chukul", "chart", equities=None)
+        self.assertEqual(result[0]["status"], "BLOCKED_DEPENDENCY")
+        self.assertIn("equity_universe", result[0]["error"])
+        self.assertEqual(client.urls, [])
+
+    def test_unsupported_template_placeholder_fails_closed_after_rights(self):
+        client = RecordingClient()
+        with TemporaryDirectory() as tmp:
+            manifest = self._manifest(tmp, "nepsealpha")
+            with patch.dict(os.environ, {"NEPSE_PROVIDER_RIGHTS_MANIFEST": manifest,
+                    "NEPSEALPHA_CHART_URL_TEMPLATE": "https://provider.example/chart/{symbol}?token={unknown}"}, clear=True):
+                result = collect_configured_provider(client, "nepsealpha", "chart",
+                                                     equities=[{"symbol": "AAA", "security_id": "1"}])
+        self.assertEqual(result[0]["status"], "BLOCKED_ACCESS")
+        self.assertIn("unsupported_url_template_placeholder", result[0]["error"])
+        self.assertEqual(client.urls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -156,7 +156,7 @@ def capture_security_directory(client: httpx.Client, *, output_dir: str | Path) 
         raise ValueError(f"nepse_directory_http_status_not_200:{response.status_code}")
     if response.url.host != OFFICIAL_HOST or response.url.scheme != "https" or response.url.path != "/api/nots/security":
         raise ValueError("nepse_directory_response_origin_changed")
-    if response.url.query != "nonDelisted=true":
+    if response.url.query != b"nonDelisted=true":
         raise ValueError("nepse_directory_query_changed")
     if response.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
         raise ValueError("nepse_directory_content_type_not_json")

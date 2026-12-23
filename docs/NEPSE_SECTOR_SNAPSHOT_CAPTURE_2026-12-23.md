@@ -46,9 +46,28 @@ The collector:
 - keeps missing sector fields UNKNOWN and rejects identity/type mismatches;
 - writes a coverage summary with missing/failed rows and symbol mismatches.
 
+## Official notices archive lead
+
+The public NEPSE notices page is `https://www.nepalstock.com.np/notices`.
+Its browser network traffic exposed the first-party notices route
+`GET /api/nots/news/notice/all?page=null`, with notice metadata including
+`noticeHeading`, `noticeBody`, `noticeExpiryDate`, `noticeFilePath`, and
+`noticeTypeId.noticeType`. The current first-page response contained recent
+notices only. A direct paginated request without the browser session returned
+HTTP 401 in this research pass.
+
+Do not mint, copy, store or replay the temporary browser access token. For a
+historical notice, use the existing
+`backend/capture_official_har.py` operator-supplied HAR importer after
+removing authentication material from the local HAR and selecting only the
+specific public notice response. The importer preserves the response body and
+HAR hash but explicitly records TLS and hostname verification as
+`not_attested_by_har`; this is not enough for official membership admission.
+No 2021 sector circular was recovered in this pass.
+
 ## Evidence boundary
 
-The observed API response provides the **current** `sectorMaster` label. It
+The observed security-detail API response provides the **current** `sectorMaster` label. Direct unauthenticated requests may return HTTP 401; the collector does not attempt token challenges, login, or access-control workarounds. It
 does not expose a sector effective-from date, effective-to date, historical
 reclassification event history, or a stable-ID lifecycle crosswalk. Therefore
 the collector sets `effective_from=null`, `effective_to=null`, and

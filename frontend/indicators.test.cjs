@@ -15,7 +15,7 @@ const rows=[{date:"2025-01-01",open:10,high:12,low:9,close:11,volume:100},{date:
 assert.deepEqual(I.atr(rows,2),[null,4,3.5]);
 assert.deepEqual(I.obv(rows),[0,200,-100]);
 assert.deepEqual(I.rvol(rows,2),[null,null,2]);
-assert.deepEqual(I.barVwap(rows),[10, (10*100+ (43/3)*200)/300, (10*100+(43/3)*200+(14*300))/600]);
+assert.deepEqual(I.barVwap(rows),[(12+9+11)/3,(((12+9+11)/3)*100+((16+14+15)/3)*200)/300,(((12+9+11)/3)*100+((16+14+15)/3)*200+((16+13+14)/3)*300)/600]);
 assert.deepEqual(I.barVwap(rows.map(r=>({...r,volume:0}))),[null,null,null]);
 const a=Array.from({length:100},(_,i)=>i+1);
 for(const n of [9,55])assert.deepEqual(I.ema(a,n).slice(0,80),I.ema(a.slice(0,80),n));

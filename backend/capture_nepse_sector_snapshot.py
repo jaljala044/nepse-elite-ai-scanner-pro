@@ -316,7 +316,11 @@ def main() -> int:
                 result["directory_active_status"] = official["active_status"]
                 results.append(result)
             except (httpx.HTTPError, ValueError, RuntimeError) as exc:
-                failures.append({"security_id": item["security_id"], "symbol": item["symbol"], "reason": str(exc)})
+                reason = str(exc)
+                failures.append({"security_id": item["security_id"], "symbol": item["symbol"], "reason": reason})
+                # Do not issue 280 more requests after the source rejects access.
+                if "http_status_not_200:401" in reason or "http_status_not_200:403" in reason:
+                    break
     summary = {
         "source_id": "nepse-public-security-detail",
         "captured_at_utc": _utc_now(),

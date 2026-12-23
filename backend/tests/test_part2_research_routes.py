@@ -35,6 +35,41 @@ class Part2ResearchRouteTests(unittest.TestCase):
             self.assertEqual(response.status_code, 422)
             self.assertIn("no-store", response.headers["Cache-Control"])
 
+    def test_broker_dashboard_uses_server_evidence_and_rejects_caller_artifacts(self):
+        url = "/v1/research/broker-dashboard"
+        body = {
+            "as_of_date": "2026-12-22",
+            "as_of_timestamp": "2026-12-22T16:00:00+05:45",
+        }
+        with patch.dict(os.environ, {
+            "NEPSE_BROKER_RESEARCH_TOKEN": "broker-secret",
+            "NEPSE_BROKER_LEDGER_PATH": "",
+        }, clear=False), TestClient(app) as client:
+            headers = {"Authorization": "Bearer broker-secret"}
+            response = client.post(url, json=body, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            self.assertEqual(payload["status"], "insufficient_evidence")
+            self.assertFalse(payload["signals_enabled"])
+            self.assertEqual(payload["action"], "NO_TRADE")
+            self.assertEqual(payload["price_volume_context"]["status"], "unavailable")
+            self.assertEqual(payload["sector_context"]["status"], "unavailable")
+            self.assertEqual(set(payload["sector_rotation"]), {"daily", "weekly", "monthly", "yearly"})
+            self.assertIn("no-store", response.headers["Cache-Control"])
+
+            forged = dict(body, rolling_profiles={"profiles": []},
+                          source_manifest={"status": "verified", "coverage": 1.0})
+            rejected = client.post(url, json=forged, headers=headers)
+            self.assertEqual(rejected.status_code, 422)
+
+    def test_broker_dashboard_requires_broker_research_authentication(self):
+        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": "broker-secret"}, clear=False), TestClient(app) as client:
+            response = client.post("/v1/research/broker-dashboard", json={
+                "as_of_date": "2026-12-22",
+                "as_of_timestamp": "2026-12-22T16:00:00+05:45",
+            })
+            self.assertEqual(response.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

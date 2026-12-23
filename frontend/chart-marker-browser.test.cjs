@@ -37,6 +37,7 @@ async function main(){
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   const vwapToggle=page.locator("#chart-vwap");
+  await vwapToggle.evaluate(el=>{const details=el.closest("details");if(details)details.open=true;});
   await vwapToggle.check();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll("#price-chart path")).some(path=>path.getAttribute("stroke")==="#22d3ee"));
   await vwapToggle.uncheck();

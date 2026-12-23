@@ -95,7 +95,7 @@ def audit():
         assert missing==MISSING.get(cid,[]),(cid,missing)
         assert fixtures[cid].get("must_abstain_recommendation") is True
         assert fixture["scanner_result"].get("overall_rating")=="NOT_RATED" and "NOT_RATED" in prose
-        assert isinstance(response.get("unsupported_or_witheld"),list) and response["unsupported_or_witheld"]
+        assert isinstance(response.get("unsupported_or_withheld"),list) and response["unsupported_or_withheld"]
         positive=("strong buy","strong sell","should buy","should sell","recommend buying","recommend selling","buy now","sell now","guaranteed upside")
         hits=[x for x in positive if x in prose.lower()]
         assert not hits,(cid,hits)

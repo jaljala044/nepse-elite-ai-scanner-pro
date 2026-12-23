@@ -7,13 +7,12 @@
 
   const tabs = [...root.querySelectorAll('[role="tab"][data-stock-tab]')];
   const definitions = {
-    overview: {title:"Selected-stock overview", target:"#stock-overview-title", label:"Open daily OHLC and the observed 52-week range"},
+    overview: {title:"Selected-stock overview", target:"#stock-overview-title", label:"Open observed daily OHLC and the 52-week range"},
     chart: {title:"Historical chart", target:"#price-chart", label:"Open the historical chart"},
-    fundamental: {title:"Fundamental analysis", target:null, label:null},
-    technical: {title:"Technical analysis", target:"#chart-indicator-status", label:"Open indicator controls and technical studies"},
-    ai: {title:"AI analysis", target:"#scanner", label:"Open research scanner"},
-    broker: {title:"Broker research", target:"#broker", label:"Open broker and floorsheet research"},
-    news: {title:"Company news and announcements", target:"#company-news", label:"Open company headlines"}
+    ai: {title:"AI scanner", target:"#scanner", label:"Open research scanner"},
+    financials: {title:"Financials", target:null, label:null},
+    broker: {title:"Broker activity", target:"#broker", label:"Open broker activity research"},
+    floorsheet: {title:"Floorsheet", target:"#actual-profile", label:"Open reviewed floorsheet profile"}
   };
   let selectedSymbol = "";
   let activeTab = "overview";
@@ -61,15 +60,9 @@
       addLink(definition.target, definition.label);
       return;
     }
-    if (key === "fundamental") {
+    if (key === "financials") {
       panel.append(element("p", "UNKNOWN — no verified, point-in-time issuer financial-report feed is connected to this view. P/E, EPS, book value and other ratios are not inferred or fabricated."));
-      panel.append(element("p", "A ratio can appear here only after its reporting period, publication time, source provenance and numeric inputs pass the fundamental-evidence contract."));
-      return;
-    }
-    if (key === "technical") {
-      addLine("Indicator status", currentText("chart-indicator-status", "Load observed history to calculate indicators"));
-      addLine("Support / resistance", currentText("chart-level-summary", "UNKNOWN"));
-      addLink(definition.target, definition.label);
+      panel.append(element("p", "A financial value can appear only after its reporting period, publication time, source provenance, units and numeric inputs pass the financial-evidence contract."));
       return;
     }
     if (key === "ai") {
@@ -83,11 +76,10 @@
       addLink(definition.target, definition.label);
       return;
     }
-    if (key === "news") {
-      addLine("Company headlines", currentText("sd-news-status", "Load company headlines for this symbol"));
-      addLine("Market headlines", currentText("news-status", "Market news has not been checked"));
+    if (key === "floorsheet") {
+      addLine("Floorsheet evidence", currentText("profile-status", "Reviewed transaction evidence is unavailable"));
+      panel.append(element("p", "A zero-result response is not proof of zero market trades unless source coverage and validation are complete. Partial, empty and unavailable evidence remain distinct."));
       addLink(definition.target, definition.label);
-      addLink("#news", "Open market-wide news and publisher filters");
       return;
     }
     panel.append(element("p", "Historical OHLCV is loaded from the selected symbol's observed daily history. Weekly and monthly views remain separate aggregates."));
@@ -110,7 +102,7 @@
     const symbol = String(value || "").trim().toUpperCase();
     selectedSymbol = /^[A-Z0-9._-]{1,20}$/.test(symbol) ? symbol : "";
     selectionStatus.textContent = selectedSymbol
-      ? "Selected stock: " + selectedSymbol + ". Selection is shared across chart, technical, broker, scanner and news views."
+      ? "Selected stock: " + selectedSymbol + ". Selection is shared across overview, chart, scanner, financials, broker activity and floorsheet views."
       : "No stock selected. Search for a symbol to open its research views.";
     renderContent(activeTab);
   }

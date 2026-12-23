@@ -44,7 +44,8 @@ class Part2ResearchRouteTests(unittest.TestCase):
         with patch.dict(os.environ, {
             "NEPSE_BROKER_RESEARCH_TOKEN": "broker-secret",
             "NEPSE_BROKER_LEDGER_PATH": "",
-        }, clear=False), TestClient(app) as client:
+        }, clear=False), patch("app.broker_research_security.LIMIT", 10000), \
+             patch("app.broker_research_security.GLOBAL_LIMIT", 10000), TestClient(app) as client:
             headers = {"Authorization": "Bearer broker-secret"}
             response = client.post(url, json=body, headers=headers)
             self.assertEqual(response.status_code, 200)

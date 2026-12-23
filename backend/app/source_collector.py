@@ -19,6 +19,44 @@ ROOT = Path(__file__).resolve().parents[2] / "data" / "raw"
 TIMEOUT = httpx.Timeout(25.0, connect=10.0)
 HEADERS = {"User-Agent": "NEPSE-ELITE-AI-SCANNER/0.2 (read-only research collector)"}
 
+RIGHTS_MANIFEST_ENV = "NEPSE_PROVIDER_RIGHTS_MANIFEST"
+RIGHTS_MANIFEST_SCHEMA = "nepse_provider_rights.v1"
+
+def _provider_rights_gate(provider: str) -> dict[str, Any] | None:
+    """Require written-rights evidence before provider HTTP requests or raw writes."""
+    manifest_path = os.getenv(RIGHTS_MANIFEST_ENV, "").strip()
+    blocked = {"status": "BLOCKED_RIGHTS", "reason": "provider_permission_artifact_missing_or_incomplete",
+               "required": [f"{RIGHTS_MANIFEST_ENV}=path/to/provider-rights.json",
+                            "schema=nepse_provider_rights.v1", "provider.status=approved",
+                            "provider.automated_access=true", "provider.raw_retention=true",
+                            "provider.processing=true", "provider.evidence_id and HTTPS provider.evidence_uri"]}
+    if not manifest_path: return blocked
+    try: manifest = json.loads(Path(manifest_path).expanduser().read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {**blocked, "reason": "provider_permission_artifact_unreadable_or_invalid"}
+    if not isinstance(manifest, dict) or manifest.get("schema") != RIGHTS_MANIFEST_SCHEMA:
+        return {**blocked, "reason": "provider_permission_artifact_schema_invalid"}
+    providers = manifest.get("providers")
+    if not isinstance(providers, dict): return {**blocked, "reason": "provider_permission_artifact_providers_invalid"}
+    key = re.sub(r"[^a-z0-9]+", "_", provider.strip().casefold()).strip("_")
+    grant = providers.get(key)
+    if not isinstance(grant, dict): return {**blocked, "reason": "provider_permission_grant_missing", "provider": key}
+    uri = grant.get("evidence_uri")
+    valid = (grant.get("status") == "approved" and grant.get("automated_access") is True
+             and grant.get("raw_retention") is True and grant.get("processing") is True
+             and isinstance(grant.get("evidence_id"), str) and bool(grant["evidence_id"].strip())
+             and isinstance(uri, str) and uri.startswith("https://") and bool(uri[8:].strip()))
+    if not valid: return {**blocked, "reason": "provider_permission_grant_incomplete", "provider": key}
+    return None
+
+def _provider_rights_evidence(provider: str) -> dict[str, str]:
+    path = Path(os.environ[RIGHTS_MANIFEST_ENV].strip()).expanduser()
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    key = re.sub(r"[^a-z0-9]+", "_", provider.strip().casefold()).strip("_")
+    grant = manifest["providers"][key]
+    return {"rights_evidence_id": grant["evidence_id"].strip(), "rights_evidence_uri": grant["evidence_uri"].strip(),
+            "rights_manifest_schema": RIGHTS_MANIFEST_SCHEMA}
+
 SOURCES: dict[str, list[str]] = {
     "sharesansar_archive": [
         "https://omitnomis.github.io/ShareSansarScraper/api/meta.json",
@@ -59,6 +97,11 @@ def collect_public_archives(client: httpx.Client, selected: set[str]) -> list[di
     for source, urls in SOURCES.items():
         if source not in selected:
             continue
+        rights_block = _provider_rights_gate("sharesansar") if source == "sharesansar_archive" else None
+        if rights_block:
+            records.extend({"source": source, "label": url.rsplit("/", 1)[-1],
+                            "url": url, **rights_block} for url in urls)
+            continue
         for url in urls:
             label = url.rsplit("/", 1)[-1]
             try:
@@ -69,8 +112,7 @@ def collect_public_archives(client: httpx.Client, selected: set[str]) -> list[di
                 record = _save(source, label, response.content, url,
                                response.headers.get("content-type", ""))
                 if source == "sharesansar_archive":
-                    record.update(rights_state="unknown", rights_review_required=True,
-                                  redistribution_allowed=False, canonical_training_allowed=False)
+                    record.update(_provider_rights_evidence("sharesansar"))
                 records.append(record)
             except Exception as exc:
                 records.append({"source": source, "label": label, "url": url,
@@ -88,6 +130,11 @@ def collect_user_github_repos(client: httpx.Client, selected: set[str]) -> list[
     for label, repo in GITHUB_REPOS.items():
         if label not in selected:
             continue
+        if label == "samirwagle_archive":
+            rights_block = _provider_rights_gate(label)
+            if rights_block:
+                records.append({"source": label, **rights_block})
+                continue
         tree_url = f"{GITHUB_API}/repos/{repo}/git/trees/main?recursive=1"
         try:
             revision_response = client.get(f"{GITHUB_API}/repos/{repo}/commits/main", headers={"Accept": "application/vnd.github+json"})
@@ -155,6 +202,8 @@ def collect_user_github_repos(client: httpx.Client, selected: set[str]) -> list[
                     record.update(repository=repo, commit_sha=revision, source_file=path,
                                   source_file_sha256=record["sha256"], git_blob_sha=blob,
                                   canonical_training_allowed=False, eligibility_review_required=True)
+                    if label == "samirwagle_archive":
+                        record.update(_provider_rights_evidence(label))
                     records.append(record)
                 except Exception as exc:
                     records.append({"source": label, "label": path, "url": raw_url,
@@ -177,6 +226,9 @@ def collect_configured_provider(
     """
     if data_type not in {"floorsheet", "chart"}:
         raise ValueError("data_type must be floorsheet or chart")
+    rights_block = _provider_rights_gate(name)
+    if rights_block:
+        return [{"source": name, "data_type": data_type, **rights_block}]
     prefix = re.sub(r"[^A-Z0-9]", "_", name.upper())
     template = os.getenv(f"{prefix}_{data_type.upper()}_URL_TEMPLATE", "").strip()
     bulk_url = os.getenv(f"{prefix}_{data_type.upper()}_DATA_URL", "").strip()
@@ -240,9 +292,7 @@ def collect_configured_provider(
                 raise ValueError("response exceeded 250 MiB safety limit")
             saved = _save(name, f"{data_type}_{label}", response.content, url,
                           response.headers.get("content-type", ""))
-            if name.strip().casefold() == "sharesansar":
-                saved.update(rights_state="unknown", rights_review_required=True,
-                             redistribution_allowed=False, canonical_training_allowed=False)
+            saved.update(_provider_rights_evidence(name))
             records.append({**saved, "data_type": data_type,
                             "equity_symbol": label if data_type == "chart" or "symbol" in values else None,
                             "session_date": label if data_type == "floorsheet" and "date" in values else None,
@@ -260,6 +310,9 @@ def collect_sharesansar_public_chart_archive(
     client: httpx.Client, equities: list[dict] | None,
 ) -> list[dict[str, Any]]:
     """Capture the documented public ShareSansar-derived per-symbol chart archive."""
+    rights_block = _provider_rights_gate("sharesansar")
+    if rights_block:
+        return [{"source": "sharesansar", "data_type": "chart", **rights_block}]
     if not equities:
         return [{"source": "sharesansar", "data_type": "chart",
                  "status": "BLOCKED_DEPENDENCY",
@@ -276,8 +329,7 @@ def collect_sharesansar_public_chart_archive(
                 raise ValueError("response exceeded 250 MiB safety limit")
             saved = _save("sharesansar", f"chart_history_{symbol}", response.content, url,
                           response.headers.get("content-type", ""))
-            saved.update(rights_state="unknown", rights_review_required=True,
-                         redistribution_allowed=False, canonical_training_allowed=False)
+            saved.update(_provider_rights_evidence("sharesansar"))
             records.append({**saved, "data_type": "chart", "equity_symbol": symbol,
                             "security_id": str(equity["security_id"]),
                             "status": "PARTIAL_EVIDENCED",

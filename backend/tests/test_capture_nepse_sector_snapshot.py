@@ -4,11 +4,14 @@ import csv
 import json
 import tempfile
 import unittest
+
+import httpx
 from pathlib import Path
 
 from capture_nepse_sector_snapshot import (
     _persist_immutable,
     _strict_json,
+    capture_security,
     load_equity_ids,
     parse_security_directory,
     parse_security_sector,
@@ -53,6 +56,16 @@ class NepseSectorSnapshotTests(unittest.TestCase):
             _strict_json(b'{"security":{"id":1,"id":2}}')
         with self.assertRaisesRegex(ValueError, "non_finite_json_number"):
             _strict_json(b'{"value":NaN}')
+
+    def test_unauthenticated_401_is_rejected_without_token_workaround(self):
+        class UnauthorizedClient:
+            def get(self, url, headers):
+                request = httpx.Request("GET", url, headers=headers)
+                return httpx.Response(401, request=request)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ValueError, "http_status_not_200:401"):
+                capture_security(UnauthorizedClient(), "9242", output_dir=directory)
 
     def test_official_directory_rejects_duplicate_ids_and_symbols(self):
         directory = parse_security_directory([

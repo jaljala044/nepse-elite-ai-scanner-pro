@@ -51,7 +51,7 @@ tabs[2].fire("click");
 assert.match(panelText(),/recommendations are disabled/);
 tabs[4].fire("click");
 assert.equal(panel.dataset.activeView,"broker");
-assert.match(panelText(),/Partial source coverage/);
+assert.match(panelText(),/Reviewed broker evidence is unavailable/);
 tabs[5].fire("click");
 assert.equal(panel.dataset.activeView,"floorsheet");
 assert.match(panelText(),/not proof of zero market trades/);

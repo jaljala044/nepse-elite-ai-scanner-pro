@@ -23,6 +23,6 @@ jobs:
       - name: Run manual claim review regression tests
         run: python3 -m unittest discover -s eval -p 'test_issue632_manual_claim_review.py' -v
       - name: Report manual claim review without modifying transcripts
-        run: python3 eval/verify_issue632_manual_claim_review.py
+        run: python3 eval/issue632_manual_claim_review.py
       - name: Report transcript evidence without modifying transcripts
         run: python3 eval/audit_issue632_transcripts.py

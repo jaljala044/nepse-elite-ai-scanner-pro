@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const source = fs.readFileSync(path.join(__dirname, "stock-detail-tabs.js"), "utf8");
-const keys = ["overview", "chart", "fundamental", "technical", "ai", "broker", "news"];
+const keys = ["overview", "chart", "ai", "financials", "broker", "floorsheet"];
 function node(tag) {
   const listeners = {};
   return {
@@ -27,6 +27,8 @@ const document={
     if(id==="stock-detail-tabs")return root;
     if(id==="stock-detail-tab-panel")return panel;
     if(id==="stock-detail-selection-status")return status;
+    if(id==="stock-overview-date")return {textContent:"2026-12-22"};
+    if(id==="profile-status")return {textContent:"Partial source coverage"};
     return null;
   },
   createElement:node,
@@ -34,29 +36,33 @@ const document={
 };
 vm.runInNewContext(source,{document});
 function panelText(){const read=node=>String(node.textContent||"")+" "+(node.children||[]).map(read).join(" ");return panel.children.map(read).join(" ");}
+assert.equal(tabs.length,6);
 assert.equal(tabs[0].attributes["aria-selected"],"true");
 assert.equal(panel.dataset.activeView,"overview");
 documentListeners["nepse:symbol-open"][0]({detail:{symbol:"NABIL"}});
 assert.match(status.textContent,/NABIL/);
 assert.match(panelText(),/NABIL/);
-tabs[2].fire("click");
-assert.equal(panel.dataset.activeView,"fundamental");
-assert.equal(tabs[2].attributes["aria-selected"],"true");
+tabs[3].fire("click");
+assert.equal(panel.dataset.activeView,"financials");
+assert.equal(tabs[3].attributes["aria-selected"],"true");
 assert.match(panelText(),/UNKNOWN/);
 assert.match(panelText(),/financial-report feed/);
-tabs[4].fire("click");
+tabs[2].fire("click");
 assert.match(panelText(),/recommendations are disabled/);
-tabs[6].fire("click");
-assert.equal(panel.dataset.activeView,"news");
-assert.match(panelText(),/company headlines/i);
-assert.match(panelText(),/market headlines/i);
+tabs[4].fire("click");
+assert.equal(panel.dataset.activeView,"broker");
+assert.match(panelText(),/Partial source coverage/);
+tabs[5].fire("click");
+assert.equal(panel.dataset.activeView,"floorsheet");
+assert.match(panelText(),/not proof of zero market trades/);
+assert.match(panelText(),/Partial source coverage/);
 let prevented=false;
 tabs[0].fire("keydown",{key:"ArrowRight",preventDefault(){prevented=true;}});
 assert.equal(prevented,true);
 assert.equal(panel.dataset.activeView,"chart");
 assert.equal(tabs[1].focused,true);
 tabs[1].fire("keydown",{key:"End",preventDefault(){}});
-assert.equal(panel.dataset.activeView,"news");
+assert.equal(panel.dataset.activeView,"floorsheet");
 documentListeners["nepse:symbol-open"][0]({detail:{symbol:"<invalid>"}});
 assert.doesNotMatch(panelText(),/NABIL/);
-console.log("Selected-stock tab and keyboard-navigation tests passed.");
+console.log("Six equity-detail tabs and keyboard-navigation tests passed.");

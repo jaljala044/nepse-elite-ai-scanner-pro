@@ -242,11 +242,13 @@ def main() -> int:
     }
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)
-    summary_path = output / "capture-summary.json"
     encoded = json.dumps(summary, sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+    summary_digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    summary_path = output / f"capture-summary-{summary_digest}.json"
     if summary_path.exists() and summary_path.read_text(encoding="utf-8") != encoded:
-        summary_path = output / f"capture-summary-{hashlib.sha256(encoded.encode()).hexdigest()}.json"
-    summary_path.write_text(encoded, encoding="utf-8")
+        raise RuntimeError("content_addressed_summary_path_conflict")
+    if not summary_path.exists():
+        summary_path.write_text(encoded, encoding="utf-8")
     print(json.dumps({"summary_path": str(summary_path), **{k: v for k, v in summary.items() if k != "records"}}, indent=2))
     return 0 if summary["complete"] and summary["symbol_mismatch_count"] == 0 else 2
 

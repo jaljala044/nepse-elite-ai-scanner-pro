@@ -1,5 +1,33 @@
 # NEPSE public security-detail sector snapshot capture
 
+## Preferred official classification register
+
+NEPSE publishes a first-party page at
+`https://nepalstock.com.np/company/classification`, titled
+**Classification of Listed Companies**. The page displays Name, Symbol,
+Status, Sector, Class and Instrument and includes an **Official Document**
+control. The indexed official page is stamped “As of Dec 18, 2026, 3:00 PM”.
+The official page and current sector table are discoverable here:
+`https://nepalstock.com.np/company/classification`.
+
+Its browser network traffic exposes
+`GET https://nepalstock.com.np/api/nots/security/classification`. The
+observed response is a Spring-style page envelope with `totalElements=281`,
+`totalPages=15`, `size=20`, `number=0`, and `numberOfElements=20`.
+The 20 records on page zero include `instrumentType.code=EQ` and
+`companyId.sectorMaster.sectorDescription`. The response is therefore a
+first-party current classification register with explicit pagination metadata,
+not a historical sector-event ledger. The “Official Document” control's
+download URL and the remaining 14 pages were not captured in this pass.
+
+The page is rendered through browser traffic that obtains a temporary access
+token. Direct unauthenticated API requests return HTTP 401. Do not mint, copy,
+replay, store or bypass that token. The existing sanitized operator-HAR
+workflow can capture a selected response body, but its metadata correctly says
+TLS/hostname validation is not attested; such a capture remains review-only.
+The collector below makes unauthenticated direct requests only and stops on
+401/403 rather than retrying or generating tokens.
+
 ## First-party route discovery
 
 The public NEPSE company detail page at

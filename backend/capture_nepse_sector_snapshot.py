@@ -14,7 +14,6 @@ import csv
 import hashlib
 import json
 import re
-import ssl
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -106,7 +105,9 @@ def _safe_security_id(value: Any) -> str:
 def _persist_immutable(root: Path, source_id: str, raw: bytes, metadata: dict[str, Any]) -> tuple[str, str]:
     digest = hashlib.sha256(raw).hexdigest()
     raw_path = root / f"{source_id}-{digest}.json"
-    metadata_path = root / f"{source_id}-{digest}.capture.json"
+    encoded = json.dumps(metadata, sort_keys=True, indent=2, ensure_ascii=False) + "\\n"
+    metadata_digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    metadata_path = root / f"{source_id}-{digest}-{metadata_digest}.capture.json"
     root.mkdir(parents=True, exist_ok=True)
     if raw_path.exists():
         if raw_path.read_bytes() != raw:

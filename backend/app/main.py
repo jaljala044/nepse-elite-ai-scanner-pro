@@ -25,7 +25,6 @@ from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
 from .scanner_eligibility import assess, REVIEWED_ROWS
 from .equity_universe_manifest import load_equity_universe_manifest
 from .storage import DATA, IMPORTS, store_rows, snapshot
-from .broker_intelligence_dashboard import build_broker_intelligence_dashboard
 from .early_entry_exit_signals import generate_early_entry_exit_signals
 from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence
@@ -96,12 +95,9 @@ class ScanRequest(BaseModel):
     as_of: date | None = None
 
 class BrokerDashboardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     as_of_date: date
     as_of_timestamp: str
-    rolling_profiles: dict
-    source_manifest: dict
-    sector_rotation_by_window: dict = Field(default_factory=dict)
-    candidates: list[dict] = Field(default_factory=list)
 
 
 class BrokerContextRequest(BaseModel):
@@ -320,18 +316,80 @@ def market_health():
 
 @app.post("/v1/research/broker-dashboard")
 def broker_dashboard(request: BrokerDashboardRequest):
-    """Read-only broker dashboard; upstream provenance is not independently re-attested."""
+    """Build a read-only dashboard from server-side broker evidence only.
+
+    Caller-supplied profile, manifest, price, membership and sector artifacts
+    are deliberately not accepted. Missing deployment evidence stays UNKNOWN.
+    """
     try:
-        return build_broker_intelligence_dashboard(
-            as_of_date=request.as_of_date.isoformat(),
-            as_of_timestamp=request.as_of_timestamp,
-            rolling_profiles=request.rolling_profiles,
-            source_manifest=request.source_manifest,
-            sector_rotation_by_window=request.sector_rotation_by_window,
-            candidates=request.candidates,
-        )
-    except (ValueError, TypeError) as exc:
-        raise HTTPException(422, str(exc)) from exc
+        windows = {
+            name: ledger_profiles(
+                as_of_date=request.as_of_date.isoformat(),
+                decision_time=request.as_of_timestamp,
+                window=name,
+            )
+            for name in ("weekly", "monthly", "yearly")
+        }
+    except OSError as exc:
+        raise HTTPException(503, "Server broker evidence unavailable") from exc
+    except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+        raise HTTPException(422, "Invalid broker dashboard cutoff") from exc
+
+    broker_evidence = {}
+    for name, artifact in windows.items():
+        expected = artifact.get("expected_sessions")
+        complete = artifact.get("complete_sessions")
+        coverage = None
+        if isinstance(expected, list) and expected and isinstance(complete, int):
+            coverage = complete / len(expected)
+        broker_evidence[name] = {
+            "status": artifact.get("status", "unavailable"),
+            "reason": artifact.get("reason"),
+            "expected_sessions": len(expected) if isinstance(expected, list) else None,
+            "complete_sessions": complete,
+            "coverage_ratio": coverage,
+            "observation_count": artifact.get("observation_count"),
+            "profile_count": artifact.get("profile_count"),
+            "lifecycle_exclusion_counts": artifact.get("lifecycle_exclusion_counts", {}),
+            "quarantine_blocked_profiles": artifact.get("quarantine_blocked_profiles"),
+            "identity_unmapped_profiles": artifact.get("identity_unmapped_profiles"),
+            "manifest_hashes": artifact.get("manifest_hashes", {}),
+            "source_authentication_performed": artifact.get("source_authentication_performed", False),
+        }
+
+    return {
+        "status": "insufficient_evidence",
+        "as_of_date": request.as_of_date.isoformat(),
+        "as_of_timestamp": request.as_of_timestamp,
+        "data_quality": "LOW_CONFIDENCE",
+        "brokers": [],
+        "broker_profile_evidence": broker_evidence,
+        "price_volume_context": {
+            "status": "unavailable",
+            "reason": "trusted_point_in_time_price_volume_artifact_not_connected",
+            "coverage_ratio": None,
+        },
+        "sector_context": {
+            "status": "unavailable",
+            "reason": "verified_effective_dated_sector_membership_not_connected",
+            "coverage_ratio": None,
+        },
+        "sector_rotation": {
+            name: {"status": "unavailable", "brokers": [], "reason": "trusted_sector_artifact_not_connected"}
+            for name in ("daily", "weekly", "monthly", "yearly")
+        },
+        "market_candidates": [],
+        "source_authentication_performed": False,
+        "production_eligible": False,
+        "signals_enabled": False,
+        "action": "NO_TRADE",
+        "limitations": [
+            "Broker-code profiles remain withheld until historical identity and quarantine joins are certified.",
+            "Price and volume context requires server-owned, point-in-time verified OHLCV/index artifacts.",
+            "Sector context requires independently verified effective-dated sector membership.",
+            "Caller-supplied evidence is not accepted as a trust or provenance attestation.",
+        ],
+    }
 
 @app.post("/v1/research/early-signals")
 def early_signals(request: EarlySignalRequest):

@@ -59,7 +59,7 @@ for (const id of ["chart-zoom-in", "chart-zoom-out", "chart-zoom-reset", "chart-
 }
 assert.ok(chart.includes("function zoomBy") && chart.includes("function resetZoom"), "chart zoom actions must be implemented");
 assert.equal(html.split('src="stock-detail-tabs.js"').length - 1, 1, "Selected-stock tabs must be loaded exactly once");
-for (const label of ["Overview", "Chart", "Fundamental", "Technical", "AI Analysis", "Broker", "News"]) {
+for (const label of ["Overview", "Chart", "AI Scanner", "Financials", "Broker Activity", "Floorsheet"]) {
   assert.ok(html.includes(">" + label + "</button>"), "selected-stock tab is missing " + label);
 }
 assert.ok(shellSource.includes("function selectSymbol"), "shared symbol selection must have one validated entry point");

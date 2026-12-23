@@ -17,10 +17,13 @@ field**, not a historical register.
 ## Capture
 
 Use the already retained 281-equity identity input only as a request list; its
-third-party sector values are not copied into the result. Verify its security
-IDs against the current first-party `/api/nots/security?nonDelisted=true`
-directory before a production-quality run. The script itself rechecks every
-returned security ID, ordinary-equity instrument type, and symbol.
+third-party sector values are not copied into the result. Before requesting
+individual details, the script captures the first-party
+`/api/nots/security?nonDelisted=true` directory, preserves its exact bytes and
+TLS/provenance metadata, and requires every requested ID/symbol pair to match
+that directory. Each detail response is then checked for the same security ID,
+ordinary-equity instrument type, symbol and company name. The directory itself
+contains other instrument classes; it is not treated as an equity-only list.
 
 Example:
 
@@ -34,8 +37,9 @@ The collector:
 - uses HTTPS with httpx's default certificate and hostname verification;
 - disables redirects and accepts only the exact NEPSE host and security-detail
   path;
+- captures the official non-delisted security directory and each detail response;
 - records HTTP status, content type, UTC retrieval time, TLS peer certificate
-  SHA-256, response byte count and response SHA-256;
+  SHA-256, response byte count and response SHA-256 for both source layers;
 - stores each exact response body by content hash and each metadata record by
   its own content hash (append-only/idempotent);
 - requests sequentially to avoid unnecessary load on the exchange;

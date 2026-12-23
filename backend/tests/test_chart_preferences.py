@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import json
 import sqlite3
 import tempfile
 from threading import Barrier
@@ -51,10 +52,14 @@ class ChartPreferenceContractTests(unittest.TestCase):
         s = snapshot()
         s["settings"]["periods"]["supertrend"] = 17
         s["settings"]["supertrendMultiplier"] = 2.4
+        s["settings"]["visibility"]["chart-vwap"] = True
+        s["settings"]["colors"]["vwap"] = "#123456"
         s["layouts"] = [layout()]
         new = cp.replace(self.con, "alice", 0, s)
         self.assertEqual(new["revision"], 1)
         self.assertEqual(new["settings"], s["settings"])
+        self.assertEqual(new["settings"]["visibility"]["chart-vwap"], True)
+        self.assertEqual(new["settings"]["colors"]["vwap"], "#123456")
         self.assertEqual(new["layouts"], s["layouts"])
         self.assertEqual(cp.read(self.con, "bob")["revision"], 0)
         cp.replace(self.con, "bob", 0, snapshot())
@@ -104,6 +109,26 @@ class ChartPreferenceContractTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     cp.replace(self.con, "alice", 1, s)
                 self.assertEqual(cp.read(self.con, "alice"), current)
+
+    def test_legacy_v1_snapshot_reads_with_new_vwap_defaults(self):
+        legacy = snapshot()
+        legacy["settings"]["colors"].pop("vwap")
+        legacy["settings"]["visibility"].pop("chart-vwap")
+        legacy["layouts"] = [layout()]
+        legacy["layouts"][0]["layout"]["colors"].pop("vwap")
+        legacy["layouts"][0]["layout"]["checks"].pop("vwap")
+        encoded = json.dumps(legacy, sort_keys=True, separators=(",", ":"))
+        self.con.execute(
+            "INSERT INTO chart_preferences(owner,revision,snapshot,updated_at) VALUES (?,?,?,?)",
+            ("alice", 1, encoded, "2026-12-22T00:00:00+00:00"),
+        )
+        self.con.commit()
+        current = cp.read(self.con, "alice")
+        self.assertEqual(current["revision"], 1)
+        self.assertEqual(current["settings"]["colors"]["vwap"], "#22d3ee")
+        self.assertFalse(current["settings"]["visibility"]["chart-vwap"])
+        self.assertEqual(current["layouts"][0]["layout"]["colors"]["vwap"], "#22d3ee")
+        self.assertFalse(current["layouts"][0]["layout"]["checks"]["vwap"])
 
     def test_remote_layout_names_reject_control_characters_atomically(self):
         current = cp.replace(self.con, "alice", 0, snapshot())

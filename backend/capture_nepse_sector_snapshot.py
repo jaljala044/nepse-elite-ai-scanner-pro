@@ -293,8 +293,9 @@ def main() -> int:
             directory_capture = capture_security_directory(client, output_dir=args.output_dir)
             directory = directory_capture["entries"]
             directory_metadata = {
-                key: value for key, value in directory_capture["metadata"].items()
-                if key != "tls_peer_certificate_sha256"
+                **directory_capture["metadata"],
+                "raw_payload_path": directory_capture["raw_payload_path"],
+                "metadata_path": directory_capture["metadata_path"],
             }
         except (httpx.HTTPError, ValueError, RuntimeError) as exc:
             print(json.dumps({"status": "blocked", "reason": f"official_security_directory_capture_failed:{exc}"}, indent=2))
@@ -320,7 +321,7 @@ def main() -> int:
         "source_id": "nepse-public-security-detail",
         "captured_at_utc": _utc_now(),
         "input_equity_count": len(equities),
-        "official_directory_entry_count": len(directory_metadata.get("directory_entry_count", []) if False else directory_metadata.get("directory_entry_count", 0)) if directory_metadata else 0,
+        "official_directory_entry_count": directory_metadata.get("directory_entry_count", 0) if directory_metadata else 0,
         "official_directory_raw_sha256": directory_metadata.get("raw_payload_sha256") if directory_metadata else None,
         "captured_count": len(results),
         "sector_observed_count": sum(row["record"]["sector_label"] is not None for row in results),

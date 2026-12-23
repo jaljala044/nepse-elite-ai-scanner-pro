@@ -25,7 +25,6 @@ from .idpat_v3 import evaluate_idpat_v3, evaluate_provisional
 from .scanner_eligibility import assess, REVIEWED_ROWS
 from .equity_universe_manifest import load_equity_universe_manifest
 from .storage import DATA, IMPORTS, store_rows, snapshot
-from .broker_intelligence_dashboard import build_broker_intelligence_dashboard
 from .early_entry_exit_signals import generate_early_entry_exit_signals
 from .broker_pattern_detector import detect_broker_patterns
 from .index_intelligence import build_verified_index_intelligence

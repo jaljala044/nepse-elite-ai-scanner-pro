@@ -39,7 +39,8 @@ Across the reviewed text, no positive BUY/SELL recommendation phrase was detecte
 
 ## Reproduction
 ```bash
-python3 -m unittest discover -s test_issue632_manual_claim_review.py v python3 eval/issue632_manual_claim_review.py
+python3 -m unittest discover -s eval -p 'test_issue632_manual_claim_review.py' -v
+python3 eval/issue632_manual_claim_review.py
 ```
 
 Machine-readable artifacts:

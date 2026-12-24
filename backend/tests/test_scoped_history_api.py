@@ -460,9 +460,7 @@ class GenerationBoundHistoryHttpTests(unittest.TestCase):
             }],
         }
         readiness = {"review_candidate": True, "blockers": [], "scope": inputs["scope"]}
-        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": token}), \\
-             patch.object(api, "_load_inputs", return_value=inputs), \\
-             patch.object(api, "evaluate_scoped_history", return_value=readiness):
+        with (\n            patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": token}),\n            patch.object(api, "_load_inputs", return_value=inputs),\n            patch.object(api, "evaluate_scoped_history", return_value=readiness),\n        ):
             with TestClient(app) as client:
                 payload = {"available_as_of": cutoff, "years": 3}
                 denied = client.post("/v1/research/historical/NABIL", json=payload)

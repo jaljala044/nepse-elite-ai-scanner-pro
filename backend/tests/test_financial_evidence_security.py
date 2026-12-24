@@ -126,7 +126,7 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
         self.assertEqual(item["available_at"], "2026-01-09T12:00:00+00:00")
 
     def test_required_source_timestamps_are_not_inferred_from_fetch_time(self):
-        for field in ("published_at", "available_at"):
+        for field in ("published_at", "available_at", "fetched_at"):
             artifact = self.artifact()
             artifact.pop(field)
             item, errors = build_fundamental_item(

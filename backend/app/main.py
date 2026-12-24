@@ -45,7 +45,7 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
 @app.middleware("http")
 async def horizon_private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
+    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness", "/v1/research/historical/"}:
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response

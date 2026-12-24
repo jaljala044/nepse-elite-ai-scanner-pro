@@ -84,6 +84,9 @@ def _text(value, maximum):
 
 def _settings(value):
     defaults = factory_settings()
+    if type(value) is dict:
+        value.setdefault("panelOrder", list(defaults["panelOrder"]))
+        value.setdefault("panelHeights", dict(defaults["panelHeights"]))
     _keys(value, defaults)
     if not _integer(value["version"], 1, 1):
         raise ValueError("Unsupported settings version")
@@ -116,6 +119,10 @@ def _settings(value):
 
 
 def _layout(value):
+    defaults = factory_settings()
+    if type(value) is dict:
+        value.setdefault("panelOrder", list(defaults["panelOrder"]))
+        value.setdefault("panelHeights", dict(defaults["panelHeights"]))
     _keys(value, {"version", "frame", "count", "periods", "colors", "checks",
                   *_LAYOUT_TO_SETTINGS})
     if value["frame"] not in ("daily", "weekly", "monthly") or not _integer(value["count"], 20, 200):

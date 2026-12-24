@@ -203,7 +203,7 @@ async function visibilityChanged(id){
  for(const [key,controlId] of Object.entries(scalarIds)){
   const input=el(controlId);if(!input||(!settingsDraftVersions.has(controlId)&&input.value===expected[controlId]))continue;
   const value=key==="panelOrder"?parsePanelOrder(input.value):(["rsiSmoothing","lineStyle"].includes(key)?input.value:Number(input.value));
-  if(key.startsWith("panelHeight"))draftPatch.panelHeights[key.slice("panelHeight".length).toLowerCase()]=value;else draftPatch[key]=value;
+  if(key!=="panelHeight"&&key.startsWith("panelHeight"))draftPatch.panelHeights[key.slice("panelHeight".length).toLowerCase()]=value;else draftPatch[key]=value;
  }
  const saved=await persistSettingsPatch({...draftPatch,visibility:{[id]:!!el(id)?.checked}});
  for(const draft of drafts)if((settingsDraftVersions.get(draft.controlId)||0)===draft.version){

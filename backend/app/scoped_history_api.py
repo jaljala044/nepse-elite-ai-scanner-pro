@@ -537,8 +537,11 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
             "source_available_at": record["available_at"],
         })
     bars.sort(key=lambda row: row["date"])
-    if any(not isinstance(row["date"], str) or not row["date"] for row in bars):
-        raise ScopedEvidenceUnavailable("generation_bound_history_session_invalid")
+    try:
+        if any(not isinstance(row["date"], str) or date.fromisoformat(row["date"]).isoformat() != row["date"] for row in bars):
+            raise ValueError("noncanonical_session_date")
+    except (TypeError, ValueError):
+        raise ScopedEvidenceUnavailable("generation_bound_history_session_invalid") from None
     if len({row["date"] for row in bars}) != len(bars):
         raise ScopedEvidenceUnavailable("generation_bound_history_duplicate_session")
 
@@ -561,7 +564,13 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
         identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8"))
     latest = bars[-1]
-    latest_available = max(row["source_available_at"] for row in bars)
+    try:
+        availability = [datetime.fromisoformat(row["source_available_at"].replace("Z", "+00:00")) for row in bars]
+        if any(value.tzinfo is None or value.utcoffset() is None for value in availability):
+            raise ValueError("naive_source_availability")
+        latest_available = max(availability).astimezone(timezone.utc).isoformat()
+    except (AttributeError, TypeError, ValueError):
+        raise ScopedEvidenceUnavailable("generation_bound_history_source_availability_invalid") from None
     return {
         "schema": "nepse-generation-bound-research-history/1",
         "mode": "research_only",

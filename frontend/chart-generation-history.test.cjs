@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const html = fs.readFileSync(__dirname + "/index.html", "utf8");
 const chart = fs.readFileSync(__dirname + "/chart.js", "utf8");
 
-assert.match(html, /id="chart-cutoff" type="date" required/);
+assert.match(html, /id="chart-cutoff" type="datetime-local" required/);
 assert.match(html, /Decision cutoff \(Nepal time\)/);
 assert.match(chart, /\/v1\/research\/historical\//);
 assert.match(chart, /method:"POST"/);

@@ -385,7 +385,7 @@ class GenerationBoundHistoryProjectionTests(unittest.TestCase):
         self.assertTrue(first["generation_id"].startswith("gh1-"))
         self.assertEqual(first["release_id"], "canonical-reviewed-rows-sha256:" + "c" * 64)
         self.assertEqual(first["source_availability"]["latest_session"], "2026-11-30")
-        self.assertEqual(first["source_availability"]["latest_source_available_at"], "2026-11-30T10:00:00Z")
+        self.assertEqual(first["source_availability"]["latest_source_available_at"], "2026-11-30T10:00:00+00:00")
         self.assertEqual(first["freshness"]["status"], "UNKNOWN")
         self.assertEqual(first["bars"][0]["close"], 11)
         self.assertFalse(first["buy_authorized"])

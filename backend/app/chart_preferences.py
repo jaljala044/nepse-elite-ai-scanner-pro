@@ -34,12 +34,14 @@ _SCALARS = {
     "bandMultiplier": 2, "supertrendMultiplier": 3, "rsiSmoothing": "SMMA",
     "psarStep": .02, "psarMax": .2, "lineWidth": 1.7, "lineStyle": "solid",
     "lineOpacity": 1, "panelHeight": 125,
+    "panelOrder": ["rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"],
+    "panelHeights": {key: 125 for key in ("rsi", "macd", "atr", "rvol", "obv", "mfi", "adx")},
 }
 _LAYOUT_TO_SETTINGS = {
     "multiplier": "bandMultiplier", "supertrendMultiplier": "supertrendMultiplier",
     "smoothing": "rsiSmoothing", "step": "psarStep", "max": "psarMax",
     "width": "lineWidth", "style": "lineStyle", "opacity": "lineOpacity",
-    "height": "panelHeight",
+    "height": "panelHeight", "panelOrder": "panelOrder", "panelHeights": "panelHeights",
 }
 
 
@@ -99,7 +101,13 @@ def _settings(value):
             or not _number(value["lineWidth"], .5, 5)
             or value["lineStyle"] not in ("solid", "dashed", "dotted")
             or not _number(value["lineOpacity"], .1, 1)
-            or not _integer(value["panelHeight"], 100, 250)):
+            or not _integer(value["panelHeight"], 100, 250)
+            or type(value["panelOrder"]) is not list
+            or len(value["panelOrder"]) != 7
+            or set(value["panelOrder"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}
+            or type(value["panelHeights"]) is not dict
+            or set(value["panelHeights"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}
+            or not all(_integer(v, 100, 250) for v in value["panelHeights"].values())):
         raise ValueError("Invalid chart settings")
 
 

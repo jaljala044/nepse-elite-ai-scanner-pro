@@ -53,6 +53,19 @@ class ChartPreferenceContractTests(unittest.TestCase):
         self.assertEqual(reread["panelHeights"]["rsi"], 125)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM chart_preferences").fetchone()[0], 0)
 
+    def test_legacy_v1_panel_preferences_upgrade_to_defaults(self):
+        legacy = snapshot()
+        legacy["settings"].pop("panelOrder")
+        legacy["settings"].pop("panelHeights")
+        legacy["layouts"] = [layout()]
+        legacy["layouts"][0]["layout"].pop("panelOrder")
+        legacy["layouts"][0]["layout"].pop("panelHeights")
+        upgraded = cp.validate_snapshot(legacy)
+        self.assertEqual(upgraded["settings"]["panelOrder"],
+                         ["rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"])
+        self.assertEqual(upgraded["settings"]["panelHeights"]["rsi"], 125)
+        self.assertEqual(upgraded["layouts"][0]["layout"]["panelHeights"]["adx"], 125)
+
     def test_replay_conflict_and_owner_isolation(self):
         s = snapshot()
         s["settings"]["periods"]["supertrend"] = 17

@@ -23,6 +23,7 @@ jobs:
           secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
           echo "::add-mask::$secret"
           echo "NEPSE_PROXY_SECRET=$secret" >> "$GITHUB_ENV"
+          echo "NEPSE_ADMIN_SUBJECTS=ci-persistence-admin" >> "$GITHUB_ENV"
           # This is a disposable local CI drill, never a staging/production deployment.
           echo "NEPSE_DEPLOYMENT_MODE=development" >> "$GITHUB_ENV"
           echo "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT=1" >> "$GITHUB_ENV"

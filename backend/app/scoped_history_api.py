@@ -347,6 +347,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 "available_at": row["available_at"],
                 "rights_status": row["rights_status"],
                 "adjustment_basis": row["adjustment_basis"],
+                "price_basis_status": row["price_basis_status"],
+                "corporate_action_status": row["corporate_action_status"],
                 "ohlcv": {key: row[key] for key in _OHLCV_FIELDS},
             })
         selected_rows = normalized
@@ -517,6 +519,8 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
                 or record.get("observation_status") != "traded"
                 or record.get("rights_status") != "approved"
                 or record.get("adjustment_basis") != "raw_unadjusted"
+                or record.get("price_basis_status") != "verified_unadjusted_no_actions"
+                or record.get("corporate_action_status") != "clear"
                 or not isinstance(record.get("available_at"), str)
                 or not record.get("available_at")
                 or not isinstance(record.get("source_sha256"), str)

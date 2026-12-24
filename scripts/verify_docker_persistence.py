@@ -44,7 +44,11 @@ def wait_healthy(timeout_seconds: int = 60) -> None:
 
 
 def get_expected_row() -> dict:
-    payload = request(f"/v1/data/{SYMBOL}")
+    secret = os.environ.get("NEPSE_PROXY_SECRET", "")
+    payload = request(f"/v1/data/{SYMBOL}", headers={
+        "x-nepse-proxy-secret": secret,
+        "x-nepse-subject": "ci-persistence-admin",
+    })
     rows = payload.get("rows", [])
     if len(rows) != 1:
         raise AssertionError(f"expected exactly one stored row, got {len(rows)}")
@@ -128,6 +132,10 @@ def main() -> None:
     subprocess.run(["docker", "compose", "config", "--quiet"], check=True)
     wait_healthy()
 
+    headers = {
+        "x-nepse-proxy-secret": secret,
+        "x-nepse-subject": "ci-persistence-admin",
+    }
     boundary = "----nepse-p428-" + secrets.token_hex(12)
     body = (
         f"--{boundary}\r\n"
@@ -139,6 +147,7 @@ def main() -> None:
     imported = request(
         "/v1/ingest/csv", method="POST", data=body,
         headers={
+            **headers,
             "Content-Type": f"multipart/form-data; boundary={boundary}",
             "X-Source-Label": "p4_29_synthetic_persistence_smoke",
         },
@@ -146,7 +155,7 @@ def main() -> None:
     if imported.get("rows_accepted") != 1 or SYMBOL not in imported.get("symbols", []):
         raise AssertionError(f"unexpected ingest response: {imported!r}")
 
-    headers = {"x-nepse-proxy-secret": secret, "x-nepse-subject": "persistence-" + SYMBOL}
+    headers = {**headers, "x-nepse-subject": "persistence-" + SYMBOL}
     other = {**headers, "x-nepse-subject": "other-" + SYMBOL}
     private_request("/v1/account/watchlist", headers=headers, method="PUT",
                     payload={"symbols": [SYMBOL]})

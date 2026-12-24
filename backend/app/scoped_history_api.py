@@ -505,6 +505,21 @@ class GenerationBoundHistoryRequest(BaseModel):
     years: Literal[3, 5] = 3
 
 
+def _classify_history_freshness(latest_session: str, cutoff: datetime,
+                                  max_age_days: int = 10) -> str:
+    """Classify data freshness at the decision cutoff, never at the browser clock."""
+    try:
+        session = date.fromisoformat(latest_session)
+        if session.isoformat() != latest_session or max_age_days < 0:
+            return "INVALID"
+    except (TypeError, ValueError):
+        return "INVALID"
+    age_days = (cutoff.astimezone(EXCHANGE_ZONE).date() - session).days
+    if age_days < 0:
+        return "FUTURE"
+    return "FRESH" if age_days <= max_age_days else "STALE"
+
+
 def _generation_bound_history_projection(symbol: str, cutoff: datetime,
                                          inputs: dict, readiness: dict) -> dict:
     """Project only fully reviewed raw observations into a content-addressed generation."""
@@ -571,6 +586,10 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
         latest_available = max(availability).astimezone(timezone.utc).isoformat()
     except (AttributeError, TypeError, ValueError):
         raise ScopedEvidenceUnavailable("generation_bound_history_source_availability_invalid") from None
+    calculated_at = datetime.now(timezone.utc).isoformat()
+    freshness_status = _classify_history_freshness(latest["date"], cutoff)
+    freshness_policy = {"version": "history-freshness-v1", "max_age_calendar_days": 10}
+    calculation_id = "calc1-" + _sha256((generation_id + "|" + json.dumps(freshness_policy, sort_keys=True)).encode("utf-8"))
     return {
         "schema": "nepse-generation-bound-research-history/1",
         "mode": "research_only",
@@ -581,6 +600,13 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
         "available_as_of": cutoff_utc,
         "scope": scope,
         "evidence_sha256": evidence,
+        "calculation": {
+            "calculation_id": calculation_id,
+            "calculated_at": calculated_at,
+            "input_generation_id": generation_id,
+            "input_sha256": generation_id.removeprefix("gh1-"),
+            "freshness_policy": freshness_policy,
+        },
         "source_availability": {
             "status": "known",
             "latest_session": latest["date"],
@@ -588,9 +614,12 @@ def _generation_bound_history_projection(symbol: str, cutoff: datetime,
             "observation_count": len(bars),
         },
         "freshness": {
-            "status": "UNKNOWN",
-            "reason": "session_freshness_policy_not_integrated",
+            "status": freshness_status,
+            "as_of": cutoff_utc,
+            "latest_session": latest["date"],
+            "age_calendar_days": (cutoff.astimezone(EXCHANGE_ZONE).date() - date.fromisoformat(latest["date"])).days,
             "source_available_at": latest_available,
+            "calculation_id": calculation_id,
             "calculation_input_sha256": generation_id.removeprefix("gh1-"),
         },
         "price_basis": "raw_unadjusted",

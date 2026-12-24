@@ -58,7 +58,7 @@ function boot(store,failRead=false,failWrite=false,lockManager={request:async(na
  assert.equal(defaults.periods.rsi,14);assert.equal(defaults.periods["rsi-smoothing"],14);
  assert.equal(defaults.bandMultiplier,2);assert.equal(defaults.visibility["chart-rsi"],true);assert.equal(defaults.visibility["chart-bands"],false);
  assert.deepEqual(defaults.panelOrder,["rsi","macd","atr","rvol","obv","mfi","adx"]);assert.equal(defaults.panelHeights.rsi,125);
- for(const raw of ["{",JSON.stringify({...saved,version:2}),JSON.stringify({...saved,periods:{...saved.periods,rsi:"11"}}),JSON.stringify({...saved,colors:{...saved.colors,bands:"red"}}),JSON.stringify({...saved,bandMultiplier:0}),JSON.stringify({...saved,visibility:{...saved.visibility,"chart-rsi":1}})]){
+ for(const raw of ["{",JSON.stringify({...saved,version:2}),JSON.stringify({...saved,periods:{...saved.periods,rsi:"11"}}),JSON.stringify({...saved,colors:{...saved.colors,bands:"red"}}),JSON.stringify({...saved,bandMultiplier:0}),JSON.stringify({...saved,visibility:{...saved.visibility,"chart-rsi":1}}),JSON.stringify({...saved,panelOrder:["rsi","rsi","atr","rvol","obv","mfi","adx"]}),JSON.stringify({...saved,panelHeights:{...saved.panelHeights,rsi:99}})]){
   const broken=new Map([[key,raw]]),fallback=boot(broken);
   assert.equal(Number(fallback.element("chart-period-rsi").value),14);
   assert.equal(fallback.element("chart-rsi").checked,true);

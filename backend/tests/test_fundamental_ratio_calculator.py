@@ -127,7 +127,7 @@ class FundamentalRatioCalculatorTests(unittest.TestCase):
     def test_future_or_out_of_order_source_timestamps_denied(self):
         cases = (
             ("fetched_at", "2026-12-25T00:00:00Z", "income_source_after_decision_cutoff"),
-            ("available_at", "2026-04-10T09:00:00Z", "income_timestamp_order_invalid"),
+            ("available_at", "2026-04-10T08:55:00Z", "income_timestamp_order_invalid"),
             ("published_at", "invalid", "income_timestamps_invalid"),
         )
         for field, value, expected in cases:

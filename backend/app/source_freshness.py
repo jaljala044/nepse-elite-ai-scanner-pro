@@ -90,4 +90,4 @@ def source_freshness(
         "max_age_seconds": max_age_seconds,
         "calculated_at_is_observation_time": False,
     }
-}
+

@@ -208,6 +208,12 @@ def calculate_financial_ratios(income_statement: Any,
 
     close = metric(market, "close", "market", nonnegative=True)
     shares_outstanding_raw = metric(market, "shares_outstanding", "market", nonnegative=True)
+    if weighted_shares_raw is not None and weighted_shares_raw <= 0:
+        errors.append("income_weighted_average_shares_nonpositive")
+    if shares_outstanding_raw is not None and shares_outstanding_raw <= 0:
+        errors.append("market_shares_outstanding_nonpositive")
+    if close is not None and close <= 0:
+        errors.append("market_close_nonpositive")
     if errors:
         return None, sorted(set(errors))
 

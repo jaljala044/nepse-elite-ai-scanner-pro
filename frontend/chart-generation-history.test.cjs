@@ -1,0 +1,21 @@
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const html = fs.readFileSync(__dirname + "/index.html", "utf8");
+const chart = fs.readFileSync(__dirname + "/chart.js", "utf8");
+
+assert.match(html, /id="chart-cutoff" type="date" required/);
+assert.match(html, /Decision cutoff \(Nepal time\)/);
+assert.match(chart, /\/v1\/research\/historical\//);
+assert.match(chart, /method:"POST"/);
+assert.match(chart, /available_as_of:cutoff\+"T23:59:59\+05:45"/);
+assert.match(chart, /years:3/);
+assert.match(chart, /gh1-\[0-9a-f\]\{64\}/);
+assert.match(chart, /d\.release_id/);
+assert.match(chart, /d\.source_availability/);
+assert.match(chart, /d\.freshness/);
+assert.match(chart, /d\.bars/);
+assert.doesNotMatch(chart, /\/v1\/data\//);
+assert.doesNotMatch(chart, /fetch\("\/v1\/scan"/);
+assert.match(chart, /generation-bound structural replay is not available/);
+console.log("generation-bound chart history contract: PASS");

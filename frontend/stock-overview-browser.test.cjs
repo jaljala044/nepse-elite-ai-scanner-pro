@@ -15,9 +15,9 @@ let mode="full";
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
- if(url.pathname.startsWith("/v1/data/")){
+ if(req.method==="POST"&&url.pathname.startsWith("/v1/research/historical/")){
   const symbol=decodeURIComponent(url.pathname.split("/").at(-1));
-  if(symbol==="NABIL"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:mode==="full"?full:mode==="short"?short:mode==="sparse"?sparse:futureRows}));}
+  if(symbol==="NABIL"){const payloadRows=mode==="full"?full:mode==="short"?short:mode==="sparse"?sparse:futureRows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({status:"available",symbol,generation_id:"gh1-"+"a".repeat(64),release_id:"canonical-reviewed-rows-sha256:"+"b".repeat(64),bars:payloadRows,freshness:{status:"FRESH"},source_availability:{latest_source_available_at:payloadRows.at(-1).date+"T10:00:00+00:00"}}));}
   res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Symbol not found"}));
  }
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
@@ -69,7 +69,7 @@ async function main(){
   assert.equal(await page.locator("#stock-range-marker").isHidden(),true);
   assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable because history is shorter than 364 calendar days/);
   mode="future";await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — Future-dated daily history is ineligible"));
+  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("History includes sessions after the decision cutoff"));
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
   await page.locator("#chart-symbol").fill("UNKNOWN");

@@ -386,7 +386,10 @@ class GenerationBoundHistoryProjectionTests(unittest.TestCase):
         self.assertEqual(first["release_id"], "canonical-reviewed-rows-sha256:" + "c" * 64)
         self.assertEqual(first["source_availability"]["latest_session"], "2026-11-30")
         self.assertEqual(first["source_availability"]["latest_source_available_at"], "2026-11-30T10:00:00+00:00")
-        self.assertEqual(first["freshness"]["status"], "UNKNOWN")
+        self.assertEqual(first["freshness"]["status"], "FRESH")
+        self.assertEqual(first["freshness"]["age_calendar_days"], 0)
+        self.assertEqual(first["calculation"]["input_generation_id"], first["generation_id"])
+        self.assertTrue(first["calculation"]["calculation_id"].startswith("calc1-"))
         self.assertEqual(first["bars"][0]["close"], 11)
         self.assertFalse(first["buy_authorized"])
         self.assertEqual(first["decision"], "NO_TRADE")
@@ -421,6 +424,13 @@ class GenerationBoundHistoryProjectionTests(unittest.TestCase):
         duplicate["records"].append(dict(duplicate["records"][0]))
         with self.assertRaises(api.ScopedEvidenceUnavailable):
             api._generation_bound_history_projection("NABIL", self.cutoff, duplicate, self.readiness)
+
+
+    def test_freshness_is_calculated_against_the_decision_cutoff(self):
+        self.assertEqual(api._classify_history_freshness("2026-11-30", self.cutoff), "FRESH")
+        self.assertEqual(api._classify_history_freshness("2026-11-01", self.cutoff), "STALE")
+        self.assertEqual(api._classify_history_freshness("2026-12-01", self.cutoff), "FUTURE")
+        self.assertEqual(api._classify_history_freshness("not-a-date", self.cutoff), "INVALID")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,10 @@ class MarketScanOrchestrationTests(unittest.TestCase):
         self.assertEqual([row["symbol"] for row in result["results"]], ["AAA", "ZZZ"])
         self.assertEqual(result["candidate_universe_count"], 2)
         self.assertEqual(result["observation_coverage_pct"], 100.0)
+        self.assertEqual(
+            result["results"][0]["source_freshness"],
+            {"status": "UNKNOWN", "reason": "source_observation_provenance_missing"},
+        )
         self.assertFalse(result["ranking_enabled"])
 
     def test_as_of_excludes_future_rows_before_scanner_callback(self):
@@ -55,6 +59,10 @@ class MarketScanOrchestrationTests(unittest.TestCase):
         self.assertEqual(missing["symbol"], "BBB")
         self.assertEqual(missing["status"], "insufficient_data")
         self.assertEqual(missing["freshness_status"], "no_observation")
+        self.assertEqual(
+            missing["source_freshness"],
+            {"status": "UNKNOWN", "reason": "no_ohlcv_observation_available"},
+        )
         self.assertIsNone(missing["latest_observation_calendar_age_days"])
         self.assertEqual(missing["requested_as_of"], "2026-01-02")
         self.assertEqual(missing["as_of"], "2026-01-02")

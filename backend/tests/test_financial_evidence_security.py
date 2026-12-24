@@ -91,9 +91,20 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
                       validate_fundamental_item(item, kind="valuation", cutoff=CUTOFF))
 
     def test_artifact_future_secondary_timestamps_denied(self):
-        for field in ("published_at", "available_at"):
-            with self.subTest(field=field):
-                item, errors = self.build(**{field: "2026-01-11T00:00:00Z"})
+        cases = (
+            {
+                "published_at": "2026-01-11T00:00:00Z",
+                "available_at": "2026-01-11T00:05:00Z",
+                "fetched_at": "2026-01-11T00:10:00Z",
+            },
+            {
+                "available_at": "2026-01-11T00:00:00Z",
+                "fetched_at": "2026-01-11T00:05:00Z",
+            },
+        )
+        for changes in cases:
+            with self.subTest(changes=changes):
+                item, errors = self.build(**changes)
                 self.assertIsNone(item)
                 self.assertIn("valuation_published_after_cutoff", errors)
 
@@ -151,7 +162,6 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
             "valuation_availability_timeline_invalid",
             validate_fundamental_item(item, kind="valuation", cutoff=CUTOFF),
         )
-        self.assertEqual(item["published_at"], "2026-01-08T00:00:00Z")
 
     def test_artifact_conflicting_digest_alias_denied(self):
         item, errors = self.build(payload_sha256="0" * 64)

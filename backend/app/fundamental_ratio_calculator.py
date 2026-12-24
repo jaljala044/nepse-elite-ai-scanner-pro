@@ -15,7 +15,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from urllib.parse import urlparse
 from typing import Any
 
-_PERIOD_RE = re.compile(r"^(FY|H[12]|Q[1-4]|CY)?\s?\\d{4}([-/]\\d{2})?$")
+_PERIOD_RE = re.compile(r"^(FY|H[12]|Q[1-4]|CY)?\s?\d{4}([-/]\d{2})?$")
 _SYMBOL_RE = re.compile(r"^[A-Z0-9]{1,20}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 

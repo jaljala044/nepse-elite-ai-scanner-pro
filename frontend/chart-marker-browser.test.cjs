@@ -34,7 +34,7 @@ async function main(){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
-  await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-cutoff").fill(rows.at(-1).date);await page.locator("#chart-load").click();
+  await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-cutoff").fill(rows.at(-1).date+"T23:59");await page.locator("#chart-load").click();
   await page.waitForFunction(()=>!document.querySelector("#chart-status")?.textContent.includes("Loading generation-bound reviewed history"));\n  assert.match(await page.locator("#chart-status").textContent(),/NABIL · 6400 raw/, "chart status: "+await page.locator("#chart-status").textContent());
   const zoom=page.locator("#chart-count");
   await page.locator("#chart-zoom-in").click();assert.equal(await zoom.inputValue(),"60");

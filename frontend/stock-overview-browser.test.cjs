@@ -73,7 +73,7 @@ async function main(){
   assert.equal(await page.locator("#stock-overview-open").textContent(),"—");
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
   await page.locator("#chart-symbol").fill("UNKNOWN");
-  const failedResponse=page.waitForResponse(response=>response.url().includes("/v1/data/UNKNOWN")&&response.status()===404);
+  const failedResponse=page.waitForResponse(response=>response.url().includes("/v1/research/historical/UNKNOWN")&&response.status()===404);
   await page.locator("#chart-load").click();
   await failedResponse;
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("UNKNOWN — History unavailable"));
@@ -81,7 +81,7 @@ async function main(){
   assert.equal(await page.locator("#stock-range-values").textContent(),"Unavailable");
   assert.match(await page.locator(".stock-range-track").getAttribute("aria-label"),/52-week range position unavailable/);
   await page.setViewportSize({width:390,height:844});
-  await page.locator("#chart-symbol").fill("NABIL");mode="full";await page.locator("#chart-load").click();
+  await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-cutoff").fill(nepalDate);mode="full";await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#stock-overview-status")?.textContent.includes("NABIL"));
   const layout=await page.locator(".stock-overview").evaluate(n=>({width:n.getBoundingClientRect().width,scroll:n.scrollWidth,columns:getComputedStyle(n.querySelector(".stock-overview-ohlc")).gridTemplateColumns.split(" ").length}));
   assert.ok(layout.width<=390&&layout.scroll<=layout.width+1,JSON.stringify(layout));

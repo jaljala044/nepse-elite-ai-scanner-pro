@@ -185,7 +185,7 @@ async function visibilityChanged(id){
  const scalarIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height",panelOrder:"chart-panel-order"};
  for(const key of panelKeys)scalarIds["panelHeight"+key]="chart-panel-height-"+key;
  for(const [key,controlId] of Object.entries(scalarIds))expected[controlId]=String(savedSettings[key]);
- const drafts=[],draftPatch={periods:{},colors:{}};
+ const drafts=[],draftPatch={periods:{},colors:{},panelHeights:{}};
  for(const controlId of draftSettingIds){
   const control=el(controlId),version=settingsDraftVersions.get(controlId)||0;
   if(control&&(version>0||control.value!==expected[controlId]))drafts.push({controlId,value:control.value,version});
@@ -202,8 +202,8 @@ async function visibilityChanged(id){
  }
  for(const [key,controlId] of Object.entries(scalarIds)){
   const input=el(controlId);if(!input||(!settingsDraftVersions.has(controlId)&&input.value===expected[controlId]))continue;
-  const value=["rsiSmoothing","lineStyle"].includes(key)?input.value:Number(input.value);
-  draftPatch[key]=value;
+  const value=key==="panelOrder"?parsePanelOrder(input.value):(["rsiSmoothing","lineStyle"].includes(key)?input.value:Number(input.value));
+  if(key.startsWith("panelHeight"))draftPatch.panelHeights[key.slice("panelHeight".length).toLowerCase()]=value;else draftPatch[key]=value;
  }
  const saved=await persistSettingsPatch({...draftPatch,visibility:{[id]:!!el(id)?.checked}});
  for(const draft of drafts)if((settingsDraftVersions.get(draft.controlId)||0)===draft.version){
@@ -257,7 +257,7 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  status("chart-settings-status",saved?(remoteSyncMessage||"Chart-only settings saved in this browser. Scanner strategy unchanged."):"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
 }
 async function resetIndicatorSettings(){
- const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
+ const resetDraftIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height","chart-panel-order",...panelKeys.map(k=>"chart-panel-height-"+k)];
  for(const id of resetDraftIds)markSettingsDraft(id);
  const appliedDrafts=captureSettingsDrafts();
  for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
@@ -930,7 +930,7 @@ void initializeRemotePreferences().finally(()=>{
   catch{status("chart-settings-status","Browser preferences could not be restored safely.");}
  }
 });
-const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height"];
+const draftSettingIds=[...Object.keys(periodDefaults).map(key=>"chart-period-"+key),...Object.keys(colorDefaults).map(key=>"chart-color-"+key),"chart-band-multiplier","chart-supertrend-multiplier","chart-rsi-smoothing-type","chart-psar-step","chart-psar-max","chart-line-width","chart-line-style","chart-line-opacity","chart-panel-height","chart-panel-order",...panelKeys.map(k=>"chart-panel-height-"+k)];
 for(const id of draftSettingIds){const control=el(id);control?.addEventListener("input",()=>markSettingsDraft(id));control?.addEventListener("change",()=>markSettingsDraft(id));}
 for(const action of ["save","load","delete"])el("chart-layout-"+action)?.addEventListener("click",()=>layoutAction(action));
 el("chart-sync-use-account")?.addEventListener("click",()=>{void resolveRemoteConflict("account");});

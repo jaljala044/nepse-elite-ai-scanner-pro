@@ -69,6 +69,11 @@ class DeploymentAuthPerimeterTests(unittest.TestCase):
             response = self.client.get("/v1/data/NABIL", headers=HEADERS)
             self.assertNotEqual(response.status_code, 401)
 
+    def test_public_market_readiness_remains_public_in_production(self):
+        with self._request_environment(NEPSE_DEPLOYMENT_MODE="production"):
+            response = self.client.get("/v1/market-health")
+            self.assertEqual(response.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

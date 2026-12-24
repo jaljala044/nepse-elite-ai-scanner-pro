@@ -8,6 +8,25 @@ const {chromium}=require("playwright");
 const root=path.join(__dirname,"public-build");
 const mime={".html":"text/html",".js":"application/javascript",".css":"text/css",".mjs":"application/javascript",".svg":"image/svg+xml"};
 const calls=[];
+const financeCalls=[];
+const financePayload={
+  channel:"finance",
+  generated_at:"2026-12-24T15:05:00.000Z",
+  story_count:1,
+  stories:[{
+    id:"finance-story-1",
+    slug:"nabil-finance-update",
+    url:"https://kchakhabar.com/story/2026/12/24/nabil-finance-update?utm_source=kchakhabar_api&utm_medium=api&utm_campaign=today_v1",
+    topic_en:"NABIL finance update — browser fixture",
+    topic_ne:null,
+    summary_en:"A safe, synthetic finance-channel summary.",
+    summary_ne:null,
+    source_count:2,
+    first_reported:"2026-12-24T14:00:00.000Z",
+    updated_at:"2026-12-24T14:30:00.000Z",
+    sources:[]
+  }]
+};
 const item={
   id:"artha_kendra:fixture-1",publisher_id:"artha_kendra",publisher:"Artha Kendra",
   title:"<img src=x onerror=alert(1)> NABIL declares dividend",
@@ -58,7 +77,17 @@ async function main(){
     const context=await browser.newContext({viewport:{width:1280,height:900}});
     const page=await context.newPage(),errors=[];
     page.on("pageerror",error=>errors.push(error.message));
+    await page.route("https://kchakhabar.com/api/v1/today/finance.json?limit=24",async route=>{
+      financeCalls.push(route.request().url());
+      await route.fulfill({
+        status:200,
+        contentType:"application/json",
+        headers:{"Access-Control-Allow-Origin":"*"},
+        body:JSON.stringify(financePayload)
+      });
+    });
     await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
+    assert.equal(financeCalls.length,0,"K cha khabar finance channel must not load automatically");
     await page.waitForFunction(()=>document.querySelector("#news-items article"));
     assert.equal(await page.locator("#news-items article").count(),1);
     const marketCard=page.locator("#news-items article").first();
@@ -69,6 +98,18 @@ async function main(){
     assert.equal(await title.getAttribute("rel"),"noopener noreferrer");
     assert.match(await page.locator("#news-status").textContent(),/1 headlines/);
     assert.match(await page.locator("#news-status").textContent(),/next bounded refresh/);
+
+    await page.locator("#finance-news-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#finance-news-items article"));
+    assert.equal(financeCalls.length,1,"finance feed is called only after explicit user action");
+    const financeCard=page.locator("#finance-news-items article").first();
+    assert.equal(await financeCard.locator("h3 a").textContent(),financePayload.stories[0].topic_en);
+    assert.equal(await financeCard.locator("h3 a").getAttribute("href"),financePayload.stories[0].url);
+    assert.match(await financeCard.textContent(),/safe, synthetic finance-channel summary/);
+    assert.match(await page.locator("#finance-news-status").textContent(),/via K cha khabar/);
+    await page.locator("#finance-news-refresh").click();
+    await page.waitForFunction(()=>document.querySelector("#finance-news-status").textContent.includes("rate-limited"));
+    assert.equal(financeCalls.length,1,"finance refresh must respect the one-minute guard");
 
     const callsBeforeGlobalSelection=calls.length;
     await page.locator("#phase1-symbol-search").fill("NABIL");

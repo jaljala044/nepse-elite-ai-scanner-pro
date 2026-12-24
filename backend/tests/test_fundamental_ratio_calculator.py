@@ -89,8 +89,8 @@ class FundamentalRatioCalculatorTests(unittest.TestCase):
         income, balance, market = valid_inputs()
         income["amount_scale"] = "1000000"
         balance["amount_scale"] = "1000000"
-        income["share_scale"] = "100000"
-        market["share_scale"] = "100000"
+        income["share_scale"] = "1000000"
+        market["share_scale"] = "1000000"
         result, errors = self.calculate((income, balance, market))
         self.assertEqual(errors, [])
         self.assertEqual(result["derived_metrics"]["eps"], "2")

@@ -433,5 +433,53 @@ class GenerationBoundHistoryProjectionTests(unittest.TestCase):
         self.assertEqual(api._classify_history_freshness("not-a-date", self.cutoff), "INVALID")
 
 
+class GenerationBoundHistoryHttpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls._limit_patch = patch("app.broker_research_security.LIMIT", 1000)
+        cls._limit_patch.start()
+        cls._global_limit_patch = patch("app.broker_research_security.GLOBAL_LIMIT", 1000)
+        cls._global_limit_patch.start()
+        cls.addClassCleanup(cls._limit_patch.stop)
+        cls.addClassCleanup(cls._global_limit_patch.stop)
+
+    def test_generation_route_requires_bearer_and_sets_private_no_store(self):
+        token = "synthetic-generation-history-token"
+        cutoff = "2026-11-30T12:00:00Z"
+        inputs = {
+            "calendar_sha256": "a" * 64, "lifecycle_sha256": "b" * 64,
+            "canonical_rows_sha256": "c" * 64,
+            "scope": {"scope_start": "2023-11-30", "scope_end": "2026-11-30"},
+            "records": [{
+                "session_date": "2026-11-30", "observation_status": "traded",
+                "rights_status": "approved", "adjustment_basis": "raw_unadjusted",
+                "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear", "available_at": "2026-11-30T10:00:00Z",
+                "source_sha256": "d" * 64, "evidence_id": "evidence-1",
+                "ohlcv": {"open": 10, "high": 12, "low": 9, "close": 11, "volume": 100},
+            }],
+        }
+        readiness = {"review_candidate": True, "blockers": [], "scope": inputs["scope"]}
+        with patch.dict(os.environ, {"NEPSE_BROKER_RESEARCH_TOKEN": token}), \\
+             patch.object(api, "_load_inputs", return_value=inputs), \\
+             patch.object(api, "evaluate_scoped_history", return_value=readiness):
+            with TestClient(app) as client:
+                payload = {"available_as_of": cutoff, "years": 3}
+                denied = client.post("/v1/research/historical/NABIL", json=payload)
+                self.assertEqual(denied.status_code, 401)
+                success = client.post(
+                    "/v1/research/historical/NABIL", json=payload,
+                    headers={"Authorization": "Bearer " + token})
+                self.assertEqual(success.status_code, 200, success.text)
+                self.assertIn("no-store", success.headers["cache-control"])
+                self.assertTrue(success.json()["generation_id"].startswith("gh1-"))
+                forged = client.post(
+                    "/v1/research/historical/NABIL",
+                    json={**payload, "bars": [{"close": 999}], "release_id": "forged"},
+                    headers={"Authorization": "Bearer " + token})
+                self.assertEqual(forged.status_code, 422)
+
+
+
 if __name__ == "__main__":
     unittest.main()

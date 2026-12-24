@@ -182,7 +182,8 @@ async function visibilityChanged(id){
  const expected={};
  for(const [key,value] of Object.entries(savedSettings.periods))expected["chart-period-"+key]=String(value);
  for(const [key,value] of Object.entries(savedSettings.colors))expected["chart-color-"+key]=value;
- const scalarIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
+ const scalarIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height",panelOrder:"chart-panel-order"};
+ for(const key of panelKeys)scalarIds["panelHeight"+key]="chart-panel-height-"+key;
  for(const [key,controlId] of Object.entries(scalarIds))expected[controlId]=String(savedSettings[key]);
  const drafts=[],draftPatch={periods:{},colors:{}};
  for(const controlId of draftSettingIds){
@@ -233,9 +234,10 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  const stepInput=el("chart-psar-step"),maxInput=el("chart-psar-max"),step=stepInput&&stepInput.value!==""?Number(stepInput.value):psarStep,max=maxInput&&maxInput.value!==""?Number(maxInput.value):psarMax;
  if(!Number.isFinite(step)||!Number.isFinite(max)||step<0.001||max<step||max>1){status("chart-settings-status","Invalid PSAR acceleration. Previous settings retained.");return false;}
  if(el("chart-psar")?.checked&&typeof globalThis.NepseIndicators?.psar!=="function"){status("chart-settings-status","Parabolic SAR is unavailable in the loaded indicator library; previous settings retained.");return false;}
- const widthInput=el("chart-line-width"),opacityInput=el("chart-line-opacity"),heightInput=el("chart-panel-height"),styleInput=el("chart-line-style");
- const width=widthInput&&widthInput.value!==""?Number(widthInput.value):lineWidth,opacity=opacityInput&&opacityInput.value!==""?Number(opacityInput.value):lineOpacity,height=heightInput&&heightInput.value!==""?Number(heightInput.value):panelHeight,style=styleInput?.value||lineStyle;
- if(!Number.isFinite(width)||width<.5||width>5||!Number.isFinite(opacity)||opacity<.1||opacity>1||!Number.isInteger(height)||height<100||height>250||!["solid","dashed","dotted"].includes(style)){status("chart-settings-status","Invalid display style. Previous settings retained.");return false;}
+ const widthInput=el("chart-line-width"),opacityInput=el("chart-line-opacity"),heightInput=el("chart-panel-height"),styleInput=el("chart-line-style"),orderInput=el("chart-panel-order");
+ const width=widthInput&&widthInput.value!==""?Number(widthInput.value):lineWidth,opacity=opacityInput&&opacityInput.value!==""?Number(opacityInput.value):lineOpacity,height=heightInput&&heightInput.value!==""?Number(heightInput.value):panelHeight,style=styleInput?.value||lineStyle,order=orderInput?parsePanelOrder(orderInput.value):panelOrder,nextPanelHeights={...panelHeights};
+ for(const key of panelKeys){const input=el("chart-panel-height-"+key),v=input&&input.value!==""?Number(input.value):panelHeights[key];if(!Number.isInteger(v)||v<100||v>250){status("chart-settings-status","Invalid "+key.toUpperCase()+" panel height; use 100–250 px.");return false;}nextPanelHeights[key]=v;}
+ if(!order||!Number.isFinite(width)||width<.5||width>5||!Number.isFinite(opacity)||opacity<.1||opacity>1||!Number.isInteger(height)||height<100||height>250||!["solid","dashed","dotted"].includes(style)){status("chart-settings-status","Invalid display style. Previous settings retained.");return false;}
  const changedPeriods={},changedColors={};
  for(const key of Object.keys(periodDefaults)){
   if(fullSnapshot||next[key]!==savedSettings.periods[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch.periods||{},key)||settingsDraftVersions.has("chart-period-"+key))changedPeriods[key]=next[key];
@@ -245,10 +247,11 @@ async function applyIndicatorSettings({fullSnapshot=false}={}){
  }
  const patch={periods:changedPeriods,colors:changedColors};
  if(fullSnapshot)patch.visibility=Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked]));
- const scalar={bandMultiplier:m,supertrendMultiplier:trendMultiplier,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height};
- const scalarControlIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height"};
+ const scalar={bandMultiplier:m,supertrendMultiplier:trendMultiplier,rsiSmoothing:smoothing,psarStep:step,psarMax:max,lineWidth:width,lineStyle:style,lineOpacity:opacity,panelHeight:height,panelOrder:order};
+ const changedPanelHeights={};for(const key of panelKeys)if(fullSnapshot||nextPanelHeights[key]!==savedSettings.panelHeights[key]||settingsDraftVersions.has("chart-panel-height-"+key))changedPanelHeights[key]=nextPanelHeights[key];if(Object.keys(changedPanelHeights).length)patch.panelHeights=changedPanelHeights;
+ const scalarControlIds={bandMultiplier:"chart-band-multiplier",supertrendMultiplier:"chart-supertrend-multiplier",rsiSmoothing:"chart-rsi-smoothing-type",psarStep:"chart-psar-step",psarMax:"chart-psar-max",lineWidth:"chart-line-width",lineStyle:"chart-line-style",lineOpacity:"chart-line-opacity",panelHeight:"chart-panel-height",panelOrder:"chart-panel-order"};
  for(const [key,value] of Object.entries(scalar))if(fullSnapshot||value!==savedSettings[key]||Object.prototype.hasOwnProperty.call(unsavedSettingsPatch,key)||settingsDraftVersions.has(scalarControlIds[key]))patch[key]=value;
- periods=next;colors=nextColors;bandMultiplier=m;supertrendMultiplier=trendMultiplier;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;
+ periods=next;colors=nextColors;bandMultiplier=m;supertrendMultiplier=trendMultiplier;rsiSmoothing=smoothing;psarStep=step;psarMax=max;lineWidth=width;lineStyle=style;lineOpacity=opacity;panelHeight=height;panelOrder=[...order];panelHeights={...nextPanelHeights};
  const saved=await persistSettingsPatch(patch);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?(remoteSyncMessage||"Chart-only settings saved in this browser. Scanner strategy unchanged."):"Chart-only settings applied in memory; browser storage unavailable. Scanner strategy unchanged.");draw();return true;
@@ -260,10 +263,11 @@ async function resetIndicatorSettings(){
  for(const [key,v] of Object.entries(periodDefaults)){const input=el("chart-period-"+key);if(input)input.value=v;}
  for(const [key,v] of Object.entries(colorDefaults)){const input=el("chart-color-"+key);if(input)input.value=v;}
  const defaults=defaultSettings();
- const controlValues={"band-multiplier":defaults.bandMultiplier,"supertrend-multiplier":defaults.supertrendMultiplier,"rsi-smoothing-type":"SMMA","psar-step":.02,"psar-max":.2,"line-width":1.7,"line-style":"solid","line-opacity":1,"panel-height":125};
+ const controlValues={"band-multiplier":defaults.bandMultiplier,"supertrend-multiplier":defaults.supertrendMultiplier,"rsi-smoothing-type":"SMMA","psar-step":.02,"psar-max":.2,"line-width":1.7,"line-style":"solid","line-opacity":1,"panel-height":125,"panel-order":defaults.panelOrder.join(",")};
+  for(const key of panelKeys)controlValues["panel-height-"+key]=defaults.panelHeights[key];
  for(const [id,value] of Object.entries(controlValues)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const id of visibilityIds){const input=el(id);if(input)input.checked=visibilityDefaults[id];}
- periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=defaults.bandMultiplier;supertrendMultiplier=defaults.supertrendMultiplier;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;
+ periods={...defaults.periods};colors={...defaults.colors};bandMultiplier=defaults.bandMultiplier;supertrendMultiplier=defaults.supertrendMultiplier;rsiSmoothing="SMMA";psarStep=.02;psarMax=.2;lineWidth=1.7;lineStyle="solid";lineOpacity=1;panelHeight=125;panelOrder=defaultPanelOrder();panelHeights=defaultPanelHeights();
  const saved=await persistSettingsPatch(defaults);
  if(saved){clearCapturedSettingsDrafts(appliedDrafts);syncSettings(savedSettings,true);}
  status("chart-settings-status",saved?(remoteSyncMessage||"Factory defaults restored in this browser."):"Factory defaults restored in memory; browser storage unavailable.");draw();
@@ -277,12 +281,12 @@ function validLayout(x){
  if(!x.colors||!Object.keys(colorDefaults).every(k=>typeof x.colors[k]==="string"&&/^#[0-9a-f]{6}$/i.test(x.colors[k])))return false;
  if(!x.checks||!layoutChecks.every(k=>typeof x.checks[k]==="boolean"))return false;
  const bounded=(v,a,b)=>Number.isFinite(v)&&v>=a&&v<=b;
- return ["SMMA","SMA","EMA","WMA","VWMA"].includes(x.smoothing)&&bounded(x.multiplier,.1,10)&&bounded(x.supertrendMultiplier,.1,10)&&bounded(x.step,.001,1)&&bounded(x.max,x.step,1)&&bounded(x.width,.5,5)&&bounded(x.opacity,.1,1)&&Number.isInteger(x.height)&&bounded(x.height,100,250)&&["solid","dashed","dotted"].includes(x.style);
+ return validPanelOrder(x.panelOrder)&&validPanelHeights(x.panelHeights)&&["SMMA","SMA","EMA","WMA","VWMA"].includes(x.smoothing)&&bounded(x.multiplier,.1,10)&&bounded(x.supertrendMultiplier,.1,10)&&bounded(x.step,.001,1)&&bounded(x.max,x.step,1)&&bounded(x.width,.5,5)&&bounded(x.opacity,.1,1)&&Number.isInteger(x.height)&&bounded(x.height,100,250)&&["solid","dashed","dotted"].includes(x.style);
 }
 function normalizeLegacyLayout(layout){
  if(!layout||!layout.periods)return layout;
  const periods={supertrend:periodDefaults.supertrend,...layout.periods};
- return {supertrendMultiplier:defaultSettings().supertrendMultiplier,...layout,periods};
+ return {supertrendMultiplier:defaultSettings().supertrendMultiplier,panelOrder:defaultPanelOrder(),panelHeights:defaultPanelHeights(),...layout,periods};
 }
 function newLayoutId(){return globalThis.crypto?.randomUUID?.()||("layout-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));}
 function readLayouts(){
@@ -773,14 +777,16 @@ async function initializeRemotePreferences(){
   return false;
  }
 }
-function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,supertrendMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle};}
+function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,supertrendMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle,panelOrder:[...panelOrder],panelHeights:{...panelHeights}};}
 async function restoreLayout(x){
  if(!validLayout(x))throw Error("Invalid layout");
+ panelOrder=[...x.panelOrder];panelHeights={...x.panelHeights};
  if(!hasSmoothingMethod(globalThis.NepseIndicators,x.smoothing))throw Error("This layout requires an RSI smoothing method unavailable in the loaded indicator library.");
  if(x.checks.psar&&typeof globalThis.NepseIndicators?.psar!=="function")throw Error("This layout requires Parabolic SAR unavailable in the loaded indicator library.");
  for(const k of Object.keys(periodDefaults)){const input=el("chart-period-"+k);if(input)input.value=x.periods[k];}
  for(const k of Object.keys(colorDefaults)){const input=el("chart-color-"+k);if(input)input.value=x.colors[k];}
- const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"supertrend-multiplier":x.supertrendMultiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style};
+ const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"supertrend-multiplier":x.supertrendMultiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style,"panel-order":x.panelOrder.join(",")};
+ for(const key of panelKeys)controls["panel-height-"+key]=x.panelHeights[key];
  for(const [id,value] of Object.entries(controls)){const input=el("chart-"+id);if(input)input.value=value;}
  for(const k of layoutChecks){const input=el("chart-"+k);if(input)input.checked=x.checks[k];}
  const previousFrame=el("chart-frame").value;el("chart-frame").value=x.frame;el("chart-count").value=x.count;

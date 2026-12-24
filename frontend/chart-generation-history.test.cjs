@@ -16,7 +16,7 @@ assert.match(chart, /d\.source_availability/);
 assert.match(chart, /d\.freshness/);
 assert.match(chart, /d\.bars/);
 assert.doesNotMatch(chart, /\/v1\/data\//);
-assert.match(chart, /a.date>cutoff.slice\\(0,10\\)/);
+assert.ok(chart.includes("a.date>cutoff.slice(0,10)"));
 assert.doesNotMatch(chart, /fetch\("\/v1\/scan"/);
 assert.match(chart, /generation-bound structural replay is not available/);
 console.log("generation-bound chart history contract: PASS");

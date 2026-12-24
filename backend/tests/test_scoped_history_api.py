@@ -360,5 +360,68 @@ class ScopedHistoryApiTests(unittest.TestCase):
                 self.assertEqual(forged.status_code, 422)
 
 
+class GenerationBoundHistoryProjectionTests(unittest.TestCase):
+    def setUp(self):
+        self.cutoff = datetime.fromisoformat("2026-11-30T12:00:00+00:00")
+        self.inputs = {
+            "calendar_sha256": "a" * 64, "lifecycle_sha256": "b" * 64,
+            "canonical_rows_sha256": "c" * 64,
+            "scope": {"scope_start": "2023-11-30", "scope_end": "2026-11-30"},
+            "records": [{
+                "session_date": "2026-11-30", "observation_status": "traded",
+                "rights_status": "approved", "adjustment_basis": "raw_unadjusted",
+                "price_basis_status": "verified_unadjusted_no_actions",
+                "corporate_action_status": "clear", "available_at": "2026-11-30T10:00:00Z",
+                "source_sha256": "d" * 64, "evidence_id": "evidence-1",
+                "ohlcv": {"open": 10, "high": 12, "low": 9, "close": 11, "volume": 100},
+            }],
+        }
+        self.readiness = {"review_candidate": True, "blockers": [], "scope": self.inputs["scope"]}
+
+    def test_generation_is_content_addressed_and_carries_source_availability(self):
+        first = api._generation_bound_history_projection("NABIL", self.cutoff, self.inputs, self.readiness)
+        second = api._generation_bound_history_projection("NABIL", self.cutoff, self.inputs, self.readiness)
+        self.assertEqual(first["generation_id"], second["generation_id"])
+        self.assertTrue(first["generation_id"].startswith("gh1-"))
+        self.assertEqual(first["release_id"], "canonical-reviewed-rows-sha256:" + "c" * 64)
+        self.assertEqual(first["source_availability"]["latest_session"], "2026-11-30")
+        self.assertEqual(first["source_availability"]["latest_source_available_at"], "2026-11-30T10:00:00Z")
+        self.assertEqual(first["freshness"]["status"], "UNKNOWN")
+        self.assertEqual(first["bars"][0]["close"], 11)
+        self.assertFalse(first["buy_authorized"])
+        self.assertEqual(first["decision"], "NO_TRADE")
+
+    def test_generation_changes_when_evidence_or_observation_changes(self):
+        first = api._generation_bound_history_projection("NABIL", self.cutoff, self.inputs, self.readiness)
+        changed = json.loads(json.dumps(self.inputs))
+        changed["records"][0]["ohlcv"]["close"] = 11.5
+        changed["records"][0]["source_sha256"] = "f" * 64
+        second = api._generation_bound_history_projection("NABIL", self.cutoff, changed, self.readiness)
+        self.assertNotEqual(first["generation_id"], second["generation_id"])
+
+    def test_rejects_adjusted_or_unreviewed_rows(self):
+        for field, value in (("adjustment_basis", "split_adjusted"),
+                             ("price_basis_status", "verified_adjusted"),
+                             ("corporate_action_status", "adjusted_verified"),
+                             ("rights_status", "unverified")):
+            changed = json.loads(json.dumps(self.inputs))
+            changed["records"][0][field] = value
+            with self.subTest(field=field):
+                with self.assertRaises(api.ScopedEvidenceUnavailable):
+                    api._generation_bound_history_projection("NABIL", self.cutoff, changed, self.readiness)
+
+    def test_rejects_blocked_empty_and_duplicate_generations(self):
+        with self.assertRaises(api.ScopedEvidenceUnavailable):
+            api._generation_bound_history_projection(
+                "NABIL", self.cutoff, self.inputs, {"review_candidate": False, "blockers": ["blocked"]})
+        empty = {**self.inputs, "records": []}
+        with self.assertRaises(api.ScopedEvidenceUnavailable):
+            api._generation_bound_history_projection("NABIL", self.cutoff, empty, self.readiness)
+        duplicate = json.loads(json.dumps(self.inputs))
+        duplicate["records"].append(dict(duplicate["records"][0]))
+        with self.assertRaises(api.ScopedEvidenceUnavailable):
+            api._generation_bound_history_projection("NABIL", self.cutoff, duplicate, self.readiness)
+
+
 if __name__ == "__main__":
     unittest.main()

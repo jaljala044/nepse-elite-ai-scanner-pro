@@ -15,6 +15,8 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
         return dict({"source_url": "https://www.sebon.gov.np/report",
                      "payload_bytes": payload,
                      "sha256": hashlib.sha256(payload).hexdigest(),
+                     "published_at": "2026-01-08T10:00:00Z",
+                     "available_at": "2026-01-08T22:00:00Z",
                      "fetched_at": "2026-01-09T00:00:00Z",
                      "reporting_period": "FY2025",
                      "metrics": {"pe_ratio": "10"}}, **changes)
@@ -103,11 +105,52 @@ class FinancialEvidenceSecurityTests(unittest.TestCase):
                 self.assertIsNone(item)
                 self.assertIn("acquisition_timestamp_invalid", errors)
 
-    def test_artifact_uses_latest_availability(self):
-        item, errors = self.build(available_at="2026-01-09T12:00:00Z",
-                                  published_at="2026-01-08T00:00:00Z")
+    def test_artifact_preserves_explicit_availability_timestamp(self):
+        item, errors = self.build(
+            available_at="2026-01-09T12:00:00Z",
+            published_at="2026-01-08T00:00:00Z",
+            fetched_at="2026-01-09T12:30:00Z",
+        )
         self.assertEqual(errors, [])
         self.assertEqual(item["available_at"], "2026-01-09T12:00:00+00:00")
+
+    def test_required_source_timestamps_are_not_inferred_from_fetch_time(self):
+        for field in ("published_at", "available_at"):
+            artifact = self.artifact()
+            artifact.pop(field)
+            item, errors = build_fundamental_item(
+                artifact, kind="valuation", cutoff=CUTOFF
+            )
+            self.assertIsNone(item)
+            self.assertIn("acquisition_timestamp_missing", errors)
+
+    def test_availability_timeline_must_be_ordered(self):
+        cases = (
+            ({"available_at": "2026-01-08T09:00:00Z"}, "availability_before_publication"),
+            ({"fetched_at": "2026-01-08T21:00:00Z"}, "fetched_before_availability"),
+        )
+        for changes, expected in cases:
+            with self.subTest(expected=expected):
+                item, errors = self.build(**changes)
+                self.assertIsNone(item)
+                self.assertIn(expected, errors)
+
+    def test_consumer_requires_all_point_in_time_timestamps(self):
+        for field in ("published_at", "available_at", "fetched_at"):
+            item = self.item()
+            item.pop(field)
+            self.assertIn(
+                "valuation_required_timestamps_missing",
+                validate_fundamental_item(item, kind="valuation", cutoff=CUTOFF),
+            )
+
+    def test_consumer_rejects_invalid_timestamp_order(self):
+        item = self.item()
+        item["available_at"] = "2026-01-08T09:00:00Z"
+        self.assertIn(
+            "valuation_availability_timeline_invalid",
+            validate_fundamental_item(item, kind="valuation", cutoff=CUTOFF),
+        )
         self.assertEqual(item["published_at"], "2026-01-08T00:00:00Z")
 
     def test_artifact_conflicting_digest_alias_denied(self):

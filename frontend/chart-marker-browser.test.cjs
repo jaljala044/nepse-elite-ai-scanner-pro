@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/v1/universe"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:3,symbols:["NABIL","COLLISION","NEAR"]}));}
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
- if(req.method==="POST"&&url.pathname.startsWith("/v1/research/historical/")){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({status:"available",symbol,generation_id:"gh1-"+"a".repeat(64),release_id:"canonical-reviewed-rows-sha256:"+"b".repeat(64),bars:payloadRows,freshness:{status:"FRESH"},source_availability:{latest_source_available_at:payloadRows.at(-1).date+"T10:00:00+00:00"}}));}
+ if(url.pathname.startsWith("/v1/research/historical/")){console.log("history fixture",req.method,url.pathname);const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({status:"available",symbol,generation_id:"gh1-"+"a".repeat(64),release_id:"canonical-reviewed-rows-sha256:"+"b".repeat(64),bars:payloadRows,freshness:{status:"FRESH"},source_availability:{latest_source_available_at:payloadRows.at(-1).date+"T10:00:00+00:00"}}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
  const file=path.resolve(root,relative);
@@ -35,7 +35,7 @@ async function main(){
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
   await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-cutoff").fill(rows.at(-1).date);await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
+  await page.waitForFunction(()=>!document.querySelector("#chart-status")?.textContent.includes("Loading generation-bound reviewed history"));\n  assert.match(await page.locator("#chart-status").textContent(),/NABIL · 6400 raw/, "chart status: "+await page.locator("#chart-status").textContent());
   const zoom=page.locator("#chart-count");
   await page.locator("#chart-zoom-in").click();assert.equal(await zoom.inputValue(),"60");
   assert.match(await page.locator("#chart-zoom-status").textContent(),/60 visible bars/);

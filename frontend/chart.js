@@ -11,7 +11,7 @@ function aggregate(frame){if(frame==="daily")return rows;const m=new Map();for(c
 function smoothingMethod(smoothing){return {SMMA:"wilder",SMA:"sma",EMA:"ema",WMA:"wma",VWMA:"vwma"}[smoothing]||null;}
 function hasSmoothingMethod(api,smoothing){const method=smoothingMethod(smoothing);return Boolean(method&&typeof api?.[method]==="function");}
 const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9,"supertrend":10}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
-let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125;
+let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125,panelOrder=["rsi","macd","atr","rvol","obv","mfi","adx"],panelHeights={rsi:125,macd:125,atr:125,rvol:125,obv:125,mfi:125,adx:125};
 const settingsKey="nepse-chart-indicator-settings-v1";
 // Shared across same-origin tabs so an in-flight remote acknowledgement cannot clear a newer local edit.
 const syncStateKey="nepse.chart.account-sync.v1";
@@ -71,13 +71,19 @@ function writeAccountRevision(ownerKey,revision){
 }
 const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
-const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,supertrendMultiplier:3,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125});
-const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,supertrendMultiplier:r.supertrendMultiplier,visibility:{...r.visibility},rsiSmoothing:r.rsiSmoothing,psarStep:r.psarStep,psarMax:r.psarMax,lineWidth:r.lineWidth,lineStyle:r.lineStyle,lineOpacity:r.lineOpacity,panelHeight:r.panelHeight});
+const panelKeys=["rsi","macd","atr","rvol","obv","mfi","adx"],defaultPanelOrder=()=>[...panelKeys],defaultPanelHeights=()=>Object.fromEntries(panelKeys.map(k=>[k,125]));
+function validPanelOrder(v){return Array.isArray(v)&&v.length===panelKeys.length&&v.every(k=>typeof k==="string")&&new Set(v).size===panelKeys.length&&v.every(k=>panelKeys.includes(k));}
+function validPanelHeights(v){return !!v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===panelKeys.length&&panelKeys.every(k=>Number.isInteger(v[k])&&v[k]>=100&&v[k]<=250);}
+function parsePanelOrder(v){const order=String(v||"").split(",").map(k=>k.trim().toLowerCase());return validPanelOrder(order)?order:null;}
+const defaultSettings=()=>({version:1,periods:{...periodDefaults},colors:{...colorDefaults},bandMultiplier:2,supertrendMultiplier:3,visibility:{...visibilityDefaults},rsiSmoothing:"SMMA",psarStep:.02,psarMax:.2,lineWidth:1.7,lineStyle:"solid",lineOpacity:1,panelHeight:125,panelOrder:defaultPanelOrder(),panelHeights:defaultPanelHeights()});
+const cloneSettings=r=>({version:1,periods:{...r.periods},colors:{...r.colors},bandMultiplier:r.bandMultiplier,supertrendMultiplier:r.supertrendMultiplier,visibility:{...r.visibility},rsiSmoothing:r.rsiSmoothing,psarStep:r.psarStep,psarMax:r.psarMax,lineWidth:r.lineWidth,lineStyle:r.lineStyle,lineOpacity:r.lineOpacity,panelHeight:r.panelHeight,panelOrder:[...r.panelOrder],panelHeights:{...r.panelHeights}});
 function normalizeSettings(record){
  if(!record||typeof record!=="object"||Array.isArray(record)||record.version!==1||!record.periods||!record.colors||!record.visibility)return null;
  const defaults=defaultSettings();
  const normalized={...defaults,periods:{...defaults.periods,...record.periods},colors:{...defaults.colors,...record.colors},visibility:{...defaults.visibility,...record.visibility}};
  for(const key of ["bandMultiplier","supertrendMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(record[key]!==undefined)normalized[key]=record[key];
+ if(record.panelOrder!==undefined)normalized.panelOrder=record.panelOrder;
+ if(record.panelHeights!==undefined)normalized.panelHeights={...defaults.panelHeights,...record.panelHeights};
  return validSettings(normalized)?normalized:null;
 }
 function validSettings(record){
@@ -93,7 +99,8 @@ function validSettings(record){
  &&Number.isFinite(record.lineWidth)&&record.lineWidth>=.5&&record.lineWidth<=5
  &&["solid","dashed","dotted"].includes(record.lineStyle)
  &&Number.isFinite(record.lineOpacity)&&record.lineOpacity>=.1&&record.lineOpacity<=1
- &&Number.isInteger(record.panelHeight)&&record.panelHeight>=100&&record.panelHeight<=250;
+ &&Number.isInteger(record.panelHeight)&&record.panelHeight>=100&&record.panelHeight<=250
+ &&validPanelOrder(record.panelOrder)&&validPanelHeights(record.panelHeights);
 }
 let savedSettings=defaultSettings();
 const settingsDraftVersions=new Map();
@@ -104,19 +111,21 @@ function syncSettings(record,updateControls=false){
  if(updateControls){
   for(const [key,value] of Object.entries(record.periods)){const id="chart-period-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
   for(const [key,value] of Object.entries(record.colors)){const id="chart-color-"+key,input=el(id);if(input&&!settingsDraftVersions.has(id))input.value=value;}
-  const controlValues={"band-multiplier":record.bandMultiplier,"supertrend-multiplier":record.supertrendMultiplier,"rsi-smoothing-type":record.rsiSmoothing,"psar-step":record.psarStep,"psar-max":record.psarMax,"line-width":record.lineWidth,"line-style":record.lineStyle,"line-opacity":record.lineOpacity,"panel-height":record.panelHeight};
+  const controlValues={"band-multiplier":record.bandMultiplier,"supertrend-multiplier":record.supertrendMultiplier,"rsi-smoothing-type":record.rsiSmoothing,"psar-step":record.psarStep,"psar-max":record.psarMax,"line-width":record.lineWidth,"line-style":record.lineStyle,"line-opacity":record.lineOpacity,"panel-height":record.panelHeight,"panel-order":record.panelOrder.join(",")};
+  for(const key of panelKeys)controlValues["panel-height-"+key]=record.panelHeights[key];
   for(const [id,value] of Object.entries(controlValues)){const controlId="chart-"+id,input=el(controlId);if(input&&!settingsDraftVersions.has(controlId))input.value=value;}
   for(const id of visibilityIds){const input=el(id);if(input)input.checked=record.visibility[id];}
  }
- periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;supertrendMultiplier=record.supertrendMultiplier;rsiSmoothing=record.rsiSmoothing;psarStep=record.psarStep;psarMax=record.psarMax;lineWidth=record.lineWidth;lineStyle=record.lineStyle;lineOpacity=record.lineOpacity;panelHeight=record.panelHeight;savedSettings=cloneSettings(record);
+ periods={...record.periods};colors={...record.colors};bandMultiplier=record.bandMultiplier;supertrendMultiplier=record.supertrendMultiplier;rsiSmoothing=record.rsiSmoothing;psarStep=record.psarStep;psarMax=record.psarMax;lineWidth=record.lineWidth;lineStyle=record.lineStyle;lineOpacity=record.lineOpacity;panelHeight=record.panelHeight;panelOrder=[...record.panelOrder];panelHeights={...record.panelHeights};savedSettings=cloneSettings(record);
 }
 let unsavedSettingsPatch={};
 function mergeSettingsPatch(a,b){
- return {...a,...b,periods:{...(a.periods||{}),...(b.periods||{})},colors:{...(a.colors||{}),...(b.colors||{})},visibility:{...(a.visibility||{}),...(b.visibility||{})}};
+ return {...a,...b,periods:{...(a.periods||{}),...(b.periods||{})},colors:{...(a.colors||{}),...(b.colors||{})},visibility:{...(a.visibility||{}),...(b.visibility||{})},panelHeights:{...(a.panelHeights||{}),...(b.panelHeights||{})}};
 }
 function applySettingsPatch(record,patch){
  const merged={...record,periods:{...record.periods,...(patch.periods||{})},colors:{...record.colors,...(patch.colors||{})},visibility:{...record.visibility,...(patch.visibility||{})}};
- for(const key of ["bandMultiplier","supertrendMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight"])if(patch[key]!==undefined)merged[key]=patch[key];
+ for(const key of ["bandMultiplier","supertrendMultiplier","rsiSmoothing","psarStep","psarMax","lineWidth","lineStyle","lineOpacity","panelHeight","panelOrder"])if(patch[key]!==undefined)merged[key]=patch[key];
+ if(patch.panelHeights)merged.panelHeights={...record.panelHeights,...patch.panelHeights};
  return merged;
 }
 async function persistSettingsPatch(patch){

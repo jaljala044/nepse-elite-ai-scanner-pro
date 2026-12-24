@@ -883,7 +883,7 @@ async function load(){
  const id=++generation;++structureGeneration;const s=el("chart-symbol").value.trim().toUpperCase(),cutoff=el("chart-cutoff").value;
  symbol=/^[A-Z0-9.-]{1,16}$/.test(s)?s:"";rows=[];events=[];reviewed=false;historyEnvelope=null;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");
  if(!/^[A-Z0-9.-]{1,16}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}
- if(!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)){status("chart-status","Choose an explicit decision cutoff date and time (Nepal time).");return;}
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cutoff)){status("chart-status","Choose an explicit decision cutoff date and time (Nepal time).");return;}
  status("chart-status","Loading generation-bound reviewed history…");
  try{
   const response=await fetch("/v1/research/historical/"+encodeURIComponent(s),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({available_as_of:cutoff+":00+05:45",years:3}),cache:"no-store",signal:AbortSignal.timeout(15000)});

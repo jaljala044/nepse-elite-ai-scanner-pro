@@ -111,6 +111,15 @@ jobs:
             -H 'x-nepse-subject: staging-reviewer' \
             http://127.0.0.1:18000/v1/imports)
           test "$code" = "403" || { echo "expected 403, got $code"; exit 1; }
+      - name: Install Playwright browser dependencies
+        run: |
+          npm --prefix e2e ci
+          node e2e/node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: FE16–FE25 generation-bound chart browser/network matrix
+        env:
+          BASE_URL: http://127.0.0.1:18000
+          NEPSE_PROXY_SECRET: ci-secret-not-a-real-credential-0123456789abcdef
+        run: node e2e/node_modules/@playwright/test/cli.js test e2e/chart-generation-history.spec.mjs
       - name: Collect container logs on failure
         if: failure()
         run: docker logs --no-color nepse-staging || true

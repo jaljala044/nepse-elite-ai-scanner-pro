@@ -23,6 +23,9 @@ jobs:
           secret=$(python -c 'import secrets; print(secrets.token_hex(32))')
           echo "::add-mask::$secret"
           echo "NEPSE_PROXY_SECRET=$secret" >> "$GITHUB_ENV"
+          # This is a disposable local CI drill, never a staging/production deployment.
+          echo "NEPSE_DEPLOYMENT_MODE=development" >> "$GITHUB_ENV"
+          echo "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT=1" >> "$GITHUB_ENV"
           echo "COMPOSE_PROJECT_NAME=nepse-drill-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
           echo "NEPSE_DATA_VOLUME=nepse-drill-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_ENV"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262

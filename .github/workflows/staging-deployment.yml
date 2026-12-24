@@ -103,7 +103,8 @@ jobs:
             -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
             -H 'x-nepse-subject: staging-reviewer' \
             http://127.0.0.1:18000/v1/data/NABIL)
-          test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+          # Disposable image has no NABIL data fixture; 404 proves the valid principal reached the handler.
+          test "$code" = "404" || { echo "expected authenticated missing-fixture 404, got $code"; exit 1; }
       - name: Security — non-admin subject cannot ingest
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \

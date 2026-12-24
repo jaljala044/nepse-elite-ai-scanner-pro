@@ -27,7 +27,7 @@ async function openChart(page, response) {
   });
   await page.goto(`${BASE}/terminal`, { waitUntil: "domcontentloaded" });
   await page.locator("#chart-symbol").fill("NABIL");
-  await page.locator("#chart-cutoff").fill("2026-11-30");
+  await page.locator("#chart-cutoff").fill("2026-11-30T23:59");
   await page.locator("#chart-load").click();
 }
 

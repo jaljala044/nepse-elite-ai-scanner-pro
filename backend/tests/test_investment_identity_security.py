@@ -8,7 +8,9 @@ class InvestmentIdentitySecurityTests(unittest.TestCase):
         common = dict(symbol="NABIL", horizon="investment", status="verified",
                       trust_tier="authenticated_store", source_ids=["synthetic"],
                       coverage="1", reporting_period="FY2025",
+                      published_at="2026-01-08T12:00:00Z",
                       available_at="2026-01-09T00:00:00Z",
+                      fetched_at="2026-01-09T00:00:00Z",
                       source_payload_sha256="a" * 64)
         return dict(symbol="NABIL", as_of_date="2026-01-10",
                     fundamentals=dict(common, metrics={"eps": "10"}),

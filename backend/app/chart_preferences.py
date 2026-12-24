@@ -54,11 +54,14 @@ class RevisionConflict(Exception):
 
 
 def factory_settings():
-    return {
+    settings = {
         "version": 1, "periods": dict(PERIODS), "colors": dict(COLORS),
         "visibility": {"chart-" + key: key in {"price-markers", "rsi"} for key in CHECKS},
         **_SCALARS,
     }
+    settings["panelOrder"] = list(_SCALARS["panelOrder"])
+    settings["panelHeights"] = dict(_SCALARS["panelHeights"])
+    return settings
 
 
 def _keys(value, expected):
@@ -104,6 +107,7 @@ def _settings(value):
             or not _integer(value["panelHeight"], 100, 250)
             or type(value["panelOrder"]) is not list
             or len(value["panelOrder"]) != 7
+            or not all(type(item) is str for item in value["panelOrder"])
             or set(value["panelOrder"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}
             or type(value["panelHeights"]) is not dict
             or set(value["panelHeights"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}

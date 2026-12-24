@@ -995,11 +995,10 @@ def _is_public_shell_asset(request: Request) -> bool:
 @app.middleware("http")
 async def private_deployment_gate(request: Request, call_next):
     private_path = (
-        request.url.path.startswith(("/v1/account/", "/v1/portfolios"))
+        request.url.path.startswith(("/v1/account/", "/v1/portfolios", "/v1/data/"))
         or request.url.path in {
             "/v1/chart-preferences",
             "/v1/research/restricted-candidates/status",
-            "/v1/data",
         }
     )
 

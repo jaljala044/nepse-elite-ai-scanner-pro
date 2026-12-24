@@ -780,9 +780,9 @@ async function initializeRemotePreferences(){
 function snapshotLayout(){return {version:1,frame:el("chart-frame").value,count:Number(el("chart-count").value),periods:{...periods},colors:{...colors},checks:Object.fromEntries(layoutChecks.map(k=>[k,!!el("chart-"+k)?.checked])),smoothing:rsiSmoothing,multiplier:bandMultiplier,supertrendMultiplier,step:psarStep,max:psarMax,width:lineWidth,opacity:lineOpacity,height:panelHeight,style:lineStyle,panelOrder:[...panelOrder],panelHeights:{...panelHeights}};}
 async function restoreLayout(x){
  if(!validLayout(x))throw Error("Invalid layout");
- panelOrder=[...x.panelOrder];panelHeights={...x.panelHeights};
  if(!hasSmoothingMethod(globalThis.NepseIndicators,x.smoothing))throw Error("This layout requires an RSI smoothing method unavailable in the loaded indicator library.");
  if(x.checks.psar&&typeof globalThis.NepseIndicators?.psar!=="function")throw Error("This layout requires Parabolic SAR unavailable in the loaded indicator library.");
+ panelOrder=[...x.panelOrder];panelHeights={...x.panelHeights};
  for(const k of Object.keys(periodDefaults)){const input=el("chart-period-"+k);if(input)input.value=x.periods[k];}
  for(const k of Object.keys(colorDefaults)){const input=el("chart-color-"+k);if(input)input.value=x.colors[k];}
  const controls={"rsi-smoothing-type":x.smoothing,"band-multiplier":x.multiplier,"supertrend-multiplier":x.supertrendMultiplier,"psar-step":x.step,"psar-max":x.max,"line-width":x.width,"line-opacity":x.opacity,"panel-height":x.height,"line-style":x.style,"panel-order":x.panelOrder.join(",")};
@@ -853,7 +853,7 @@ function renderIndicatorPanel(host,p,count){
  const graph=make("svg",{viewBox:"0 0 1000 "+height,width:"100%",height,preserveAspectRatio:"none",role:"img","aria-label":p.label+" over same visible observations as price"});
  for(const v of guides)graph.append(make("line",{x1:10,x2:930,y1:y(v),y2:y(v),stroke:"#64748b","stroke-dasharray":"4 4"}));
  for(const s of series){if(s.histogram){s.values.forEach((v,i)=>{if(!Number.isFinite(v))return;const zero=y(0),value=y(v);graph.append(make("rect",{x:x(i)-Math.max(1,920/count*.28),y:Math.min(zero,value),width:Math.max(1,920/count*.56),height:Math.max(1,Math.abs(zero-value)),fill:s.color,opacity:lineOpacity}));});continue;}let d="",started=false;s.values.forEach((v,i)=>{if(!Number.isFinite(v)){started=false;return;}d+=(started?" L":" M")+x(i)+" "+y(v);started=true;});if(d)graph.append(make("path",{d,fill:"none",stroke:s.color,"stroke-width":lineWidth,opacity:lineOpacity,...(dash?{"stroke-dasharray":dash}:{})}));}
- graph.append(make("text",{x:935,y:24,fill:"#98a8bc","font-size":12},max.toFixed(2)),make("text",{x:935,y:110,fill:"#98a8bc","font-size":12},min.toFixed(2)));
+ graph.append(make("text",{x:935,y:24,fill:"#98a8bc","font-size":12},max.toFixed(2)),make("text",{x:935,y:height-15,fill:"#98a8bc","font-size":12},min.toFixed(2)));
  host.append(graph);
 }
 function draw(){svg.replaceChildren();status("chart-readout","");const panelHost=el("chart-indicator-panels");if(panelHost)panelHost.replaceChildren();const frame=el("chart-frame").value,fullData=aggregate(frame),data=fullData.slice(-Number(el("chart-count").value)),close=fullData.map(r=>r.close);document.dispatchEvent(new CustomEvent("nepse-chart-data",{detail:{rows:data.map(r=>({...r})),dailyRows:rows.map(r=>({...r})),frame,symbol}}));if(!data.length){status("chart-indicator-status","Load history to calculate indicators.");return;}let overlays=[];

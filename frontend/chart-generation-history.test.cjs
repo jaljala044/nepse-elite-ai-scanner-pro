@@ -8,7 +8,7 @@ assert.match(html, /id="chart-cutoff" type="datetime-local" required/);
 assert.match(html, /Decision cutoff \(Nepal time\)/);
 assert.match(chart, /\/v1\/research\/historical\//);
 assert.match(chart, /method:"POST"/);
-assert.match(chart, /available_as_of:cutoff\+"T23:59:59\+05:45"/);
+assert.match(chart, /available_as_of:cutoff\+":00\+05:45"/);
 assert.match(chart, /years:3/);
 assert.match(chart, /gh1-\[0-9a-f\]\{64\}/);
 assert.match(chart, /d\.release_id/);

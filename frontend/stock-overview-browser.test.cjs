@@ -37,6 +37,7 @@ async function main(){
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   assert.equal(await page.locator(".stock-range-track").getAttribute("aria-label"),"52-week range position unavailable");
   await page.locator("#chart-symbol").fill("NABIL");
+  await page.locator("#chart-cutoff").fill(nepalDate);
   await page.locator("#chart-load").click();
   await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 400 raw"));
   assert.equal(await page.locator("#stock-overview-date").textContent(),day(399));

@@ -69,10 +69,19 @@ class DeploymentAuthPerimeterTests(unittest.TestCase):
             response = self.client.get("/v1/data/NABIL", headers=HEADERS)
             self.assertNotEqual(response.status_code, 401)
 
-    def test_public_market_readiness_remains_public_in_production(self):
+    def test_backend_market_route_requires_proxy_identity_in_production(self):
+        # Public access is provided by the Caddy edge, not direct backend access.
         with self._request_environment(NEPSE_DEPLOYMENT_MODE="production"):
-            response = self.client.get("/v1/market-health")
+            self.assertEqual(self.client.get("/v1/market-health").status_code, 401)
+            response = self.client.get("/v1/market-health", headers=HEADERS)
             self.assertEqual(response.status_code, 200)
+
+    def test_explicit_development_opt_in_allows_direct_public_market_read(self):
+        with self._request_environment(
+            NEPSE_DEPLOYMENT_MODE="development",
+            NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT="1",
+        ):
+            self.assertEqual(self.client.get("/v1/market-health").status_code, 200)
 
 
 if __name__ == "__main__":

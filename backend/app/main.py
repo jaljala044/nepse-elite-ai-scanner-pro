@@ -1008,15 +1008,11 @@ async def private_deployment_gate(request: Request, call_next):
             response.headers["Pragma"] = "no-cache"
         return response
 
-    # Protect private account/history routes and privileged ingestion only.
-    # Public market/research/news endpoints remain publicly readable.
-    protected_path = private_path or request.url.path in {"/v1/ingest/csv", "/v1/imports"}
-
-    # Every deployed or unknown environment authenticates protected routes.
-    # Only explicitly opted-in local development and verified static shell
-    # files are exempt from this route-scoped perimeter.
+    # The backend is never exposed as an unauthenticated public API in a
+    # deployed/unknown environment. Caddy is the public edge: it performs
+    # user-facing auth for public research reads and injects the verified
+    # proxy principal. This also prevents direct-to-backend bypass.
     if (_deployment_mode_requires_auth()
-            and protected_path
             and request.url.path != "/health"
             and not _is_public_shell_asset(request)):
         try:

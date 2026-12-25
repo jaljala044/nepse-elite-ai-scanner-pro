@@ -20,7 +20,7 @@ def security(security_id="S1", symbol="ABC", valid_from=date(2020, 1, 1),
 def action(action_id="A1", security_id="S1", action_type="bonus",
            ex_date=date(2026, 11, 20), announced_at="2026-11-18T09:00:00Z",
            available_at="2026-11-18T09:00:00Z", factor=1.1, evidence_id="e1",
-           evidence_tier="primary_nepse_notice", verification_status="verified_primary",
+           evidence_tier="issuer_primary_notice", verification_status="verified_primary",
            adjustment_factor_verified=True):
     return CorporateActionRecord(
         action_id, security_id, action_type, ex_date, announced_at, available_at,
@@ -94,6 +94,33 @@ class TemporalRegistryTests(unittest.TestCase):
         result = security_as_of([row], date(2024, 1, 1))
         self.assertEqual(result["status"], "resolved")
         self.assertTrue(result["stable_id_verified"])
+
+    def test_issuer_primary_corporate_action_factor_can_be_adjustment_eligible(self):
+        row = action(evidence_tier="issuer_primary_notice",
+                     verification_status="verified_primary",
+                     adjustment_factor_verified=True)
+        result = corporate_actions_as_of([row], "S1", "2026-11-22T12:00:00Z")
+        self.assertEqual(result["included_count"], 1)
+        self.assertEqual(result["adjustment_eligible_count"], 1)
+        self.assertEqual(result["actions"][0].evidence_tier, "issuer_primary_notice")
+
+    def test_legacy_nepse_primary_action_cannot_be_marked_verified_primary(self):
+        with self.assertRaisesRegex(
+            ValueError, "issuer-primary or CDSC evidence"
+        ):
+            action(evidence_tier="primary_nepse_notice",
+                   verification_status="verified_primary",
+                   adjustment_factor_verified=True)
+
+    def test_legacy_nepse_action_is_only_unverified_context(self):
+        row = action(evidence_tier="primary_nepse_notice",
+                     verification_status="unverified",
+                     adjustment_factor_verified=False)
+        result = corporate_actions_as_of([row], "S1", "2026-11-22T12:00:00Z")
+        self.assertEqual(result["included_count"], 0)
+        self.assertEqual(result["excluded_unverified_count"], 1)
+        self.assertFalse(result["point_in_time_eligible"])
+        self.assertEqual(result["excluded_unverified_evidence_ids"], ["e1"])
 
     def test_primary_cdsc_corporate_action_factor_can_be_adjustment_eligible(self):
         row = action(evidence_tier="cdsc_notice",

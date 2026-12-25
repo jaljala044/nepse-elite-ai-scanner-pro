@@ -1,4 +1,9 @@
-"""Corporate-action evidence ingestion and conservative adjustment eligibility."""
+"""Corporate-action evidence qualification with fail-closed chart markers.
+
+Only issuer-primary or depository evidence can produce confirmed chart
+markers. Secondary publisher claims remain visible as unqualified candidates;
+they are never promoted merely because a feed labels them ``confirmed``.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -9,10 +14,14 @@ from decimal import Decimal
 ACTION_TYPES = {"bonus", "right", "split", "cash_dividend", "merger", "symbol_change", "other"}
 APPROVED_POLICIES = {"raw_unadjusted_v1"}
 ALLOWED_SOURCE_TIERS = {
-    "primary_nepse_notice", "cdsc_notice", "secondary_notice",
-    "secondary_archive", "third_party", "unknown",
+    # Retain the legacy NEPSE tier for parsing old evidence only. New
+    # marker/adjustment qualification follows the owner's no-NEPSE-
+    # collection policy and uses issuer/depository primary evidence.
+    "primary_nepse_notice", "issuer_primary_notice", "cdsc_notice",
+    "secondary_notice", "secondary_archive", "third_party", "unknown",
 }
-PRIMARY_ADJUSTMENT_SOURCE_TIERS = {"primary_nepse_notice", "cdsc_notice"}
+PRIMARY_MARKER_SOURCE_TIERS = {"issuer_primary_notice", "cdsc_notice"}
+PRIMARY_ADJUSTMENT_SOURCE_TIERS = {"issuer_primary_notice", "cdsc_notice"}
 
 
 def _time(value: str) -> datetime:
@@ -68,11 +77,19 @@ def corporate_action_as_known(actions: list[CorporateActionEvidence], *,
     cutoff = _time(decision_time)
     visible = [a for a in actions if a.security_id == security_id
                and _time(a.available_at) <= cutoff]
-    selected = [a for a in visible if a.status == "confirmed"]
+    selected = [a for a in visible
+                if a.status == "confirmed" and a.source_tier in PRIMARY_MARKER_SOURCE_TIERS]
     selected.sort(key=lambda a: (a.ex_date, a.action_id))
     excluded = sorted(
         ({"action_id": a.action_id, "status": a.status, "evidence_id": a.evidence_id}
          for a in visible if a.status != "confirmed"),
+        key=lambda row: row["action_id"],
+    )
+    unqualified = sorted(
+        ({"action_id": a.action_id, "status": a.status, "evidence_id": a.evidence_id,
+          "source_tier": a.source_tier, "reason": "issuer_or_depository_primary_source_required"}
+         for a in visible if a.status == "confirmed"
+         and a.source_tier not in PRIMARY_MARKER_SOURCE_TIERS),
         key=lambda row: row["action_id"],
     )
     return {
@@ -81,8 +98,10 @@ def corporate_action_as_known(actions: list[CorporateActionEvidence], *,
         "actions": selected,
         "visible_action_count": len(visible),
         "excluded_visible_actions": excluded,
+        "unqualified_visible_actions": unqualified,
         "evidence_ids": sorted({a.evidence_id for a in visible}),
         "all_visible_actions_confirmed": all(a.status == "confirmed" for a in visible),
+        "all_visible_actions_marker_qualified": len(selected) == len(visible),
     }
 
 

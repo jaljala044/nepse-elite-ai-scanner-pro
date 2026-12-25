@@ -9,7 +9,7 @@ def action(**kwargs):
     values = dict(action_id="A1", security_id="SEC1", action_type="bonus",
                   ex_date=date(2026, 11, 30), announced_at="2026-11-20T10:00:00Z",
                   available_at="2026-11-20T10:05:00Z", source_id="issuer",
-                  source_tier="primary_nepse_notice", evidence_id="DOC1", factor="1.1")
+                  source_tier="issuer_primary_notice", evidence_id="DOC1", factor="1.1")
     values.update(kwargs)
     return CorporateActionEvidence(**values)
 
@@ -38,6 +38,40 @@ class CorporateActionPolicyTests(unittest.TestCase):
             "action_id":"A2","status":"provisional","evidence_id":"DOC2"
         }])
         self.assertEqual(report["evidence_ids"], ["DOC1", "DOC2"])
+
+    def test_confirmed_secondary_publisher_claim_is_not_a_chart_marker(self):
+        secondary = action(action_id="A2", source_tier="secondary_notice",
+                           evidence_id="DOC2")
+        report = corporate_action_as_known(
+            [secondary], security_id="SEC1",
+            decision_time="2026-11-25T00:00:00Z",
+        )
+        self.assertEqual(report["visible_action_count"], 1)
+        self.assertEqual(report["actions"], [])
+        self.assertEqual(report["unqualified_visible_actions"], [{
+            "action_id": "A2", "status": "confirmed", "evidence_id": "DOC2",
+            "source_tier": "secondary_notice",
+            "reason": "issuer_or_depository_primary_source_required",
+        }])
+        self.assertTrue(report["all_visible_actions_confirmed"])
+        self.assertFalse(report["all_visible_actions_marker_qualified"])
+        self.assertEqual(report["evidence_ids"], ["DOC2"])
+
+    def test_legacy_nepse_source_is_not_eligible_for_new_chart_marker(self):
+        legacy = action(source_tier="primary_nepse_notice")
+        report = corporate_action_as_known(
+            [legacy], security_id="SEC1",
+            decision_time="2026-11-25T00:00:00Z",
+        )
+        self.assertEqual(report["actions"], [])
+        self.assertEqual(report["unqualified_visible_actions"][0]["reason"],
+                         "issuer_or_depository_primary_source_required")
+        eligibility = evaluate_adjustment_eligibility(
+            legacy, policy_version="raw_unadjusted_v1",
+            decision_time="2026-11-25T00:00:00Z", independently_reviewed=True,
+        )
+        self.assertFalse(eligibility["eligible_for_adjustment_review"])
+        self.assertEqual(eligibility["reason"], "primary_source_required")
 
     def test_adjustment_never_applied_by_eligibility_check(self):
         r = evaluate_adjustment_eligibility(action(), policy_version="raw_unadjusted_v1",

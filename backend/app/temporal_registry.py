@@ -28,9 +28,13 @@ ALLOWED_SECURITY_EVIDENCE_TIERS = {
     "current_snapshot_only",
     "unverified",
 }
-PRIMARY_ACTION_EVIDENCE_TIERS = {"primary_nepse_notice", "cdsc_notice"}
+# Existing NEPSE evidence remains parseable only as unverified legacy context.
+# New primary corporate-action evidence must come from the issuer or depository;
+# this policy does not collect from or rely on the official NEPSE source.
+PRIMARY_ACTION_EVIDENCE_TIERS = {"issuer_primary_notice", "cdsc_notice"}
 ALLOWED_ACTION_EVIDENCE_TIERS = {
-    "primary_nepse_notice", "cdsc_notice", "secondary_notice", "secondary_archive", "unverified",
+    "primary_nepse_notice", "issuer_primary_notice", "cdsc_notice",
+    "secondary_notice", "secondary_archive", "unverified",
 }
 ALLOWED_ACTION_VERIFICATION_STATUSES = {
     "verified_primary", "verified_secondary", "unverified",
@@ -96,7 +100,7 @@ class CorporateActionRecord:
         if self.verification_status not in ALLOWED_ACTION_VERIFICATION_STATUSES:
             raise ValueError(f"unsupported corporate-action verification status: {self.verification_status}")
         if self.verification_status == "verified_primary" and self.evidence_tier not in PRIMARY_ACTION_EVIDENCE_TIERS:
-            raise ValueError("primary-verified corporate action requires primary NEPSE or CDSC evidence")
+            raise ValueError("primary-verified corporate action requires issuer-primary or CDSC evidence")
         if self.verification_status == "verified_secondary" and self.evidence_tier not in {"secondary_notice", "secondary_archive"}:
             raise ValueError("secondary-verified corporate action requires a secondary evidence tier")
         if not isinstance(self.adjustment_factor_verified, bool):

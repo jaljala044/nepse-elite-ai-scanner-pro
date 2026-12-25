@@ -19,10 +19,10 @@ class VersionedFeatureStoreTests(unittest.TestCase):
         actions = [
             CorporateActionRecord("CA1","SEC-A","bonus",date(2026,11,20),
                                   "2026-11-18T09:00:00Z","2026-11-18T09:00:00Z",1.1,"action-e1",
-                                  "primary_nepse_notice","verified_primary",True),
+                                  "issuer_primary_notice","verified_primary",True),
             CorporateActionRecord("CA2","SEC-A","right",date(2026,11,21),
                                   "2026-11-25T09:00:00Z","2026-11-25T09:00:00Z",1.2,"action-e2",
-                                  "primary_nepse_notice","verified_primary",True),
+                                  "issuer_primary_notice","verified_primary",True),
         ]
         snapshot = build_versioned_feature_snapshot(records, "2026-11-24T12:00:00Z",
                                                      securities, actions, ["AAA"])
@@ -190,7 +190,7 @@ class VersionedFeatureStoreTests(unittest.TestCase):
         actions = [CorporateActionRecord(
             "CA1","SEC-A","bonus",date(2026,11,20),
             "2026-11-18T09:00:00Z","2026-11-18T09:00:00Z",1.1,"action-e1",
-            "primary_nepse_notice","verified_primary",True
+            "issuer_primary_notice","verified_primary",True
         )]
         snapshot = build_versioned_feature_snapshot(records, "2026-11-24T12:00:00Z",
                                                      securities, actions, ["AAA"])

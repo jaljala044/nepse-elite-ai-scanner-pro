@@ -1,6 +1,8 @@
 "use strict";
 (() => {
   const status = document.getElementById("pwa-status");
+  const installButton = document.getElementById("pwa-install");
+  let deferredInstallPrompt = null;
 
   function updateConnectionStatus() {
     if (!status) return;
@@ -11,6 +13,26 @@
 
   window.addEventListener("online", updateConnectionStatus);
   window.addEventListener("offline", updateConnectionStatus);
+  window.addEventListener("beforeinstallprompt", event => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (installButton) installButton.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    if (installButton) installButton.hidden = true;
+    if (status) status.textContent = "Installed — the offline app shell is ready; market data still requires a connection.";
+  });
+  installButton?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (installButton) installButton.hidden = true;
+    if (status) status.textContent = choice.outcome === "accepted"
+      ? "Installation accepted. Market data still requires a connection."
+      : "Installation dismissed. You can install later from the browser menu.";
+  });
   updateConnectionStatus();
 
   const secureOrigin = location.protocol === "https:" ||

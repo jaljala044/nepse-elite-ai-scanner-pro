@@ -1,0 +1,145 @@
+name: mobile-checks
+
+on:
+  push:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-checks.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/mobile-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expo-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Generate lockfile from pinned direct dependencies
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Install exact locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Check Expo dependency compatibility
+        run: npx expo install --check
+      - name: Type-check mobile application
+        run: npm run typecheck
+      - name: Test research API contract
+        run: npm test
+      - name: Export Android JavaScript bundle
+        run: npx expo export --platform android --output-dir dist
+      - name: Export iOS JavaScript bundle
+        run: npx expo export --platform ios --output-dir dist-ios
+      - name: Preserve generated lockfile for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mobile-package-lock
+          path: mobile/package-lock.json
+          if-no-files-found: error
+          retention-days: 7
+
+  android-native-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Set up Java 17 for Android Gradle
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build Android debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug
+      - name: Upload Android debug APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nepse-mobile-android-debug
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-simulator-build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
+      - name: Generate iOS native project and pods
+        run: npx expo prebuild --platform ios
+      - name: Build iOS simulator application
+        run: |
+          WORKSPACE=$(find ios -maxdepth 1 -name "*.xcworkspace" -print -quit)
+          if [ -z "$WORKSPACE" ]; then
+            echo "Expo prebuild did not generate an iOS workspace" >&2
+            exit 1
+          fi
+          SCHEME=$(xcodebuild -list -json -workspace "$WORKSPACE" | python3 -c 'import json,os,sys; d=json.load(sys.stdin); schemes=d["workspace"]["schemes"]; preferred=os.path.basename(sys.argv[1]).removesuffix(".xcworkspace"); print(preferred if preferred in schemes else "")' "$WORKSPACE")
+          if [ -z "$SCHEME" ]; then
+            echo "No application scheme found in the generated iOS workspace" >&2
+            exit 1
+          fi
+          echo "Building application scheme: $SCHEME"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -destination "generic/platform=iOS Simulator" -sdk iphonesimulator -configuration Debug -derivedDataPath "$RUNNER_TEMP/NEPSEDerivedData" CODE_SIGNING_ALLOWED=NO
+          APP_PATH=$(find "$RUNNER_TEMP/NEPSEDerivedData/Build/Products" -type d -name "*.app" -path "*iphonesimulator*" -print -quit)
+          if [ -z "$APP_PATH" ]; then
+            echo "iOS simulator build succeeded but produced no .app bundle" >&2
+            find "$RUNNER_TEMP/NEPSEDerivedData/Build/Products" -maxdepth 4 -print >&2
+            exit 1
+          fi
+          echo "Built simulator app: $APP_PATH"
+          echo "$APP_PATH" > "$RUNNER_TEMP/nepse-ios-app-path"
+      - name: Boot iOS simulator and launch application
+        run: |
+          APP_PATH=$(cat "$RUNNER_TEMP/nepse-ios-app-path")
+          BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")
+          DEVICE_ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')
+          if [ -z "$DEVICE_ID" ]; then
+            echo "No available iPhone simulator device found" >&2
+            exit 1
+          fi
+          xcrun simctl boot "$DEVICE_ID" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE_ID" -b
+          xcrun simctl install "$DEVICE_ID" "$APP_PATH"
+          xcrun simctl launch "$DEVICE_ID" "$BUNDLE_ID"
+      - name: Upload iOS simulator application
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nepse-mobile-ios-simulator
+          path: ${{ runner.temp }}/NEPSEDerivedData/Build/Products/**/*.app
+          if-no-files-found: error
+          retention-days: 7

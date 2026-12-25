@@ -68,3 +68,8 @@
 .news-empty{padding:18px;color:var(--muted);border:1px dashed var(--border);border-radius:10px}
 #sd-news-items{margin-top:12px}
 @media(max-width:768px){.news-section,.company-news-panel{padding:12px}.news-list{grid-template-columns:1fr}.news-filters{display:grid;grid-template-columns:1fr 1fr}.news-filters label,.news-filters input,.news-filters select{max-width:none;width:100%}.news-filters button{grid-column:1/-1}}
+
+/* Installable web app status and install action */
+.pwa-status{max-width:380px;font-size:11px;line-height:1.35;color:var(--muted)}
+#pwa-install{padding:7px 11px;font-size:12px;white-space:nowrap}
+@media(max-width:700px){.pwa-status{flex-basis:100%;max-width:none}}

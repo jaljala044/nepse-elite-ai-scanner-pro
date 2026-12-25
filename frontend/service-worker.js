@@ -3,7 +3,6 @@
 const CACHE_NAME = "nepse-terminal-shell-v1";
 const SCOPE_URL = new URL("./", self.registration.scope);
 const PRECACHE_PATHS = [
-  "./",
   "./index.html",
   "./manifest.webmanifest",
   "./app-icon.svg",

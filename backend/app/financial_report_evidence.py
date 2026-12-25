@@ -49,11 +49,24 @@ def artifact_provenance_errors(artifact: Any) -> list[str]:
         errors.append("payload_bytes_missing_or_invalid")
     elif isinstance(digest, str) and sha256(payload).hexdigest() != digest:
         errors.append("payload_sha256_mismatch")
-    timestamps = [artifact[key] for key in ("fetched_at", "available_at", "published_at") if key in artifact]
-    if not timestamps:
+    required_timestamps = ("published_at", "available_at", "fetched_at")
+    missing_timestamps = [key for key in required_timestamps if key not in artifact]
+    if missing_timestamps:
         errors.append("acquisition_timestamp_missing")
-    elif any(_aware(value) is None for value in timestamps):
+    parsed_timestamps = {
+        key: _aware(artifact[key])
+        for key in required_timestamps if key in artifact
+    }
+    if any(value is None for value in parsed_timestamps.values()):
         errors.append("acquisition_timestamp_invalid")
+    if not missing_timestamps and all(value is not None for value in parsed_timestamps.values()):
+        published = parsed_timestamps["published_at"]
+        available = parsed_timestamps["available_at"]
+        fetched = parsed_timestamps["fetched_at"]
+        if available < published:
+            errors.append("availability_before_publication")
+        if fetched < available:
+            errors.append("fetched_before_availability")
     if not artifact.get("reporting_period"):
         errors.append("reporting_period_missing")
     if not isinstance(artifact.get("metrics"), dict) or \
@@ -85,9 +98,9 @@ def build_fundamental_item(artifact: dict, *, kind: str,
                        str(artifact.get("source_url") or artifact.get("url"))],
         "coverage": artifact.get("coverage", "1.0"),
         "reporting_period": artifact["reporting_period"],
-        "available_at": max(_aware(artifact[key]) for key in
-                            ("fetched_at", "available_at", "published_at")
-                            if key in artifact).isoformat(),
+        # Preserve the source's explicit availability timestamp. Never infer
+        # it from fetch time or the document's publication timestamp.
+        "available_at": _aware(artifact["available_at"]).isoformat(),
         **{key: artifact[key] for key in ("fetched_at", "published_at") if key in artifact},
         "source_payload_sha256": artifact.get("sha256") or
                                 artifact.get("payload_sha256"),

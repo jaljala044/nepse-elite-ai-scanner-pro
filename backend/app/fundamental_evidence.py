@@ -81,12 +81,25 @@ def validate_fundamental_item(item: Any, *, kind: str,
         reasons.append(f"{kind}_reporting_period_missing_or_invalid")
 
     # Publication must be timezone-aware and not after the cutoff.
-    timestamps = [item[key] for key in ("available_at", "published_at", "fetched_at") if key in item]
-    parsed = [_aware(value) for value in timestamps]
-    if not parsed or any(value is None for value in parsed):
-        reasons.append(f"{kind}_publication_timestamp_invalid")
-    elif max(parsed) > cutoff:
-        reasons.append(f"{kind}_published_after_cutoff")
+    # Point-in-time evidence needs the source publication time, the time
+    # it became available from that source, and capture time for this exact
+    # payload. A fetch timestamp is not a substitute for either source time.
+    required_timestamps = ("published_at", "available_at", "fetched_at")
+    missing_timestamps = [key for key in required_timestamps if key not in item]
+    if missing_timestamps:
+        reasons.append(f"{kind}_required_timestamps_missing")
+    else:
+        parsed = {key: _aware(item[key]) for key in required_timestamps}
+        if any(value is None for value in parsed.values()):
+            reasons.append(f"{kind}_publication_timestamp_invalid")
+        else:
+            published, available, fetched = (
+                parsed["published_at"], parsed["available_at"], parsed["fetched_at"]
+            )
+            if available < published or fetched < available:
+                reasons.append(f"{kind}_availability_timeline_invalid")
+            if max(parsed.values()) > cutoff:
+                reasons.append(f"{kind}_published_after_cutoff")
 
     # Metrics must be a non-empty mapping containing at least one finite
     # numeric value — an empty container is not evidence.

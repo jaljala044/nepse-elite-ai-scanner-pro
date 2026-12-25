@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  const url=new URL(req.url,"http://127.0.0.1");
  if(url.pathname==="/v1/universe"){res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({manifest_structurally_validated:true,promotion_allowed:false,membership_authoritatively_verified:false,record_count:3,symbols:["NABIL","COLLISION","NEAR"]}));}
  if(url.pathname==="/terminal"){res.writeHead(307,{Location:"/terminal/"});return res.end();}
- if(["NABIL","COLLISION","NEAR"].includes(url.pathname.split("/").at(-1))){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({symbol,rows:payloadRows}));}
+ if(url.pathname.startsWith("/v1/research/historical/")){const symbol=url.pathname.split("/").at(-1),payloadRows=symbol==="COLLISION"?collisionRows:symbol==="NEAR"?nearRows:rows;res.writeHead(200,{"Content-Type":"application/json","Cache-Control":"no-store"});return res.end(JSON.stringify({status:"available",symbol,generation_id:"gh1-"+"a".repeat(64),release_id:"canonical-reviewed-rows-sha256:"+"b".repeat(64),bars:payloadRows,freshness:{status:"FRESH"},source_availability:{latest_source_available_at:payloadRows.at(-1).date+"T10:00:00+00:00"}}));}
  if(url.pathname.startsWith("/v1/")){res.writeHead(404,{"Content-Type":"application/json"});return res.end(JSON.stringify({detail:"Not found"}));}
  const relative=url.pathname==="/terminal/"?"index.html":decodeURIComponent(url.pathname.replace(/^\/terminal\//,""));
  const file=path.resolve(root,relative);
@@ -34,8 +34,9 @@ async function main(){
   const page=await context.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
   await page.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await page.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
-  await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-load").click();
-  await page.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
+  await page.locator("#chart-symbol").fill("NABIL");await page.locator("#chart-cutoff").fill(rows.at(-1).date+"T23:59");await page.locator("#chart-load").click();
+  await page.waitForFunction(()=>!document.querySelector("#chart-status")?.textContent.includes("Loading generation-bound reviewed history"));
+  assert.match(await page.locator("#chart-status").textContent(),/NABIL · 6400 raw/, "chart status: "+await page.locator("#chart-status").textContent());
   const vwapToggle=page.locator("#chart-vwap");
   await vwapToggle.evaluate(el=>{const details=el.closest("details");if(details)details.open=true;});
   await vwapToggle.check();
@@ -142,7 +143,7 @@ async function main(){
   const pageMobile=await mobile.newPage();pageMobile.on("pageerror",e=>errors.push(e.message));
   await pageMobile.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await pageMobile.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
-  await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-load").click();
+  await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-cutoff").fill(rows.at(-1).date+"T23:59");await pageMobile.locator("#chart-load").click();
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);

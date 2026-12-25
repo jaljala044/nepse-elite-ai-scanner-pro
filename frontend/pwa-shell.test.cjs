@@ -69,6 +69,8 @@ async function main() {
   const cachedUrls = [...worker.stored.keys()];
   assert.ok(cachedUrls.some(url => url.endsWith("/terminal/index.html")));
   assert.ok(cachedUrls.some(url => url.endsWith("/terminal/chart.js")));
+  assert.ok(cachedUrls.some(url => url.endsWith("/terminal/app-icon-192.png")));
+  assert.ok(cachedUrls.some(url => url.endsWith("/terminal/app-icon-512.png")));
   assert.ok(cachedUrls.some(url => url.endsWith("/terminal/vendor/lightweight-charts.standalone.production.mjs")));
   assert.ok(cachedUrls.every(url => new URL(url).origin === "https://app.example.test"));
   assert.ok(cachedUrls.every(url => !new URL(url).pathname.startsWith("/v1/")));

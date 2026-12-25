@@ -3,14 +3,14 @@
 const el=id=>document.getElementById(id), svg=el("price-chart");
 const ns="http://www.w3.org/2000/svg";
 const I=globalThis.NepseIndicators;
-let reviewed=false, drawings=[], anchor=null; let rows=[],events=[],symbol="",generation=0,structureGeneration=0;
+let reviewed=false, drawings=[], anchor=null; let rows=[],events=[],symbol="",generation=0,structureGeneration=0,historyEnvelope=null;
 function status(id,msg){el(id).textContent=msg;}
 function node(tag,attrs,text){const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;svg.append(n);return n;}
 function bucket(day,frame){if(frame==="monthly")return day.slice(0,7);const d=new Date(day+"T00:00:00Z");const shift=day<"2026-04-06"?d.getUTCDay():(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-shift);return d.toISOString().slice(0,10);}
 function aggregate(frame){if(frame==="daily")return rows;const m=new Map();for(const r of rows){const k=bucket(r.date,frame),a=m.get(k);if(a){a.high=Math.max(a.high,r.high);a.low=Math.min(a.low,r.low);a.close=r.close;a.volume+=r.volume;a.date=r.date;}else m.set(k,{...r});}return [...m.values()].slice(0,-1);}
 function smoothingMethod(smoothing){return {SMMA:"wilder",SMA:"sma",EMA:"ema",WMA:"wma",VWMA:"vwma"}[smoothing]||null;}
 function hasSmoothingMethod(api,smoothing){const method=smoothingMethod(smoothing);return Boolean(method&&typeof api?.[method]==="function");}
-const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9,"supertrend":10}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa"});
+const periodDefaults=Object.freeze({"ema9":9,"ema21":21,"ema200":200,"ema55":55,"ema20":20,"ema50":50,"sma50":50,"bands":20,"rsi":14,"rsi-smoothing":14,"atr":14,"rvol":20,"macd-fast":12,"macd-slow":26,"macd-signal":9,"supertrend":10}), colorDefaults=Object.freeze({"ema9":"#eab308","ema21":"#fb923c","ema200":"#f472b6","ema55":"#60a5fa","ema20":"#45d6a0","ema50":"#f0d78e","sma50":"#c084fc","bands":"#a78bfa","vwap":"#22d3ee"});
 let periods={...periodDefaults},colors={...colorDefaults},bandMultiplier=2,supertrendMultiplier=3,rsiSmoothing="SMMA",psarStep=.02,psarMax=.2,lineWidth=1.7,lineStyle="solid",lineOpacity=1,panelHeight=125,panelOrder=["rsi","macd","atr","rvol","obv","mfi","adx"],panelHeights={rsi:125,macd:125,atr:125,rvol:125,obv:125,mfi:125,adx:125};
 const settingsKey="nepse-chart-indicator-settings-v1";
 // Shared across same-origin tabs so an in-flight remote acknowledgement cannot clear a newer local edit.
@@ -69,7 +69,7 @@ function writeAccountRevision(ownerKey,revision){
  if(snapshot){writeAccountSnapshot({...snapshot,ownerKey,revision});return;}
  localStorage.setItem(accountRevisionKey,JSON.stringify({ownerKey,revision}));
 }
-const visibilityIds=["chart-price-markers","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
+const visibilityIds=["chart-price-markers","chart-vwap","chart-ema9","chart-ema21","chart-ema200","chart-ema55","chart-ema20","chart-ema50","chart-sma50","chart-bands","chart-rsi","chart-macd","chart-atr","chart-rvol","chart-obv","chart-mfi","chart-adx","chart-supertrend","chart-psar","chart-swings","chart-levels","chart-profile"];
 const visibilityDefaults=Object.freeze(Object.fromEntries(visibilityIds.map(id=>[id,!!el(id)?.checked])));
 const panelKeys=["rsi","macd","atr","rvol","obv","mfi","adx"],defaultPanelOrder=()=>[...panelKeys],defaultPanelHeights=()=>Object.fromEntries(panelKeys.map(k=>[k,125]));
 function validPanelOrder(v){return Array.isArray(v)&&v.length===panelKeys.length&&v.every(k=>typeof k==="string")&&new Set(v).size===panelKeys.length&&v.every(k=>panelKeys.includes(k));}
@@ -274,7 +274,7 @@ async function resetIndicatorSettings(){
 }
 // Saved layouts use stable IDs and an exclusive browser lock; unsafe concurrent writes are refused.
 const layoutKey="nepse.chart.layouts.v1";
-const layoutChecks=["price-markers","ema9","ema21","ema200","ema55","ema20","ema50","sma50","bands","rsi","macd","atr","rvol","obv","mfi","adx","supertrend","psar","swings","levels","profile"];
+const layoutChecks=["price-markers","ema9","ema21","ema200","ema55","ema20","ema50","sma50","bands","rsi","macd","atr","rvol","obv","mfi","adx","supertrend","psar","swings","levels","profile","vwap"];
 function validLayout(x){
  if(!x||x.version!==1||!["daily","weekly","monthly"].includes(x.frame)||!Number.isInteger(x.count)||x.count<20||x.count>200)return false;
  if(!x.periods||!Object.keys(periodDefaults).every(k=>Number.isInteger(x.periods[k])&&x.periods[k]>=1&&x.periods[k]<=1000)||x.periods["macd-fast"]>=x.periods["macd-slow"])return false;
@@ -286,7 +286,9 @@ function validLayout(x){
 function normalizeLegacyLayout(layout){
  if(!layout||!layout.periods)return layout;
  const periods={supertrend:periodDefaults.supertrend,...layout.periods};
- return {supertrendMultiplier:defaultSettings().supertrendMultiplier,panelOrder:defaultPanelOrder(),panelHeights:defaultPanelHeights(),...layout,periods};
+ const colors=layout.colors&&typeof layout.colors==="object"?{...colorDefaults,...layout.colors}:layout.colors;
+ const checks=layout.checks&&typeof layout.checks==="object"?{vwap:false,...layout.checks}:layout.checks;
+ return {supertrendMultiplier:defaultSettings().supertrendMultiplier,panelOrder:defaultPanelOrder(),panelHeights:defaultPanelHeights(),...layout,periods,colors,checks};
 }
 function newLayoutId(){return globalThis.crypto?.randomUUID?.()||("layout-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2));}
 function readLayouts(){
@@ -860,6 +862,7 @@ function draw(){svg.replaceChildren();status("chart-readout","");const panelHost
 if(I){
  const overlayDefs=[["chart-ema9","ema","ema9"],["chart-ema21","ema","ema21"],["chart-ema55","ema","ema55"],["chart-ema200","ema","ema200"],["chart-ema20","ema","ema20"],["chart-ema50","ema","ema50"],["chart-sma50","sma","sma50"]];
  for(const [id,method,key] of overlayDefs)if(el(id)?.checked)overlays.push({label:method.toUpperCase()+" "+periods[key],values:I[method](close,periods[key]),color:colors[key]});
+ if(el("chart-vwap")?.checked)overlays.push({label:"Bar VWAP estimate",values:I.barVwap(fullData),color:colors.vwap});
  if(el("chart-bands")?.checked){const bb=I.bands(close,periods.bands,bandMultiplier);for(const [label,key,values] of [["BB upper","bands",bb.upper],["BB middle","bands",bb.middle],["BB lower","bands",bb.lower]])overlays.push({label,values,color:colors[key]});}
  if(el("chart-supertrend")?.checked){const st=I.supertrend(fullData,periods.supertrend,supertrendMultiplier);overlays.push({label:"Supertrend "+periods.supertrend+"/"+supertrendMultiplier,values:st.line,color:"#f59e0b"});}
  if(el("chart-psar")?.checked){const ps=I.psar(fullData,psarStep,psarMax);overlays.push({label:"Parabolic SAR",values:ps.line,color:"#f472b6",dots:true});}
@@ -897,8 +900,28 @@ if(I&&panelHost){
 if(indicatorStatus)indicatorStatus.textContent=I?"Observed data only · "+overlays.map(o=>o.label+" overlay").concat(panelNames).join(" · "):"Indicator library unavailable.";
 svg.onclick=ev=>{const tool=el("chart-tool").value;if(tool==="none")return;const point=svg.createSVGPoint();point.x=ev.clientX;point.y=ev.clientY;const p=point.matrixTransform(svg.getScreenCTM().inverse());if(p.x<10||p.x>930||p.y<20||p.y>310)return;const i=Math.min(data.length-1,Math.floor((p.x-10)/step)),a={date:data[i].date,price:lo+(bottom-p.y)/(bottom-top)*span};if(tool==="horizontal"){drawings.push({tool,frame,a,b:a});draw();return;}if(!anchor){anchor=a;status("drawing-status","Select second point.");}else{drawings.push({tool,frame,a:anchor,b:a});anchor=null;status("drawing-status","Drawing added.");draw();}};
 const cross=node("line",{x1:0,x2:0,y1:10,y2:410,stroke:"#98a8bc","stroke-dasharray":"4 4",visibility:"hidden"});svg.onpointermove=ev=>{const rect=svg.getBoundingClientRect(),px=(ev.clientX-rect.left)*1000/rect.width,i=Math.max(0,Math.min(data.length-1,Math.floor((px-10)/step))),r=data[i],x=10+step*(i+.5);cross.setAttribute("x1",x);cross.setAttribute("x2",x);cross.setAttribute("visibility","visible");status("chart-readout",r.date+"  O "+r.open+"  H "+r.high+"  L "+r.low+"  C "+r.close+"  V "+r.volume);};svg.onpointerleave=()=>cross.setAttribute("visibility","hidden");}
-async function load(){const id=++generation;++structureGeneration;const s=el("chart-symbol").value.trim().toUpperCase();symbol=/^[A-Z0-9]{1,20}$/.test(s)?s:"";rows=[];events=[];reviewed=false;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");if(!/^[A-Z0-9]{1,20}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}status("chart-status","Loading historical observations…");try{const response=await fetch("/v1/data/"+encodeURIComponent(s),{cache:"no-store",signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error("History unavailable");const d=await response.json();if(id!==generation)return;if(!Array.isArray(d.rows))throw Error("Invalid history");const seen=new Set();const normalized=d.rows.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||seen.has(a.date)||!["open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));if(!normalized.length)throw Error("No historical data");rows=normalized;symbol=s;status("chart-status",s+" · "+rows.length+" raw observed candles · not independently certified");draw();}catch(e){if(id===generation){status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}}
-async function structure(){if(!symbol||!rows.length)return;const id=generation,request=++structureGeneration;events=[];reviewed=false;draw();status("structure-status","Checking reviewed evidence…");try{const res=await fetch("/v1/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({symbols:[symbol],as_of:rows.at(-1).date}),signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error("Structure unavailable");const d=await res.json();if(id!==generation||request!==structureGeneration)return;const r=d.results?.[0];if(r?.eligibility?.eligible!==true||r?.market_structure?.status!=="screened"){status("structure-status","UNKNOWN — reviewed evidence unavailable; overlays withheld.");return;}reviewed=true;events=(r.market_structure.events||[]).filter(e=>Array.isArray(e.evidence)&&e.evidence.length>0);status("structure-status",events.length+" reviewed structural events; daily overlays only.");draw();}catch(e){if(id===generation&&request===structureGeneration)status("structure-status","UNKNOWN — "+e.message);}}
+async function load(){
+ const id=++generation;++structureGeneration;const s=el("chart-symbol").value.trim().toUpperCase(),cutoff=el("chart-cutoff").value;
+ symbol=/^[A-Z0-9.-]{1,16}$/.test(s)?s:"";rows=[];events=[];reviewed=false;historyEnvelope=null;drawings=[];anchor=null;draw();status("structure-status","Structural evidence not loaded.");
+ if(!/^[A-Z0-9.-]{1,16}$/.test(s)){status("chart-status","Enter a valid equity symbol.");return;}
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(cutoff)){status("chart-status","Choose an explicit decision cutoff date and time (Nepal time).");return;}
+ status("chart-status","Loading generation-bound reviewed history…");
+ try{
+  const response=await fetch("/v1/research/historical/"+encodeURIComponent(s),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({available_as_of:cutoff+":00+05:45",years:3}),cache:"no-store",signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error(response.status===401?"Authentication required":response.status===403?"Access denied":"Reviewed history unavailable");
+  const d=await response.json();if(id!==generation)return;
+  if(d.status!=="available"||!/^gh1-[0-9a-f]{64}$/.test(d.generation_id)||typeof d.release_id!=="string"||!d.release_id||!Array.isArray(d.bars))throw Error("Invalid generation-bound history envelope");
+  const seen=new Set();const normalized=d.bars.map(r=>{const a={date:String(r.date)};for(const k of ["open","high","low","close","volume"])a[k]=r[k];if(!/^\d{4}-\d{2}-\d{2}$/.test(a.date)||a.date>cutoff.slice(0,10)||seen.has(a.date)||![ "open","high","low","close","volume"].every(k=>Number.isFinite(a[k]))||a.low<=0||a.volume<0||a.high<Math.max(a.open,a.close,a.low)||a.low>Math.min(a.open,a.close))throw Error("Invalid or duplicate reviewed OHLCV");seen.add(a.date);return a;}).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!normalized.length)throw Error("No reviewed history");rows=normalized;symbol=s;historyEnvelope=d;
+  status("chart-status",s+" · "+rows.length+" raw reviewed candles · "+d.generation_id.slice(0,15)+"… · freshness "+String(d.freshness?.status||"UNKNOWN")+" · source "+String(d.source_availability?.latest_source_available_at||"UNKNOWN"));
+  draw();
+ }catch(e){if(id===generation){rows=[];historyEnvelope=null;draw();status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}
+}
+async function structure(){
+ if(!symbol||!rows.length||!historyEnvelope)return;
+ events=[];reviewed=false;draw();
+ status("structure-status","UNKNOWN — generation-bound structural replay is not available; overlays withheld.");
+}
 function zoomBy(delta){
  const input=el("chart-count"),min=Number(input.min)||20,max=Number(input.max)||200,step=Number(input.step)||10;
  const current=Number(input.value),next=Math.max(min,Math.min(max,Math.round((current+delta)/step)*step));

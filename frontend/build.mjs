@@ -3,7 +3,7 @@ const root=new URL("./",import.meta.url);
 const out=new URL("public-build/",root);
 await rm(out,{recursive:true,force:true});
 await mkdir(new URL("vendor/",out),{recursive:true});
-for(const name of ["index.html","styles.css","phase1-shell.css","phase1-shell.js","stock-detail-tabs.js","app.js","indicators.js","stock-overview.js","chart.js","chart-drawing-tools.js","lightweight.js","actual-profile.js","scanner.js","broker-strategy.js","reliability.js","unified-coverage.js","market-wide-scanner.js","broker-context.js","broker-layouts.js","portfolio-format.js","portfolio-allocation.js","portfolio-break-even.js","portfolio.js","news.js","finance-news-feed.js","pwa.js","service-worker.js","manifest.webmanifest","app-icon.svg"]){
+for(const name of ["index.html","styles.css","phase1-shell.css","phase1-shell.js","stock-detail-tabs.js","app.js","indicators.js","stock-overview.js","chart.js","chart-drawing-tools.js","lightweight.js","actual-profile.js","scanner.js","broker-strategy.js","reliability.js","unified-coverage.js","market-wide-scanner.js","broker-context.js","broker-layouts.js","portfolio-format.js","portfolio-allocation.js","portfolio-break-even.js","portfolio.js","news.js","finance-news-feed.js","pwa.js","service-worker.js","manifest.webmanifest","app-icon.svg","app-icon-192.png","app-icon-512.png"]){
  await copyFile(new URL(name,root),new URL(name,out));
 }
 for(const name of ["dist/lightweight-charts.standalone.production.mjs","LICENSE"]){

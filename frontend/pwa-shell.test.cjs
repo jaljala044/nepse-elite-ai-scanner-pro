@@ -99,20 +99,21 @@ async function main() {
   assert.equal(asset.url, "https://app.example.test/terminal/styles.css");
 
   let navigationResponse;
-  const originalFetch = global.fetch;
   const offlineWorker = createWorkerHarness();
   vm.runInNewContext(workerSource, {
     self:{registration:{scope:"https://app.example.test/terminal/"},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,handler){(offlineWorker.listeners[type] ||= []).push(handler);}},
     caches:offlineWorker.caches, URL,
     fetch:async()=>{throw new Error("offline");}
   });
+  let offlineInstall;
+  offlineWorker.listeners.install[0]({waitUntil(value){offlineInstall=value;}});
+  await offlineInstall;
   offlineWorker.listeners.fetch[0]({
     request:{method:"GET",mode:"navigate",url:"https://app.example.test/terminal/"},
     respondWith(value){navigationResponse=value;}
   });
   const fallback = await navigationResponse;
   assert.equal(fallback.url, "https://app.example.test/terminal/index.html");
-  assert.equal(typeof originalFetch, "function");
 
   console.log("PWA shell privacy tests passed: install, activation cleanup, static assets, offline navigation, and no API/POST caching.");
 }

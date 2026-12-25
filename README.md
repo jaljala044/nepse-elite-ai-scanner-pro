@@ -5,12 +5,12 @@ Private, research-oriented NEPSE market analysis platform. This repository start
 **Evidence rule:** All agents and workflows must follow [AGENTS.md](AGENTS.md) and the [open evidence acceptance policy](docs/EVIDENCE_ACCEPTANCE_POLICY.md). Evidence may come from any credible, traceable source; named providers are examples, not an allowlist. No evidence means no change or promotion.
 
 ## Status
-- Phase 1 web foundation: responsive desktop/mobile application shell, API-backed equity symbol search, health/readiness/market-health status, and dashboard contract tests merged to `main`.
+- Web terminal: responsive desktop/mobile research shell, selected-stock views, chart tools, broker research, scanner and news panels. This branch adds browser installation and an offline static shell; market/API and private data are never cached.
 - Phase 1 deployment package: Docker Compose, private-mode Caddy reverse proxy, staging environment template, backup/restore, health checks and operations guide merged to `main`; CI image/security/backup-restore acceptance passed.
 - External staging deployment: NOT YET DEPLOYED. A host, persistent volume, domain/TLS configuration and owner-generated secrets are still required.
 - Market data: historical ingestion, validation and source-separated research tooling exist; the production canonical release is not yet certified or installed in staging. Missing or stale data must remain UNKNOWN/insufficient-evidence.
 - Scanner: transparent, rule-based research features only. Production AI/BUY activation remains disabled until evidence gates pass.
-- Android app, verified live NEPSE feeds and paid broker integrations are not yet connected or verified. No automated order execution is included.
+- Mobile app: an Expo/React Native research preview is being built in `mobile/` with read-only readiness, module-status and loaded-symbol views. Native Android/iOS CI artifacts are engineering builds only; physical-device, security, accessibility and release acceptance remain pending. Private portfolio authentication and verified live market feeds are not connected. No automated order execution is included.
 
 ## Quick start
 ```bash

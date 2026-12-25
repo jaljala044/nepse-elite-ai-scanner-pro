@@ -915,7 +915,7 @@ async function load(){
   if(!normalized.length)throw Error("No reviewed history");rows=normalized;symbol=s;historyEnvelope=d;
   status("chart-status",s+" · "+rows.length+" raw reviewed candles · "+d.generation_id.slice(0,15)+"… · freshness "+String(d.freshness?.status||"UNKNOWN")+" · source "+String(d.source_availability?.latest_source_available_at||"UNKNOWN"));
   draw();
- }catch(e){if(id===generation){rows=[];historyEnvelope=null;draw();status("chart-status",e.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}
+ }catch(e){if(id===generation){try{const archive=await window.NepseGithubData.loadHistory(s,cutoff.slice(0,10));if(id!==generation)return;rows=archive.rows;historyEnvelope=null;symbol=s;reviewed=false;draw();status("chart-status",s+" · "+rows.length+" GitHub archive rows · latest "+archive.latest+" · HISTORICAL / UNVERIFIED; not live, not generation-bound, repeated carried-forward rows may exist.");status("structure-status","Structural overlays withheld: GitHub archive is not a reviewed generation-bound release.");}catch(fallbackError){rows=[];historyEnvelope=null;draw();status("chart-status",e.message+" · GitHub fallback: "+fallbackError.message);document.dispatchEvent(new CustomEvent("nepse-chart-data-error",{detail:{symbol:s,message:e.message}}));}}}
 }
 async function structure(){
  if(!symbol||!rows.length||!historyEnvelope)return;

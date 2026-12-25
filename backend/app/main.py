@@ -45,7 +45,7 @@ app = FastAPI(title="NEPSE ELITE AI SCANNER PRO", version="0.1.0",
 @app.middleware("http")
 async def horizon_private_response_headers(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
+    if (request.url.path in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"} or request.url.path.startswith("/v1/research/historical/")):
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         response.headers["Pragma"] = "no-cache"
     return response
@@ -53,7 +53,7 @@ async def horizon_private_response_headers(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def horizon_validation_errors(request: Request, exc: RequestValidationError):
-    if request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"}:
+    if (request.url.path not in {"/v1/research/horizon-screen", "/v1/chart-preferences", "/v1/research/idpat/gate-readiness"} and not request.url.path.startswith("/v1/research/historical/")):
         return await request_validation_exception_handler(request, exc)
     details = [{
         "loc": [str(part) for part in error.get("loc", ())],
@@ -937,32 +937,105 @@ def account_watchlist_update(payload: WatchlistRequest, owner: str = Depends(pri
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
 
+_DEVELOPMENT_DEPLOYMENT_MODES = frozenset({"development", "dev", "local", "test"})
+ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV = "NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT"
+_ENVIRONMENT_KEYS = ("NEPSE_ENVIRONMENT", "NEPSE_ENV", "APP_ENV", "ENVIRONMENT")
+_NON_DEVELOPMENT_ENVIRONMENT_VALUES = frozenset({
+    "production", "prod", "live", "staging", "stage", "preprod",
+    "pre-production", "qa", "uat",
+})
+
+
+def _environment_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _non_development_environment_declared() -> bool:
+    if _environment_flag("NEPSE_PRODUCTION"):
+        return True
+    return any(
+        os.getenv(key, "").strip().lower() in _NON_DEVELOPMENT_ENVIRONMENT_VALUES
+        for key in _ENVIRONMENT_KEYS
+    )
+
+
+def _deployment_mode_requires_auth() -> bool:
+    """Only an explicit, opted-in development process may skip authentication."""
+    if _non_development_environment_declared():
+        return True
+    mode = os.getenv("NEPSE_DEPLOYMENT_MODE", "").strip().lower()
+    if mode not in _DEVELOPMENT_DEPLOYMENT_MODES:
+        return True
+    return not _environment_flag(ALLOW_UNAUTHENTICATED_DEVELOPMENT_ENV)
+
+
+def _is_public_shell_asset(request: Request) -> bool:
+    """Allow only real, contained static PWA shell files through the auth perimeter."""
+    if request.method not in ("GET", "HEAD"):
+        return False
+    prefix = "/terminal/"
+    path = request.url.path
+    if not path.startswith(prefix):
+        return False
+    rel = path[len(prefix):] or "index.html"
+    if ".." in rel.split("/"):
+        return False
+    try:
+        root = Path(os.environ.get(
+            "NEPSE_PUBLIC_FRONTEND",
+            str(Path(__file__).resolve().parents[2] / "frontend" / "public-build"),
+        )).resolve()
+        target = (root / rel).resolve()
+        target.relative_to(root)
+        return target.is_file()
+    except (OSError, ValueError):
+        return False
+
+
 @app.middleware("http")
 async def private_deployment_gate(request: Request, call_next):
-    # Portfolio and account payloads contain private financial information.
-    # Apply no-store to successful and rejected responses, including auth failures.
-    private_path = request.url.path.startswith(("/v1/account/", "/v1/portfolios")) or request.url.path in {"/v1/chart-preferences", "/v1/research/restricted-candidates/status"}
+    private_path = (
+        request.url.path.startswith(("/v1/account/", "/v1/portfolios", "/v1/data/"))
+        or request.url.path in {
+            "/v1/chart-preferences",
+            "/v1/research/restricted-candidates/status",
+        }
+    )
+
     def protect_private_response(response):
         if private_path:
             response.headers["Cache-Control"] = "private, no-store, max-age=0"
             response.headers["Pragma"] = "no-cache"
         return response
 
-    # Opt-in development API only. A deployed service must authenticate all non-health routes.
-    if os.getenv("NEPSE_DEPLOYMENT_MODE") == "private" and request.url.path != "/health":
+    # The backend is never exposed as an unauthenticated public API in a
+    # deployed/unknown environment. Caddy is the public edge: it performs
+    # user-facing auth for public research reads and injects the verified
+    # proxy principal. This also prevents direct-to-backend bypass.
+    if (_deployment_mode_requires_auth()
+            and request.url.path != "/health"
+            and not _is_public_shell_asset(request)):
         try:
             owner = principal(request)
-            if request.url.path in {"/v1/ingest/csv","/v1/imports"}:
-                admins = {s.strip() for s in os.getenv("NEPSE_ADMIN_SUBJECTS","").split(",") if s.strip()}
+            if request.url.path in {"/v1/ingest/csv", "/v1/imports"}:
+                admins = {
+                    item.strip()
+                    for item in os.getenv("NEPSE_ADMIN_SUBJECTS", "").split(",")
+                    if item.strip()
+                }
                 if owner not in admins:
                     from fastapi.responses import JSONResponse
-                    return protect_private_response(JSONResponse({"detail":"Administrator required"},status_code=403))
+                    return protect_private_response(JSONResponse(
+                        {"detail": "Administrator required"}, status_code=403
+                    ))
         except HTTPException:
             from fastapi.responses import JSONResponse
-            return protect_private_response(JSONResponse({"detail":"Authentication required"},status_code=401))
-    response=await call_next(request)
-    response.headers["X-Content-Type-Options"]="nosniff"
-    response.headers["Referrer-Policy"]="no-referrer"
+            return protect_private_response(JSONResponse(
+                {"detail": "Authentication required"}, status_code=401
+            ))
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
     return protect_private_response(response)
 
 

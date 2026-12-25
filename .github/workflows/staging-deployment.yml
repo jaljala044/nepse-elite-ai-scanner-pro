@@ -8,6 +8,7 @@ on:
       - "compose*.yaml"
       - "backend/**"
       - "frontend/**"
+      - "e2e/**"
       - "requirements*.txt"
       - "package.json"
       - "package-lock.json"
@@ -82,28 +83,29 @@ jobs:
         run: curl -fsS http://127.0.0.1:18000/health
       - name: Security — unauthenticated private route rejected
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18000/v1/research/readiness)
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18000/v1/data/NABIL)
           test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
       - name: Security — secret without subject rejected
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' \
             -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
-            http://127.0.0.1:18000/v1/research/readiness)
+            http://127.0.0.1:18000/v1/data/NABIL)
           test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
       - name: Security — invalid proxy secret rejected
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' \
             -H 'x-nepse-proxy-secret: wrong-secret-wrong-secret-wrong!' \
             -H 'x-nepse-subject: ci-reviewer' \
-            http://127.0.0.1:18000/v1/research/readiness)
+            http://127.0.0.1:18000/v1/data/NABIL)
           test "$code" = "401" || { echo "expected 401, got $code"; exit 1; }
       - name: Security — valid secret + subject reaches app
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' \
             -H 'x-nepse-proxy-secret: ci-secret-not-a-real-credential-0123456789abcdef' \
             -H 'x-nepse-subject: staging-reviewer' \
-            http://127.0.0.1:18000/v1/research/readiness)
-          test "$code" = "200" || { echo "expected 200, got $code"; exit 1; }
+            http://127.0.0.1:18000/v1/data/NABIL)
+          # Disposable image has no NABIL data fixture; 404 proves the valid principal reached the handler.
+          test "$code" = "404" || { echo "expected authenticated missing-fixture 404, got $code"; exit 1; }
       - name: Security — non-admin subject cannot ingest
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
@@ -113,7 +115,7 @@ jobs:
           test "$code" = "403" || { echo "expected 403, got $code"; exit 1; }
       - name: Collect container logs on failure
         if: failure()
-        run: docker logs --no-color nepse-staging || true
+        run: docker logs nepse-staging || true
       - name: Cleanup
         if: always()
         run: docker rm -f nepse-staging || true

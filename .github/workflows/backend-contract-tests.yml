@@ -32,4 +32,6 @@ jobs:
         working-directory: backend
         env:
           PYTHONPATH: .
+          NEPSE_DEPLOYMENT_MODE: development
+          NEPSE_ALLOW_UNAUTHENTICATED_DEVELOPMENT: "1"
         run: python -m unittest discover -s tests -v

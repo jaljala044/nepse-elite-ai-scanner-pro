@@ -21,7 +21,8 @@ def layout():
         "checks": {key.removeprefix("chart-"): value for key, value in s["visibility"].items()},
         "multiplier": 2, "supertrendMultiplier": 3, "smoothing": "SMMA",
         "step": .02, "max": .2, "width": 1.7, "style": "solid", "opacity": 1,
-        "height": 125,
+        "height": 125, "panelOrder": list(s["panelOrder"]),
+        "panelHeights": dict(s["panelHeights"]),
     }}
 
 
@@ -44,8 +45,26 @@ class ChartPreferenceContractTests(unittest.TestCase):
         self.assertTrue(value["settings"]["visibility"]["chart-price-markers"])
         self.assertTrue(value["settings"]["visibility"]["chart-rsi"])
         value["settings"]["periods"]["rsi"] = 99
-        self.assertEqual(cp.read(self.con, "alice")["settings"]["periods"]["rsi"], 14)
+        value["settings"]["panelOrder"].reverse()
+        value["settings"]["panelHeights"]["rsi"] = 200
+        reread = cp.read(self.con, "alice")["settings"]
+        self.assertEqual(reread["periods"]["rsi"], 14)
+        self.assertEqual(reread["panelOrder"], ["rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"])
+        self.assertEqual(reread["panelHeights"]["rsi"], 125)
         self.assertEqual(self.con.execute("SELECT COUNT(*) FROM chart_preferences").fetchone()[0], 0)
+
+    def test_legacy_v1_panel_preferences_upgrade_to_defaults(self):
+        legacy = snapshot()
+        legacy["settings"].pop("panelOrder")
+        legacy["settings"].pop("panelHeights")
+        legacy["layouts"] = [layout()]
+        legacy["layouts"][0]["layout"].pop("panelOrder")
+        legacy["layouts"][0]["layout"].pop("panelHeights")
+        upgraded = cp.validate_snapshot(legacy)
+        self.assertEqual(upgraded["settings"]["panelOrder"],
+                         ["rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"])
+        self.assertEqual(upgraded["settings"]["panelHeights"]["rsi"], 125)
+        self.assertEqual(upgraded["layouts"][0]["layout"]["panelHeights"]["adx"], 125)
 
     def test_replay_conflict_and_owner_isolation(self):
         s = snapshot()
@@ -77,7 +96,8 @@ class ChartPreferenceContractTests(unittest.TestCase):
             cases.append(s)
         for key, value in [("supertrendMultiplier", 0), ("supertrendMultiplier", float("nan")),
                            ("lineWidth", True), ("panelHeight", 250.0), ("psarMax", .001),
-                           ("rsiSmoothing", "unknown"), ("secret", "unwanted")]:
+                           ("rsiSmoothing", "unknown"), ("panelOrder", ["rsi"] * 7),
+                           ("panelHeights", {"rsi": 99}), ("secret", "unwanted")]:
             s = snapshot()
             s["settings"][key] = value
             cases.append(s)

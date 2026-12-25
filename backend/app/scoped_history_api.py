@@ -347,6 +347,8 @@ def _load_inputs(symbol: str, cutoff: str, years: int) -> dict:
                 "available_at": row["available_at"],
                 "rights_status": row["rights_status"],
                 "adjustment_basis": row["adjustment_basis"],
+                "price_basis_status": row["price_basis_status"],
+                "corporate_action_status": row["corporate_action_status"],
                 "ohlcv": {key: row[key] for key in _OHLCV_FIELDS},
             })
         selected_rows = normalized
@@ -398,7 +400,7 @@ def _diagnostic_projection(value):
     return value
 
 
-def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -> dict:
+def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3, *, _inputs: dict | None = None) -> dict:
     try:
         cutoff = datetime.fromisoformat(available_as_of.replace("Z", "+00:00"))
     except (AttributeError, TypeError, ValueError):
@@ -411,7 +413,7 @@ def evaluate_scoped_history(symbol: str, available_as_of: str, years: int = 3) -
         raise InvalidScopedCutoff("available_as_of_predates_retained_scope")
 
     try:
-        inputs = _load_inputs(symbol, available_as_of, years)
+        inputs = _inputs if _inputs is not None else _load_inputs(symbol, available_as_of, years)
     except (OSError, ValueError, TypeError, KeyError, AttributeError,
             json.JSONDecodeError, RecursionError) as exc:
         raise ScopedEvidenceUnavailable("scoped_history_evidence_unavailable") from exc
@@ -495,3 +497,165 @@ def scoped_history(request: ScopedHistoryRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except ScopedEvidenceUnavailable as exc:
         raise HTTPException(status_code=503, detail="Scoped history evidence unavailable") from exc
+
+
+class GenerationBoundHistoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    available_as_of: str
+    years: Literal[3, 5] = 3
+
+
+def _classify_history_freshness(latest_session: str, cutoff: datetime,
+                                  max_age_days: int = 10) -> str:
+    """Classify data freshness at the decision cutoff, never at the browser clock."""
+    try:
+        session = date.fromisoformat(latest_session)
+        if session.isoformat() != latest_session or max_age_days < 0:
+            return "INVALID"
+    except (TypeError, ValueError):
+        return "INVALID"
+    age_days = (cutoff.astimezone(EXCHANGE_ZONE).date() - session).days
+    if age_days < 0:
+        return "FUTURE"
+    return "FRESH" if age_days <= max_age_days else "STALE"
+
+
+def _generation_bound_history_projection(symbol: str, cutoff: datetime,
+                                         inputs: dict, readiness: dict) -> dict:
+    """Project only fully reviewed raw observations into a content-addressed generation."""
+    if readiness.get("review_candidate") is not True or readiness.get("blockers"):
+        raise ScopedEvidenceUnavailable("generation_bound_history_not_reviewable")
+    records = inputs.get("records")
+    if not isinstance(records, list) or not records:
+        raise ScopedEvidenceUnavailable("generation_bound_history_empty")
+    bars = []
+    for record in records:
+        if (not isinstance(record, dict)
+                or record.get("observation_status") != "traded"
+                or record.get("rights_status") != "approved"
+                or record.get("adjustment_basis") != "raw_unadjusted"
+                or record.get("price_basis_status") != "verified_unadjusted_no_actions"
+                or record.get("corporate_action_status") != "clear"
+                or not isinstance(record.get("available_at"), str)
+                or not record.get("available_at")
+                or not isinstance(record.get("source_sha256"), str)
+                or not _SHA256.fullmatch(record["source_sha256"])):
+            raise ScopedEvidenceUnavailable("generation_bound_history_row_not_raw_or_verified")
+        ohlcv = record.get("ohlcv")
+        if not isinstance(ohlcv, dict) or set(ohlcv) != set(_OHLCV_FIELDS):
+            raise ScopedEvidenceUnavailable("generation_bound_history_ohlcv_invalid")
+        bars.append({
+            "date": record.get("session_date"),
+            **ohlcv,
+            "evidence_id": record.get("evidence_id"),
+            "source_payload_sha256": record["source_sha256"],
+            "source_available_at": record["available_at"],
+        })
+    bars.sort(key=lambda row: row["date"])
+    try:
+        if any(not isinstance(row["date"], str) or date.fromisoformat(row["date"]).isoformat() != row["date"] for row in bars):
+            raise ValueError("noncanonical_session_date")
+    except (TypeError, ValueError):
+        raise ScopedEvidenceUnavailable("generation_bound_history_session_invalid") from None
+    if len({row["date"] for row in bars}) != len(bars):
+        raise ScopedEvidenceUnavailable("generation_bound_history_duplicate_session")
+
+    scope = readiness.get("scope") or {}
+    evidence = {
+        "calendar_sha256": inputs["calendar_sha256"],
+        "lifecycle_sha256": inputs["lifecycle_sha256"],
+        "canonical_rows_sha256": inputs["canonical_rows_sha256"],
+    }
+    cutoff_utc = cutoff.astimezone(timezone.utc).isoformat()
+    identity = {
+        "schema": "nepse-generation-bound-research-history/1",
+        "symbol": symbol,
+        "available_as_of": cutoff_utc,
+        "scope": scope,
+        "evidence_sha256": evidence,
+        "bars": bars,
+    }
+    generation_id = "gh1-" + _sha256(json.dumps(
+        identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8"))
+    latest = bars[-1]
+    try:
+        availability = [datetime.fromisoformat(row["source_available_at"].replace("Z", "+00:00")) for row in bars]
+        if any(value.tzinfo is None or value.utcoffset() is None for value in availability):
+            raise ValueError("naive_source_availability")
+        latest_available = max(availability).astimezone(timezone.utc).isoformat()
+    except (AttributeError, TypeError, ValueError):
+        raise ScopedEvidenceUnavailable("generation_bound_history_source_availability_invalid") from None
+    calculated_at = datetime.now(timezone.utc).isoformat()
+    freshness_status = _classify_history_freshness(latest["date"], cutoff)
+    freshness_policy = {"version": "history-freshness-v1", "max_age_calendar_days": 10}
+    calculation_id = "calc1-" + _sha256((generation_id + "|" + json.dumps(freshness_policy, sort_keys=True)).encode("utf-8"))
+    return {
+        "schema": "nepse-generation-bound-research-history/1",
+        "mode": "research_only",
+        "status": "available",
+        "symbol": symbol,
+        "generation_id": generation_id,
+        "release_id": "canonical-reviewed-rows-sha256:" + inputs["canonical_rows_sha256"],
+        "available_as_of": cutoff_utc,
+        "scope": scope,
+        "evidence_sha256": evidence,
+        "calculation": {
+            "calculation_id": calculation_id,
+            "calculated_at": calculated_at,
+            "input_generation_id": generation_id,
+            "input_sha256": generation_id.removeprefix("gh1-"),
+            "freshness_policy": freshness_policy,
+        },
+        "source_availability": {
+            "status": "known",
+            "latest_session": latest["date"],
+            "latest_source_available_at": latest_available,
+            "observation_count": len(bars),
+        },
+        "freshness": {
+            "status": freshness_status,
+            "as_of": cutoff_utc,
+            "latest_session": latest["date"],
+            "age_calendar_days": (cutoff.astimezone(EXCHANGE_ZONE).date() - date.fromisoformat(latest["date"])).days,
+            "source_available_at": latest_available,
+            "calculation_id": calculation_id,
+            "calculation_input_sha256": generation_id.removeprefix("gh1-"),
+        },
+        "price_basis": "raw_unadjusted",
+        "adjustment_basis": "raw_unadjusted",
+        "bars": bars,
+        "approved_backtest": False,
+        "canonical_promotion_allowed": False,
+        "training_allowed": False,
+        "production_eligible": False,
+        "buy_authorized": False,
+        "decision": "NO_TRADE",
+    }
+
+
+@router.post("/v1/research/historical/{symbol}")
+def generation_bound_history(symbol: str, request: GenerationBoundHistoryRequest):
+    symbol = symbol.strip().upper()
+    if not re.fullmatch(r"[A-Z0-9.-]{1,16}", symbol):
+        raise HTTPException(status_code=422, detail="Invalid symbol")
+    try:
+        try:
+            cutoff = datetime.fromisoformat(request.available_as_of.replace("Z", "+00:00"))
+        except (AttributeError, TypeError, ValueError):
+            raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware") from None
+        if cutoff.tzinfo is None or cutoff.utcoffset() is None:
+            raise InvalidScopedCutoff("available_as_of_must_be_timezone_aware")
+        if cutoff.astimezone(timezone.utc) > datetime.now(timezone.utc):
+            raise InvalidScopedCutoff("available_as_of_cannot_be_in_future")
+        if cutoff.astimezone(EXCHANGE_ZONE).date() < ARCHIVE_START:
+            raise InvalidScopedCutoff("available_as_of_predates_retained_scope")
+        inputs = _load_inputs(symbol, request.available_as_of, request.years)
+        readiness = evaluate_scoped_history(
+            symbol, request.available_as_of, request.years, _inputs=inputs)
+        return _generation_bound_history_projection(symbol, cutoff, inputs, readiness)
+    except InvalidScopedCutoff as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (ScopedEvidenceUnavailable, OSError, ValueError, TypeError, KeyError,
+            AttributeError, json.JSONDecodeError, RecursionError) as exc:
+        raise HTTPException(status_code=503, detail="Generation-bound history unavailable") from exc

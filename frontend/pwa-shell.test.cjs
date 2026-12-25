@@ -57,6 +57,8 @@ async function main() {
   assert.equal(manifest.scope, "./");
   assert.equal(manifest.display, "standalone");
   assert.ok(manifest.icons.some(icon => icon.src === "./app-icon.svg"));
+  assert.ok(manifest.icons.some(icon => icon.src === "./app-icon-192.png" && icon.sizes === "192x192" && icon.type === "image/png"));
+  assert.ok(manifest.icons.some(icon => icon.src === "./app-icon-512.png" && icon.sizes === "512x512" && icon.type === "image/png"));
 
   const worker = createWorkerHarness();
   let installPromise;

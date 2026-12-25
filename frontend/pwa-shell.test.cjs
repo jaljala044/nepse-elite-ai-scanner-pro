@@ -100,15 +100,16 @@ async function main() {
 
   let navigationResponse;
   const offlineWorker = createWorkerHarness();
+  const offlineListeners = {};
   vm.runInNewContext(workerSource, {
-    self:{registration:{scope:"https://app.example.test/terminal/"},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,handler){(offlineWorker.listeners[type] ||= []).push(handler);}},
+    self:{registration:{scope:"https://app.example.test/terminal/"},clients:{claim:async()=>{}},skipWaiting:async()=>{},addEventListener(type,handler){(offlineListeners[type] ||= []).push(handler);}},
     caches:offlineWorker.caches, URL,
     fetch:async()=>{throw new Error("offline");}
   });
   let offlineInstall;
-  offlineWorker.listeners.install[0]({waitUntil(value){offlineInstall=value;}});
+  offlineListeners.install[0]({waitUntil(value){offlineInstall=value;}});
   await offlineInstall;
-  offlineWorker.listeners.fetch[0]({
+  offlineListeners.fetch[0]({
     request:{method:"GET",mode:"navigate",url:"https://app.example.test/terminal/"},
     respondWith(value){navigationResponse=value;}
   });

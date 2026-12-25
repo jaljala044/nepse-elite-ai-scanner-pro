@@ -79,9 +79,18 @@
       options.replaceChildren(fragment);
       message(symbols.size ? symbols.size + " candidate equities (secondary snapshot; historical data may be unavailable)." : "No candidate symbols are currently available.");
     } catch (_) {
-      symbols = new Set();
-      options.replaceChildren();
-      message("Symbol search unavailable — candidate universe could not be validated.");
+      try {
+        const archive = await window.NepseGithubData.loadUniverse();
+        symbols = new Set(archive.symbols);
+        const fragment = document.createDocumentFragment();
+        [...symbols].forEach(symbol => { const option = document.createElement("option"); option.value = symbol; fragment.append(option); });
+        options.replaceChildren(fragment);
+        message(symbols.size + " candidate equities · GitHub snapshot " + archive.observedOn + " · membership not authoritative; price history is a separate archive.");
+      } catch (_) {
+        symbols = new Set();
+        options.replaceChildren();
+        message("Candidate universe unavailable from API and GitHub snapshot.");
+      }
     }
   }
 

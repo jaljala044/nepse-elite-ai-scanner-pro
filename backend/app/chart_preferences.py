@@ -34,12 +34,14 @@ _SCALARS = {
     "bandMultiplier": 2, "supertrendMultiplier": 3, "rsiSmoothing": "SMMA",
     "psarStep": .02, "psarMax": .2, "lineWidth": 1.7, "lineStyle": "solid",
     "lineOpacity": 1, "panelHeight": 125,
+    "panelOrder": ["rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"],
+    "panelHeights": {key: 125 for key in ("rsi", "macd", "atr", "rvol", "obv", "mfi", "adx")},
 }
 _LAYOUT_TO_SETTINGS = {
     "multiplier": "bandMultiplier", "supertrendMultiplier": "supertrendMultiplier",
     "smoothing": "rsiSmoothing", "step": "psarStep", "max": "psarMax",
     "width": "lineWidth", "style": "lineStyle", "opacity": "lineOpacity",
-    "height": "panelHeight",
+    "height": "panelHeight", "panelOrder": "panelOrder", "panelHeights": "panelHeights",
 }
 
 
@@ -52,11 +54,14 @@ class RevisionConflict(Exception):
 
 
 def factory_settings():
-    return {
+    settings = {
         "version": 1, "periods": dict(PERIODS), "colors": dict(COLORS),
         "visibility": {"chart-" + key: key in {"price-markers", "rsi"} for key in CHECKS},
         **_SCALARS,
     }
+    settings["panelOrder"] = list(_SCALARS["panelOrder"])
+    settings["panelHeights"] = dict(_SCALARS["panelHeights"])
+    return settings
 
 
 def _keys(value, expected):
@@ -79,6 +84,9 @@ def _text(value, maximum):
 
 def _settings(value):
     defaults = factory_settings()
+    if type(value) is dict:
+        value.setdefault("panelOrder", list(defaults["panelOrder"]))
+        value.setdefault("panelHeights", dict(defaults["panelHeights"]))
     _keys(value, defaults)
     if not _integer(value["version"], 1, 1):
         raise ValueError("Unsupported settings version")
@@ -99,11 +107,22 @@ def _settings(value):
             or not _number(value["lineWidth"], .5, 5)
             or value["lineStyle"] not in ("solid", "dashed", "dotted")
             or not _number(value["lineOpacity"], .1, 1)
-            or not _integer(value["panelHeight"], 100, 250)):
+            or not _integer(value["panelHeight"], 100, 250)
+            or type(value["panelOrder"]) is not list
+            or len(value["panelOrder"]) != 7
+            or not all(type(item) is str for item in value["panelOrder"])
+            or set(value["panelOrder"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}
+            or type(value["panelHeights"]) is not dict
+            or set(value["panelHeights"]) != {"rsi", "macd", "atr", "rvol", "obv", "mfi", "adx"}
+            or not all(_integer(v, 100, 250) for v in value["panelHeights"].values())):
         raise ValueError("Invalid chart settings")
 
 
 def _layout(value):
+    defaults = factory_settings()
+    if type(value) is dict:
+        value.setdefault("panelOrder", list(defaults["panelOrder"]))
+        value.setdefault("panelHeights", dict(defaults["panelHeights"]))
     _keys(value, {"version", "frame", "count", "periods", "colors", "checks",
                   *_LAYOUT_TO_SETTINGS})
     if value["frame"] not in ("daily", "weekly", "monthly") or not _integer(value["count"], 20, 200):

@@ -6,6 +6,8 @@ const PRECACHE_PATHS = [
   "./index.html",
   "./manifest.webmanifest",
   "./app-icon.svg",
+  "./app-icon-192.png",
+  "./app-icon-512.png",
   "./styles.css",
   "./phase1-shell.css",
   "./app.js",

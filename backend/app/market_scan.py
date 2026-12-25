@@ -6,7 +6,9 @@ gates and scanner logic.
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
+
+from .source_freshness import source_freshness
 from typing import Callable, Iterable, Mapping, Sequence
 
 
@@ -71,6 +73,10 @@ def run_market_scan(
                 "latest_available_observation": None,
                 "latest_observation_calendar_age_days": None,
                 "freshness_status": "no_observation",
+                "source_freshness": {
+                    "status": "UNKNOWN",
+                    "reason": "no_ohlcv_observation_available",
+                },
                 "signals": [],
                 "metrics": {},
                 "limitations": ["no_ohlcv_observations_available"],
@@ -97,6 +103,12 @@ def run_market_scan(
             (as_of - latest_day).days if as_of is not None else None
         )
         result["freshness_status"] = "calendar_age_only_session_status_unverified"
+        # Provider observation provenance is independent from the stored row
+        # date and from this calculation timestamp. Legacy CSV rows without
+        # the complete source envelope remain UNKNOWN, never implicitly fresh.
+        result["source_freshness"] = source_freshness(
+            rows[-1], calculated_at=datetime.now(timezone.utc)
+        )
         result["observations"] = observation_count
         results.append(result)
 

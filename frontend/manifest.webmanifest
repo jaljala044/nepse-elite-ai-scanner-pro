@@ -1,0 +1,21 @@
+{
+  "id": "./",
+  "name": "NEPSE Elite AI Research Terminal",
+  "short_name": "NEPSE Research",
+  "description": "Evidence-first NEPSE market research. No trade execution or automated recommendations.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b111b",
+  "theme_color": "#0b111b",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "./app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

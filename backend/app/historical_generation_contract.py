@@ -84,6 +84,8 @@ def validate_generation_manifest(payload: Mapping[str, Any]) -> HistoricalGenera
         raise ValueError("decision_cutoff_utc cannot precede source observation")
     if generated < observed:
         raise ValueError("generated_at_utc cannot precede source observation")
+    if generated < cutoff:
+        raise ValueError("generated_at_utc cannot precede decision cutoff")
 
     return HistoricalGeneration(
         generation_id=_required_text(payload.get("generation_id"), "generation_id"),

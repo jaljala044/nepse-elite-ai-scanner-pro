@@ -138,7 +138,7 @@ async function main(){
   const pageMobile=await mobile.newPage();pageMobile.on("pageerror",e=>errors.push(e.message));
   await pageMobile.goto("http://127.0.0.1:"+server.address().port+"/terminal/");
   await pageMobile.waitForFunction(()=>document.querySelectorAll("#phase1-symbol-options option").length===3);
-  await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-cutoff").fill(rows.at(-1).date);await pageMobile.locator("#chart-load").click();
+  await pageMobile.locator("#chart-symbol").fill("NABIL");await pageMobile.locator("#chart-cutoff").fill(rows.at(-1).date+"T23:59");await pageMobile.locator("#chart-load").click();
   await pageMobile.waitForFunction(()=>document.querySelector("#chart-status")?.textContent.includes("NABIL · 6400 raw"));
   await verify(pageMobile,"daily",80);
   assert.deepEqual(errors,[]);

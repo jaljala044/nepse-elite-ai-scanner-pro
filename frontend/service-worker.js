@@ -81,7 +81,7 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  const isStaticAsset = /\.(?:js|css|svg|webmanifest|mjs|txt)$/i.test(url.pathname);
+  const isStaticAsset = /\.(?:js|css|svg|png|webmanifest|mjs|txt)$/i.test(url.pathname);
   if (!isStaticAsset) return;
 
   event.respondWith(

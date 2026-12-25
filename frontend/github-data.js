@@ -18,8 +18,9 @@
     }
     const symbols = [];
     for (const line of lines.slice(1)) {
-      const p = parseCsv(line)[0];
-      if (p.length !== 10 || p[4] !== "Equity" || p[5] !== "Active" || p[6] !== "2026-11-26" || p[7] !== "NepseAlpha" || !/^[A-Z0-9._-]{1,20}$/.test(p[0])) {
+      const p = line.split(",");
+      const tail = p.slice(-6);
+      if (p.length < 10 || tail[0] !== "Equity" || tail[1] !== "Active" || tail[2] !== "2026-11-26" || tail[3] !== "NepseAlpha" || !/^[A-Z0-9._-]{1,20}$/.test(p[0])) {
         throw new Error("Candidate manifest row failed validation");
       }
       symbols.push(p[0]);

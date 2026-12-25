@@ -1,6 +1,5 @@
 """Standard-library regression tests for the historical generation contract."""
 import unittest
-from datetime import timezone
 
 from app.historical_generation_contract import validate_generation_manifest
 
@@ -63,6 +62,10 @@ class HistoricalGenerationContractTests(unittest.TestCase):
     def test_rejects_generation_time_before_observation(self):
         with self.assertRaisesRegex(ValueError, "cannot precede source observation"):
             validate_generation_manifest(manifest(generated_at_utc="2026-12-23T14:59:00Z"))
+
+    def test_rejects_generation_time_before_decision_cutoff(self):
+        with self.assertRaisesRegex(ValueError, "cannot precede decision cutoff"):
+            validate_generation_manifest(manifest(generated_at_utc="2026-12-23T15:04:00Z"))
 
     def test_rejects_empty_or_duplicate_lineage(self):
         with self.assertRaisesRegex(ValueError, "at least one"):

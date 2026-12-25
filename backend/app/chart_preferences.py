@@ -23,12 +23,12 @@ PERIODS = {
 COLORS = {
     "ema9": "#eab308", "ema21": "#fb923c", "ema200": "#f472b6",
     "ema55": "#60a5fa", "ema20": "#45d6a0", "ema50": "#f0d78e",
-    "sma50": "#c084fc", "bands": "#a78bfa",
+    "sma50": "#c084fc", "bands": "#a78bfa", "vwap": "#22d3ee",
 }
 CHECKS = (
     "price-markers", "ema9", "ema21", "ema200", "ema55", "ema20", "ema50",
     "sma50", "bands", "rsi", "macd", "atr", "rvol", "obv", "mfi", "adx",
-    "supertrend", "psar", "swings", "levels", "profile",
+    "supertrend", "psar", "swings", "levels", "profile", "vwap",
 )
 _SCALARS = {
     "bandMultiplier": 2, "supertrendMultiplier": 3, "rsiSmoothing": "SMMA",
@@ -135,8 +135,38 @@ def _layout(value):
     })
 
 
+def _upgrade_known_chart_defaults(snapshot):
+    """Add the newly introduced optional VWAP preference to older v1 snapshots only."""
+    if type(snapshot) is not dict:
+        return snapshot
+    import copy
+    value = copy.deepcopy(snapshot)
+    settings = value.get("settings")
+    if type(settings) is dict:
+        colors = settings.get("colors")
+        if type(colors) is dict and set(colors) == set(COLORS) - {"vwap"}:
+            colors["vwap"] = COLORS["vwap"]
+        visibility = settings.get("visibility")
+        if type(visibility) is dict and set(visibility) == set(factory_settings()["visibility"]) - {"chart-vwap"}:
+            visibility["chart-vwap"] = False
+    layouts = value.get("layouts")
+    if type(layouts) is list:
+        for entry in layouts:
+            if type(entry) is not dict or type(entry.get("layout")) is not dict:
+                continue
+            layout = entry["layout"]
+            colors = layout.get("colors")
+            if type(colors) is dict and set(colors) == set(COLORS) - {"vwap"}:
+                colors["vwap"] = COLORS["vwap"]
+            checks = layout.get("checks")
+            if type(checks) is dict and set(checks) == set(CHECKS) - {"vwap"}:
+                checks["vwap"] = False
+    return value
+
+
 def validate_snapshot(snapshot):
     """Return an independent canonical JSON snapshot; reject unknown data."""
+    snapshot = _upgrade_known_chart_defaults(snapshot)
     _keys(snapshot, {"schema_version", "settings", "layouts"})
     if not _integer(snapshot["schema_version"], 1, 1):
         raise ValueError("Unsupported chart preference schema")

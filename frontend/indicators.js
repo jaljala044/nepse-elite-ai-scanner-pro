@@ -20,6 +20,9 @@
   function atr(rows,n=14){bars(rows);return wilder(rows.map((r,i)=>i?Math.max(r.high-r.low,Math.abs(r.high-rows[i-1].close),Math.abs(r.low-rows[i-1].close)):r.high-r.low),n);}
   function obv(rows){bars(rows);let total=0;return rows.map((r,i)=>{if(i)total+=Math.sign(r.close-rows[i-1].close)*r.volume;return total;});}
   function rvol(rows,n=20){bars(rows);const mean=sma(rows.map(r=>r.volume),n);return rows.map((r,i)=>i&&mean[i-1]>0?r.volume/mean[i-1]:null);}
+  // Cumulative daily-bar VWAP estimate from typical price and observed bar volume.
+  // This is not transaction-level or intraday VWAP; zero-volume prefixes remain null.
+  function barVwap(rows){bars(rows);let weighted=0,volume=0;return rows.map(r=>{if(r.volume>0){weighted+=((r.high+r.low+r.close)/3)*r.volume;volume+=r.volume;}return volume>0?weighted/volume:null;});}
   // Strict pivots: a pivot is known only after n subsequent observations.
   function swings(rows,n=3){bars(rows);period(n);const out=[];for(let i=n;i+n<rows.length;i++){const r=rows[i],peers=rows.slice(i-n,i+n+1).filter((_,j)=>j!==n);if(peers.every(p=>p.high<r.high))out.push({type:"high",index:i,date:r.date,price:r.high,confirmedIndex:i+n,confirmedDate:rows[i+n].date});if(peers.every(p=>p.low>r.low))out.push({type:"low",index:i,date:r.date,price:r.low,confirmedIndex:i+n,confirmedDate:rows[i+n].date});}return out;}
   function mfi(rows,n=14){bars(rows);period(n);const typical=rows.map(r=>(r.high+r.low+r.close)/3);const p=typical.map((v,i)=>i?v>typical[i-1]?v*rows[i].volume:0:null),m=typical.map((v,i)=>i?v<typical[i-1]?v*rows[i].volume:0:null);const pos=sma(p,n),neg=sma(m,n);return pos.map((v,i)=>v===null||neg[i]===null?null:neg[i]===0?v===0?50:100:100-100/(1+v/neg[i]));}
@@ -99,6 +102,6 @@
     const risk=entry-stop,reward=target-entry,rr=reward/risk,riskPct=100*risk/entry;
     if(![risk,reward,rr,riskPct].every(Number.isFinite))return null;
     return {entry,stop,target,risk,reward,rr,riskPct};}
-  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,priceMarkerDisplay,scenario});
+  const api=Object.freeze({sma,wma,vwma,ema,wilder,rsi,macd,bands,atr,obv,rvol,barVwap,swings,mfi,adx,supertrend,psar,structureLevels,priceMarkers,priceMarkerDisplay,scenario});
   if(typeof module==="object"&&module.exports)module.exports=api;else root.NepseIndicators=api;
 })(typeof globalThis==="object"?globalThis:this);

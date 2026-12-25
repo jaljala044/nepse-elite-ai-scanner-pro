@@ -69,8 +69,8 @@ jobs:
             -e NEPSE_BROKER_RESEARCH_TOKEN=ci-research-token-not-a-real-credential-0123456789abcdef \
             -e NEPSE_ADMIN_SUBJECTS=ci-admin \
             -e NEPSE_API_DATABASE=/tmp/ci-market.duckdb \
-            -e NEPSE_PORTFOLIO_DB=/tmp/ci-portfolios.sqlite3 \
-            -e NEPSE_PRIVATE_DB=/tmp/ci-accounts.sqlite3 \
+            -e NEPSE_PORTFOLIO_DB=/tmp/nepse-private/ci-portfolios.sqlite3 \
+            -e NEPSE_PRIVATE_DB=/tmp/nepse-private/ci-accounts.sqlite3 \
             nepse-staging:ci
       - name: Wait for health endpoint
         run: |

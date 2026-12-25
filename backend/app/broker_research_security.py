@@ -14,7 +14,10 @@ class BrokerResearchSecurity:
         self.requests=defaultdict(deque)
         self.global_requests=deque()
     async def __call__(self,scope,receive,send):
-        if scope["type"]!="http" or scope.get("path") not in PATHS or scope.get("method")!="POST":
+        if (scope["type"]!="http"
+                or (scope.get("path") not in PATHS
+                    and not scope.get("path", "").startswith("/v1/research/historical/"))
+                or scope.get("method")!="POST"):
             return await self.app(scope,receive,send)
         headers=scope.get("headers",[])
         async def deny(code,detail,headers=None):

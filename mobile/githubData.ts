@@ -45,10 +45,21 @@ export async function loadGithubUniverse(): Promise<{ symbols: string[]; observe
   return { symbols: symbols.sort(), observedOn: '2026-11-26' };
 }
 
+function validCutoff(cutoff: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(cutoff)) return false;
+  const [year, month, day] = cutoff.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+
 export async function loadGithubHistory(
   symbol: string,
+  cutoff: string,
 ): Promise<{ rows: GithubBar[]; latest: string }> {
   if (!/^[A-Z0-9.-]{1,16}$/.test(symbol)) throw new Error('Invalid symbol');
+  if (!validCutoff(cutoff)) throw new Error('A valid decision cutoff (YYYY-MM-DD) is required');
 
   const response = await fetch(HISTORY + encodeURIComponent(symbol) + '_OHLCV.csv');
   if (!response.ok) throw new Error('No GitHub history archive for ' + symbol);
@@ -86,10 +97,11 @@ export async function loadGithubHistory(
       continue;
     }
 
+    if (date > cutoff) continue;
     rows.push({ date, open, high, low, close, volume });
   }
 
-  if (!rows.length) throw new Error('No valid archived rows for ' + symbol);
+  if (!rows.length) throw new Error('No valid archived rows at or before cutoff for ' + symbol);
   rows.sort((a, b) => a.date.localeCompare(b.date));
   const latestRow = rows[rows.length - 1];
   if (!latestRow) throw new Error('No valid archived rows for ' + symbol);

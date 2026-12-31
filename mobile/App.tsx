@@ -33,6 +33,7 @@ function Shell() {
   const [refresh, setRefresh] = useState(0);
   const [archiveBars, setArchiveBars] = useState<GithubBar[]>([]);
   const [archiveStatus, setArchiveStatus] = useState('No symbol selected');
+  const [archiveCutoff, setArchiveCutoff] = useState('');
   const dark = useColorScheme() === 'dark';
 
   const colors: Palette = dark
@@ -92,16 +93,20 @@ function Shell() {
     let active = true;
     setArchiveBars([]);
     if (!selectedSymbol) { setArchiveStatus('No symbol selected'); return; }
-    setArchiveStatus('Loading GitHub historical archive…');
-    loadGithubHistory(selectedSymbol)
+    if (!archiveCutoff) {
+      setArchiveStatus('Enter an explicit decision cutoff (YYYY-MM-DD) before loading history.');
+      return;
+    }
+    setArchiveStatus('Loading GitHub historical archive through ' + archiveCutoff + '…');
+    loadGithubHistory(selectedSymbol, archiveCutoff)
       .then(value => {
         if (!active) return;
         setArchiveBars(value.rows.slice(-10).reverse());
-        setArchiveStatus('GitHub historical archive · latest ' + value.latest + ' · unverified snapshot, not live prices.');
+        setArchiveStatus('GitHub historical archive · latest ≤ cutoff: ' + value.latest + ' · cutoff ' + archiveCutoff + ' · unverified snapshot, not live prices.');
       })
       .catch(error => { if (active) setArchiveStatus(String(error?.message || 'History unavailable')); });
     return () => { active = false; };
-  }, [selectedSymbol]);
+  }, [selectedSymbol, archiveCutoff]);
 
   const visibleSymbols = useMemo(() => {
     const term = query.trim().toUpperCase();
@@ -216,6 +221,17 @@ function Shell() {
         {selectedSymbol ? (
           <View style={[styles.selectionNotice, { borderColor: colors.border, backgroundColor: colors.cardAlt }]}>
             <Text style={[styles.panelTitle, { color: colors.text }]}>{selectedSymbol} · Historical archive</Text>
+            <Text style={[styles.note, { color: colors.muted }]}>Decision cutoff (Nepal-local date, YYYY-MM-DD)</Text>
+            <TextInput
+              accessibilityLabel="Historical decision cutoff date"
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.muted}
+              value={archiveCutoff}
+              onChangeText={value => setArchiveCutoff(value.trim())}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[styles.searchInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.cardAlt }]}
+            />
             <Text style={[styles.note, { color: colors.muted }]}>{archiveStatus}</Text>
             {archiveBars.map(bar => (
               <View key={bar.date} style={styles.moduleRow}>

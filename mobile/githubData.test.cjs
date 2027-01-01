@@ -7,7 +7,7 @@ const csv = [
   '2026-12-31,10,12,9,11,100',
   '2026-12-29,8,10,7,9,80',
   '2026-12-30,9,11,8,10,90'
-].join('\\n');
+].join('\n');
 
 test('GitHub archive history requires a real YYYY-MM-DD decision cutoff', async () => {
   const originalFetch = global.fetch;

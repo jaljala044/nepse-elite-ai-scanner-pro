@@ -5,6 +5,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import { loadResearch, type ResearchSnapshot } from './researchApi';
+import { loadGithubUniverse, loadGithubHistory, type GithubBar } from './githubData';
 
 const tabs = ['Home', 'Scan', 'Portfolio', 'More'] as const;
 type Tab = typeof tabs[number];
@@ -30,6 +31,9 @@ function Shell() {
   const [query, setQuery] = useState('');
   const [selectedSymbol, setSelectedSymbol] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [archiveBars, setArchiveBars] = useState<GithubBar[]>([]);
+  const [archiveStatus, setArchiveStatus] = useState('No symbol selected');
+  const [archiveCutoff, setArchiveCutoff] = useState('');
   const dark = useColorScheme() === 'dark';
 
   const colors: Palette = dark
@@ -43,8 +47,22 @@ function Shell() {
     setSnapshot(null);
     setSelectedSymbol('');
     if (!origin) {
-      setStatus('API origin not configured');
-      return;
+      let active = true;
+      setStatus('Loading GitHub research snapshot…');
+      loadGithubUniverse()
+        .then(value => {
+          if (!active) return;
+          setSnapshot({
+            candidates: value.symbols.length, reviewed: null, symbols: value.symbols,
+            marketStatus: 'Historical archive only',
+            marketNote: 'GitHub candidate universe snapshot dated ' + value.observedOn + '. Historical OHLCV is loaded per symbol from the GitHub archive; it is not live or independently certified.',
+            missingComponents: ['live prices', 'verified session calendar', 'rights-cleared real-time feed'],
+            modules: {}
+          });
+          setStatus('GitHub data loaded · candidate universe snapshot ' + value.observedOn);
+        })
+        .catch(() => { if (active) setStatus('GitHub snapshot unavailable'); });
+      return () => { active = false; };
     }
 
     const controller = new AbortController();
@@ -70,6 +88,25 @@ function Shell() {
       controller.abort();
     };
   }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    setArchiveBars([]);
+    if (!selectedSymbol) { setArchiveStatus('No symbol selected'); return; }
+    if (!archiveCutoff) {
+      setArchiveStatus('Enter an explicit decision cutoff (YYYY-MM-DD) before loading history.');
+      return;
+    }
+    setArchiveStatus('Loading GitHub historical archive through ' + archiveCutoff + '…');
+    loadGithubHistory(selectedSymbol, archiveCutoff)
+      .then(value => {
+        if (!active) return;
+        setArchiveBars(value.rows.slice(-10).reverse());
+        setArchiveStatus('GitHub historical archive · latest ≤ cutoff: ' + value.latest + ' · cutoff ' + archiveCutoff + ' · unverified snapshot, not live prices.');
+      })
+      .catch(error => { if (active) setArchiveStatus(String(error?.message || 'History unavailable')); });
+    return () => { active = false; };
+  }, [selectedSymbol, archiveCutoff]);
 
   const visibleSymbols = useMemo(() => {
     const term = query.trim().toUpperCase();
@@ -183,10 +220,25 @@ function Shell() {
         )}
         {selectedSymbol ? (
           <View style={[styles.selectionNotice, { borderColor: colors.border, backgroundColor: colors.cardAlt }]}>
-            <Text style={[styles.panelTitle, { color: colors.text }]}>{selectedSymbol} selected</Text>
-            <Text style={[styles.note, { color: colors.muted }]}>
-              Selection only. Point-in-time chart history and company fundamentals are not connected to this mobile preview; no prices or ratios are fabricated.
-            </Text>
+            <Text style={[styles.panelTitle, { color: colors.text }]}>{selectedSymbol} · Historical archive</Text>
+            <Text style={[styles.note, { color: colors.muted }]}>Decision cutoff (Nepal-local date, YYYY-MM-DD)</Text>
+            <TextInput
+              accessibilityLabel="Historical decision cutoff date"
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.muted}
+              value={archiveCutoff}
+              onChangeText={value => setArchiveCutoff(value.trim())}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[styles.searchInput, { color: colors.text, borderColor: colors.border, backgroundColor: colors.cardAlt }]}
+            />
+            <Text style={[styles.note, { color: colors.muted }]}>{archiveStatus}</Text>
+            {archiveBars.map(bar => (
+              <View key={bar.date} style={styles.moduleRow}>
+                <Text style={[styles.moduleName, { color: colors.text }]}>{bar.date}</Text>
+                <Text style={[styles.note, { color: colors.muted }]}>O {bar.open} · H {bar.high} · L {bar.low} · C {bar.close} · V {bar.volume}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
       </Panel>

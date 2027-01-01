@@ -46,8 +46,13 @@ export async function loadGithubUniverse(): Promise<{ symbols: string[]; observe
 }
 
 function validCutoff(cutoff: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(cutoff)) return false;
-  const [year, month, day] = cutoff.split('-').map(Number);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) return false;
+  const parts = cutoff.split('-');
+  if (parts.length !== 3) return false;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (![year, month, day].every(Number.isInteger) || month < 1 || month > 12 || day < 1 || day > 31) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
   return date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
